@@ -172,7 +172,14 @@ export default function Shell({ initialView = 'bitacoras' }: { initialView?: str
     </div>;
   }
 
-  if (!user) return <Login onLogin={setUser} />;
+  if (!user) {
+    return (
+      <>
+        <IconSprite />
+        <Login onLogin={setUser} />
+      </>
+    );
+  }
 
   const v = VIEWS[view] || VIEWS.bitacoras;
   const iniciales = user.nombre.split(' ').map((x) => x[0]).join('').slice(0, 2).toUpperCase();

@@ -42,7 +42,7 @@ export function IconSprite() {
         <symbol id="i-edit" viewBox="0 0 24 24"><path d="M4 20h4l10-10-4-4L4 16z" /><path d="M13.5 5.5l4 4" /></symbol>
         <symbol id="i-wrench" viewBox="0 0 24 24"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.8-3.8a6 6 0 0 1-7.9 7.9l-6.9 6.9a2.1 2.1 0 0 1-3-3l6.9-6.9a6 6 0 0 1 7.9-7.9z" /></symbol>
         <symbol id="i-logout" viewBox="0 0 24 24"><path d="M10 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h4" /><path d="M15 8l4 4-4 4M19 12H9" /></symbol>
-        <symbol id="i-finger" viewBox="0 0 24 24"><path d="M12 11v3c0 2.5-.6 4.5-1.8 6.5" /><path d="M8 13c0-2.2 1.8-4 4-4s4 1.8 4 4c0 3-.7 5.2-2 7" /><path d="M5 12a7 7 0 0 1 14 0c0 3.5-.8 6.5-2.4 9" /><path d="M3.5 9A9.5 9.5 0 0 1 12 3.5 9.5 9.5 0 0 1 20.5 9" /></symbol>
+        <symbol id="i-finger" viewBox="0 0 24 24"><path d="M12 10a2 2 0 0 0-2 2c0 1.02-.1 2.51-.26 4" /><path d="M14 13.12c0 2.38 0 6.38-1 8.88" /><path d="M17.29 21.02c.12-.6.43-2.3.5-3.02" /><path d="M2 12a10 10 0 0 1 18-6" /><path d="M2 16h.01" /><path d="M21.8 16c.2-2 .131-5.354 0-6" /><path d="M5 19.5C5.5 18 6 15 6 12a6 6 0 0 1 .34-2" /><path d="M8.65 22c.21-.66.45-1.32.57-2" /><path d="M9 6.8a6 6 0 0 1 9 5.2v2" /></symbol>
       </defs>
     </svg>
   );

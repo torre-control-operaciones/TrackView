@@ -59,8 +59,9 @@ export default function Login({ onLogin }: { onLogin: (u: AuthUser) => void }) {
             <Icon name={visible ? 'i-eyeoff' : 'i-eye'} />
           </button>
         </label>
-        <button className="go" type="submit" aria-label="Entrar" disabled={ocupado}>
+        <button className="go" type="submit" aria-label="Ingresar" disabled={ocupado}>
           <Icon name="i-arrow" />
+          <span>{ocupado ? 'Ingresando…' : 'Ingresar'}</span>
         </button>
         <div className="msg" id="msg" role="alert">{msg}</div>
         {supabaseConfigurado
