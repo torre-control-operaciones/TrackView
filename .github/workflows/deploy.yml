@@ -26,8 +26,10 @@ jobs:
       - run: npm ci
       - run: npm run build
         env:
-          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
-          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
+          NEXT_PUBLIC_SUPABASE_KPI_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_KPI_URL }}
+          NEXT_PUBLIC_SUPABASE_KPI_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_KPI_KEY }}
+          NEXT_PUBLIC_SUPABASE_INC_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_INC_URL }}
+          NEXT_PUBLIC_SUPABASE_INC_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_INC_KEY }}
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
