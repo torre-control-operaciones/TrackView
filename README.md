@@ -1,12 +1,15 @@
 # Sistema de Seguimiento · Seguridad Patrimonial
 
-Next.js (App Router, TypeScript) con exportación estática en GitHub Pages y Supabase gratuito. El diseño base se migró sin cambios de tokens, clases ni estructura.
+Next.js (App Router, TypeScript) con exportación estática en GitHub Pages y dos proyectos de Supabase gratuito. El diseño base se migró sin cambios de tokens, clases ni estructura.
 
 - URL: `https://torre-control-operaciones.github.io/TrackView/`
 - Guía completa, paso a paso y 100% en navegador: [`GUIA.md`](./GUIA.md)
-- SQL de instalación en pasos pequeños (`paso_01` … `paso_16`, menos de 3 KB cada uno): [`supabase/pasos/`](./supabase/pasos/)
-- Esquema único: una sola tabla por conjunto de datos (`imp_incidencias`, `imp_unidades`, `imp_estadias`, `operadores`, `prestamos_material`, `seguimientos`, `perfiles`, `cat_tipos_incidencia`) y la vista `v_scorecard_90`. No hay tablas de importación separadas.
-- Carga de datos reales desde CSV/Excel: [sección 10 de `GUIA.md`](./GUIA.md#10-cargar-tus-datos-reales-desde-csv--excel)
+- SQL de instalación en pasos pequeños (menos de 3 KB cada uno): [`supabase/2_proyectos/`](./supabase/2_proyectos/)
+- Dos proyectos:
+  - **Seguimientos de KPI**: `Camaras`, `Estadias`, `Unidades`, `Velocidades`.
+  - **Incidencias**: `Incidencias`, `Operadores`, `Manivelas`, `perfiles`, `cat_tipos_incidencia`, `seguimientos`.
+- Una sola tabla por conjunto de datos. No hay tablas de importación separadas.
+- Carga de datos reales desde CSV/Excel: [sección 10 de `GUIA.md`](./GUIA.md#10-cargar-tus-datos-reales)
 - Variables públicas de ejemplo: [`.env.example`](./.env.example)
 
 ## Pantallas
@@ -15,10 +18,10 @@ Next.js (App Router, TypeScript) con exportación estática en GitHub Pages y Su
 2. Ficha 360 del operador
 3. Unidades
 4. Dashboard Incidencias
-5. Dashboard Cámaras (sin tabla; estado informativo)
-6. Dashboard Velocidad (sin tabla; estado informativo)
+5. Dashboard Cámaras
+6. Dashboard Velocidad
 7. Dashboard Estadías
-8. Dashboard Proveedor (sin tabla; estado informativo)
+8. Dashboard Proveedor (sin fuente de datos todavía)
 9. Respaldo
 
 ## Arranque local (opcional)
@@ -30,13 +33,13 @@ npm install
 npm run dev
 ```
 
-Sin variables `NEXT_PUBLIC_SUPABASE_*` el sistema entra en **modo demostración**: `coordinador` o `gerencia`, contraseña `1234`.
+Sin las variables `NEXT_PUBLIC_SUPABASE_*` el sistema entra en **modo demostración**: `coordinador` o `gerencia`, contraseña `1234`.
 
 ## Seguridad
 
 - Sin API routes, server actions, middleware ni SSR.
-- RLS en todas las tablas; sin acceso anónimo.
-- Históricos de solo agregar; sin `DELETE` en ninguna tabla.
+- RLS en las tablas de los dos proyectos; sin acceso anónimo a datos operativos.
+- Históricos de solo agregar; sin `DELETE` en tablas operativas.
 - CSP por meta, cierre por inactividad y texto saneado por React.
 - Nunca se usa `service_role`.
 
