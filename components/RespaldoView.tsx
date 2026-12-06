@@ -6,9 +6,11 @@ import { aCSV, dataService, type TablaCSV, type TablaImportable } from '@/lib/da
 import type { Rol } from '@/lib/types';
 
 const IMPORTABLES: { value: TablaImportable; label: string }[] = [
-  { value: 'imp_incidencias', label: 'Incidencias (reportes de la casa de seguridad)' },
-  { value: 'imp_estadias', label: 'Estadías' },
-  { value: 'imp_unidades', label: 'Unidades' }
+  { value: 'Incidencias', label: 'Incidencias (reportes de la casa de seguridad)' },
+  { value: 'Estadias', label: 'Estadías' },
+  { value: 'Unidades', label: 'Unidades' },
+  { value: 'Camaras', label: 'Cámaras' },
+  { value: 'Velocidades', label: 'Velocidades' }
 ];
 
 function diasDesde(iso: string | null): number | null {
@@ -36,7 +38,7 @@ export default function RespaldoView({ rol }: { rol: Rol }) {
   const [tablas, setTablas] = useState<TablaCSV[]>([]);
   const [ultimo, setUltimo] = useState<string | null>(null);
   const [msg, setMsg] = useState('');
-  const [destino, setDestino] = useState<TablaImportable>('imp_incidencias');
+  const [destino, setDestino] = useState<TablaImportable>('Incidencias');
   const [texto, setTexto] = useState('');
   const [ocupado, setOcupado] = useState(false);
 
@@ -141,7 +143,7 @@ export default function RespaldoView({ rol }: { rol: Rol }) {
       <div className="card">
         <h3>Importar reportes de la casa de seguridad</h3>
         <p style={{ fontSize: 13, color: 'var(--muted)', marginBottom: 10 }}>
-          El archivo cae directo en la misma tabla que usa la app. En <b>Unidades</b> se actualiza por <b>ID ECO</b> y se ignoran las filas sin ese dato; en <b>Incidencias</b> y <b>Estadías</b> se agregan filas.
+          El archivo cae directo en la misma tabla que usa la app. En <b>Unidades</b> se actualiza por <b>ECO</b> y en <b>Cámaras</b> por <b>Unidad</b>; se ignoran las filas sin esa clave. En <b>Incidencias</b>, <b>Estadías</b> y <b>Velocidades</b> se agregan filas.
         </p>
         <div style={{ display: 'flex', gap: 10, marginBottom: 10, flexWrap: 'wrap' }}>
           <label className="field" style={{ minWidth: 260 }}>

@@ -12,6 +12,7 @@ export interface Permisos {
 export interface Perfil extends Permisos {
   id: string;
   nombre: string;
+  usuario?: string;
   email?: string;
   rol: Rol;
   region: string;
@@ -150,17 +151,24 @@ export interface Scorecard90 {
   vandalismo: number;
 }
 
-/** Fila de public.imp_estadias */
+/**
+ * Fila de la tabla Estadias (proyecto KPI).
+ * La tabla real solo tiene Unidad, Operador, Estado, Latitud y Longitud;
+ * los conteos quedan opcionales para no romper respaldos anteriores.
+ */
 export interface Estadia {
   id: string;
-  fecha: string;
+  fecha?: string;
   unidad: string;
   operador: string;
-  autorizadas: number;
-  pct_autorizadas: number;
-  no_autorizadas: number;
-  pct_no_autorizadas: number;
-  total: number;
+  estado?: string;
+  lat?: number;
+  lng?: number;
+  autorizadas?: number;
+  pct_autorizadas?: number;
+  no_autorizadas?: number;
+  pct_no_autorizadas?: number;
+  total?: number;
 }
 
 /** Fila del catálogo public.cat_tipos_incidencia */
@@ -174,7 +182,10 @@ export interface Camara {
   id: string;
   id_eco: string;
   operador: string;
+  /** Estado por semana: Cubierta, Parcial u Obstruida. */
   semanas: string[];
+  /** Etiquetas de cada semana (por ejemplo S40, S41…). */
+  etiquetas?: string[];
   porcentaje: number;
 }
 

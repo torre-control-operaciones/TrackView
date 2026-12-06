@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Icon } from './Icons';
 import { dataService } from '@/lib/dataService';
-import type { AuthUser } from '@/lib/auth';
+import { crearCuentaAuth, DOMINIO_INTERNO, supabaseConfigurado, type AuthUser } from '@/lib/auth';
 import type { Perfil, Rol, TipoIncidencia } from '@/lib/types';
 
 const REGIONES = ['Todas', 'Centro', 'Bajío', 'Norte', 'Pacífico', 'Sur'];
@@ -16,8 +16,20 @@ const ROLES: { value: Rol; label: string }[] = [
   { value: 'supervisor', label: 'Supervisor' }
 ];
 
+/** Genera el usuario a partir del nombre: "Yair Cortes" → "YAIR.CORTES". */
+function slugUsuario(nombre: string): string {
+  return nombre
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toUpperCase()
+    .replace(/[^A-Z0-9]+/g, '.')
+    .replace(/\.{2,}/g, '.')
+    .replace(/^\.+|\.+$/g, '');
+}
+
 type Draft = {
   nombre: string;
+  usuario: string;
   email: string;
   rol: Rol;
   region: string;
@@ -31,6 +43,7 @@ type Draft = {
 function borrador(p: Perfil): Draft {
   return {
     nombre: p.nombre,
+    usuario: p.usuario || slugUsuario(p.nombre),
     email: p.email || '',
     rol: p.rol,
     region: p.region || 'Todas',
@@ -44,7 +57,7 @@ function borrador(p: Perfil): Draft {
 
 function nuevoBorrador(): Draft {
   return {
-    nombre: '', email: '', rol: 'coordinador', region: 'Todas', regiones: ['Todas'],
+    nombre: '', usuario: '', email: '', rol: 'coordinador', region: 'Todas', regiones: ['Todas'],
     activo: true, puede_editar: true, puede_respaldar: false, puede_administrar: false
   };
 }
@@ -68,6 +81,8 @@ export default function AdminView({ usuario }: { usuario: AuthUser }) {
   const [error, setError] = useState('');
   const [ocupado, setOcupado] = useState(false);
   const [mostrarNuevo, setMostrarNuevo] = useState(false);
+  const [claveNueva, setClaveNueva] = useState('');
+  const [usuarioManual, setUsuarioManual] = useState(false);
 
   const cargar = useCallback(async () => {
     try {
@@ -93,11 +108,21 @@ export default function AdminView({ usuario }: { usuario: AuthUser }) {
   async function guardarPerfil(id: string) {
     const d = drafts[id];
     if (!d) return;
+    const usuario = d.usuario.trim();
+    if (!usuario) {
+      setMsg('El usuario no puede quedar vacío.');
+      return;
+    }
+    if (perfiles.some((p) => p.id !== id && (p.usuario || '').toLowerCase() === usuario.toLowerCase())) {
+      setMsg('Ese usuario ya está en uso por otra persona.');
+      return;
+    }
     setOcupado(true);
     setMsg('');
     try {
       await dataService.actualizarPerfil(id, {
         nombre: d.nombre.trim(),
+        usuario,
         email: d.email.trim() || undefined,
         rol: d.rol,
         region: d.regiones[0] || 'Todas',
@@ -121,12 +146,12 @@ export default function AdminView({ usuario }: { usuario: AuthUser }) {
       setMsg('No puedes dar de baja tu propio usuario.');
       return;
     }
-    if (!window.confirm('¿Dar de baja a ' + p.nombre + '? También se elimina su perfil de acceso.')) return;
+    if (!window.confirm('¿Dar de baja a ' + p.nombre + '? El usuario quedará inactivo y no podrá iniciar sesión.')) return;
     setOcupado(true);
     setMsg('');
     try {
       await dataService.eliminarPerfil(p.id);
-      setMsg('Usuario dado de baja.');
+      setMsg('Usuario desactivado.');
       await cargar();
     } catch (e) {
       setMsg(e instanceof Error ? e.message : 'No se pudo dar de baja al usuario.');
@@ -137,17 +162,44 @@ export default function AdminView({ usuario }: { usuario: AuthUser }) {
 
   async function crearUsuario(e: FormEvent) {
     e.preventDefault();
-    if (!nuevo.id.trim() || !nuevo.nombre.trim()) {
-      setMsg('Captura el UUID de Supabase Auth y el nombre.');
+    const nombre = nuevo.nombre.trim();
+    const usuario = nuevo.usuario.trim() || slugUsuario(nombre);
+    if (!nombre || !usuario) {
+      setMsg('Captura el nombre; el usuario se genera automáticamente.');
+      return;
+    }
+    if (perfiles.some((p) => (p.usuario || '').toLowerCase() === usuario.toLowerCase())) {
+      setMsg('Ese usuario ya está en uso. Escribe otro.');
+      return;
+    }
+    if (supabaseConfigurado && !nuevo.id.trim() && claveNueva.length < 6) {
+      setMsg('Captura una contraseña inicial de al menos 6 caracteres.');
       return;
     }
     setOcupado(true);
     setMsg('');
     try {
+      let id = nuevo.id.trim();
+      let email = nuevo.email.trim().toLowerCase();
+      let confirmada = true;
+
+      if (!id) {
+        if (!supabaseConfigurado) {
+          id = 'demo-' + usuario + '-' + Date.now();
+          email = usuario + '@demo.local';
+        } else {
+          email = usuario + DOMINIO_INTERNO;
+          const cuenta = await crearCuentaAuth(email, claveNueva, nombre);
+          id = cuenta.id;
+          confirmada = cuenta.confirmada;
+        }
+      }
+
       await dataService.crearPerfil({
-        id: nuevo.id.trim(),
-        nombre: nuevo.nombre.trim(),
-        email: nuevo.email.trim() || undefined,
+        id,
+        nombre,
+        usuario,
+        email: email || undefined,
         rol: nuevo.rol,
         region: nuevo.regiones[0] || 'Todas',
         regiones: nuevo.regiones,
@@ -156,12 +208,19 @@ export default function AdminView({ usuario }: { usuario: AuthUser }) {
         puede_respaldar: nuevo.puede_respaldar,
         puede_administrar: nuevo.puede_administrar
       });
-      setMsg('Perfil creado. El usuario ya puede iniciar sesión con su correo de Supabase Auth.');
+      setMsg(
+        confirmada
+          ? 'Usuario ' + usuario + ' creado en los dos proyectos. Ya puede entrar con ese usuario, no con correo.'
+          : 'Usuario ' + usuario + ' creado, pero falta confirmar el correo interno ' + email +
+            ' en los dos proyectos de Supabase Auth (o desactivar “Confirm email”) para que pueda entrar.'
+      );
       setNuevo({ ...nuevoBorrador(), id: '' });
+      setClaveNueva('');
+      setUsuarioManual(false);
       setMostrarNuevo(false);
       await cargar();
     } catch (err) {
-      setMsg(err instanceof Error ? err.message : 'No se pudo crear el perfil.');
+      setMsg(err instanceof Error ? err.message : 'No se pudo crear el usuario.');
     } finally {
       setOcupado(false);
     }
@@ -256,7 +315,7 @@ export default function AdminView({ usuario }: { usuario: AuthUser }) {
       <div className="card" style={{ marginBottom: 14 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
           <h3>Usuarios y permisos</h3>
-          <button type="button" className="btn primary" onClick={() => setMostrarNuevo((v) => !v)}>
+          <button type="button" className="btn primary" onClick={() => { setMostrarNuevo((v) => !v); setUsuarioManual(false); }}>
             <Icon name="i-plus" />{mostrarNuevo ? 'Cancelar alta' : 'Alta de usuario'}
           </button>
         </div>
@@ -264,16 +323,32 @@ export default function AdminView({ usuario }: { usuario: AuthUser }) {
         {mostrarNuevo && (
           <form onSubmit={crearUsuario} style={{ marginTop: 12, padding: 12, border: '1px solid var(--line)', borderRadius: 'var(--r-md)' }}>
             <p style={{ fontSize: 12, color: 'var(--muted)', marginBottom: 10 }}>
-              Primero crea el usuario en Supabase → Authentication → Users. Copia su <b>UUID</b> y pégalo aquí.
-              La contraseña se asigna desde Supabase Auth.
+              Captura el nombre y el <b>usuario</b> se genera automáticamente. La cuenta se crea en
+              Supabase Auth con el correo interno <b>usuario{DOMINIO_INTERNO}</b>; la persona entra
+              con su <b>usuario</b>, no con correo.
             </p>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(200px,1fr))', gap: 10 }}>
-              <label className="field"><span>UUID de Supabase Auth</span>
-                <input required value={nuevo.id} onChange={(e) => setNuevo({ ...nuevo, id: e.target.value })} /></label>
               <label className="field"><span>Nombre</span>
-                <input required value={nuevo.nombre} onChange={(e) => setNuevo({ ...nuevo, nombre: e.target.value })} /></label>
-              <label className="field"><span>Correo</span>
-                <input type="email" value={nuevo.email} onChange={(e) => setNuevo({ ...nuevo, email: e.target.value })} /></label>
+                <input required value={nuevo.nombre}
+                  onChange={(e) => {
+                    const valor = e.target.value;
+                    setNuevo((n) => ({
+                      ...n,
+                      nombre: valor,
+                      usuario: usuarioManual ? n.usuario : slugUsuario(valor)
+                    }));
+                  }} /></label>
+              <label className="field"><span>Usuario</span>
+                <input required value={nuevo.usuario} placeholder="YAIRCO"
+                  onChange={(e) => {
+                    setUsuarioManual(true);
+                    setNuevo({ ...nuevo, usuario: e.target.value.replace(/\s+/g, '.') });
+                  }} /></label>
+              {supabaseConfigurado && (
+                <label className="field"><span>Contraseña inicial</span>
+                  <input type="password" value={claveNueva} placeholder="Mínimo 6 caracteres"
+                    onChange={(e) => setClaveNueva(e.target.value)} /></label>
+              )}
               <label className="field"><span>Rol</span>
                 <select value={nuevo.rol} onChange={(e) => setNuevo({ ...nuevo, rol: e.target.value as Rol })}>
                   {ROLES.map((r) => <option key={r.value} value={r.value}>{r.label}</option>)}
@@ -302,8 +377,18 @@ export default function AdminView({ usuario }: { usuario: AuthUser }) {
                 ))}
               </div>
             </div>
+            <details style={{ marginTop: 10 }}>
+              <summary style={{ fontSize: 12, color: 'var(--muted)', cursor: 'pointer' }}>
+                La cuenta ya existe en Supabase Auth
+              </summary>
+              <label className="field" style={{ marginTop: 8, maxWidth: 360 }}>
+                <span>UUID de Supabase Auth (opcional)</span>
+                <input value={nuevo.id} onChange={(e) => setNuevo({ ...nuevo, id: e.target.value })}
+                  placeholder="Solo si ya existe; si se deja vacío se crea sola" />
+              </label>
+            </details>
             <div style={{ marginTop: 10 }}>
-              <button type="submit" className="btn primary" disabled={ocupado}>Crear perfil</button>
+              <button type="submit" className="btn primary" disabled={ocupado}>Crear usuario</button>
             </div>
           </form>
         )}
@@ -311,7 +396,7 @@ export default function AdminView({ usuario }: { usuario: AuthUser }) {
         <div className="tbl-wrap" style={{ marginTop: 12 }}>
           <table className="tbl">
             <thead><tr>
-              <th>Nombre</th><th>Correo</th><th>Rol</th><th>Regiones</th>
+              <th>Nombre</th><th>Usuario</th><th>Rol</th><th>Regiones</th>
               <th>Activo</th><th>Permisos</th><th></th>
             </tr></thead>
             <tbody>
@@ -321,8 +406,9 @@ export default function AdminView({ usuario }: { usuario: AuthUser }) {
                   <tr key={p.id}>
                     <td><input className="field" style={{ width: 180, height: 30 }} value={d.nombre}
                       onChange={(e) => editarCampo(p.id, { nombre: e.target.value })} /></td>
-                    <td><input className="field" style={{ width: 180, height: 30 }} value={d.email}
-                      onChange={(e) => editarCampo(p.id, { email: e.target.value })} /></td>
+                    <td><input className="field" style={{ width: 150, height: 30 }} value={d.usuario}
+                      title="Usuario para iniciar sesión"
+                      onChange={(e) => editarCampo(p.id, { usuario: e.target.value.replace(/\s+/g, '.') })} /></td>
                     <td>
                       <select className="field" style={{ width: 170, height: 30 }} value={d.rol}
                         onChange={(e) => editarCampo(p.id, { rol: e.target.value as Rol })}>

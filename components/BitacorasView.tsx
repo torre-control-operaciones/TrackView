@@ -189,7 +189,7 @@ function mensajeError(e: unknown) {
     const code = typeof obj.code === 'string' ? obj.code : '';
     if (code === '23505') return 'Ese numero de empleado ya está registrado.';
     if (code === '42501') {
-      return 'Supabase rechazó el guardado por permisos. Ejecuta los pasos 37 y 38 en Supabase y vuelve a intentar.';
+      return 'Supabase rechazó el guardado por permisos. Ejecuta supabase/2_proyectos/inc_07_permisos_tablas.sql y vuelve a intentar.';
     }
     const texto = [obj.message, obj.details, obj.hint]
       .filter((v): v is string => typeof v === 'string' && v.trim() !== '')
@@ -427,7 +427,7 @@ export default function BitacorasView({ onOpen, permisos }: {
         ...f,
         guardando: false,
         error: permisosError
-          ? 'Supabase rechazó el préstamo por permisos. Ejecuta supabase/pasos/paso_07_prestamos.sql y paso_11_permisos_tablas.sql, y vuelve a intentar.'
+          ? 'Supabase rechazó el préstamo por permisos. Ejecuta supabase/2_proyectos/inc_07_permisos_tablas.sql y vuelve a intentar.'
           : texto
       }));
     }
@@ -447,7 +447,7 @@ export default function BitacorasView({ onOpen, permisos }: {
     }
     setOpForm((f) => ({ ...f, error: '', guardando: true }));
     try {
-      await dataService.crearOperador({ id: numero, nombre: nombre.toUpperCase() });
+      await dataService.crearOperador({ id: numero, nombre });
       await cargar();
       setModal(null);
       avisar('Operador guardado correctamente.');
@@ -473,7 +473,7 @@ export default function BitacorasView({ onOpen, permisos }: {
       await cargar();
       const detalle = resultado.errores
         ? resultado.primerCodigo === '42501'
-          ? 'Supabase rechazó el enlace por permisos. Ejecuta supabase/pasos/paso_11_permisos_tablas.sql y vuelve a intentar.'
+          ? 'Supabase rechazó el enlace por permisos. Ejecuta supabase/2_proyectos/inc_07_permisos_tablas.sql y vuelve a intentar.'
           : resultado.primerError
         : '';
       if (mostrarAviso) {
@@ -639,7 +639,7 @@ export default function BitacorasView({ onOpen, permisos }: {
       const [lat, lng] = coordenadasDe(incForm.coordenadas, incForm.ubicacion);
       await dataService.crearIncidencia({
         id_operador: operador.id,
-        operador: (operador.nombre || '').toUpperCase(),
+        operador: operador.nombre || '',
         no_empleado: operador.id,
         unidad: incForm.unidad,
         remolque_1: incForm.remolque_1 || undefined,

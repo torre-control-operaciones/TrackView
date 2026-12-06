@@ -5,6 +5,16 @@ import { Icon } from './Icons';
 import { dataService } from '@/lib/dataService';
 import type { Rol, Unidad } from '@/lib/types';
 
+/** Acepta enlaces directos y convierte los enlaces de Google Drive en una imagen visible. */
+function urlImagen(valor: string): string {
+  const s = (valor || '').trim();
+  if (!s) return '';
+  const drive = s.match(/drive\.google\.com\/(?:file\/d\/|open\?id=|uc\?id=)([\w-]+)/);
+  if (drive) return 'https://drive.google.com/thumbnail?id=' + drive[1] + '&sz=w1000';
+  if (/^https?:\/\//i.test(s) || s.startsWith('data:')) return s;
+  return s;
+}
+
 async function comprimir(file: File): Promise<string> {
   const img = new Image();
   const url = URL.createObjectURL(file);
@@ -99,15 +109,24 @@ export default function UnidadesView({ rol, usuario, puedeEditar = false }: {
       {!sel ? (
         <div className="tbl-wrap">
           <table className="tbl">
-            <thead><tr><th>ID ECO</th><th>Proveedor</th><th>Marca</th><th>Modelo</th><th>Placas</th><th>Vigencia</th><th>A.E</th><th>Estatus</th></tr></thead>
-            <tbody>{filtradas.map((u) => (
-              <tr key={u.id_eco} onClick={() => setSel(u)}>
-                <td>{u.id_eco}</td><td>{u.proveedor}</td><td>{u.marca}</td><td>{u.modelo}</td>
-                <td>{u.placas}</td><td>{u.vigencia}</td>
-                <td>{u.ae === 'Por vencer' ? <span className="badge a">{u.ae}</span> : u.ae}</td>
-                <td><span className={u.estatus === 'Activa' ? 'badge g' : 'badge a'}>{u.estatus}</span></td>
-              </tr>
-            ))}</tbody>
+            <thead><tr><th>Foto</th><th>ID ECO</th><th>Proveedor</th><th>Marca</th><th>Modelo</th><th>Placas</th><th>Vigencia</th><th>A.E</th><th>Estatus</th></tr></thead>
+            <tbody>{filtradas.map((u) => {
+              const foto = urlImagen(u.foto);
+              return (
+                <tr key={u.id_eco} onClick={() => setSel(u)}>
+                  <td>
+                    {foto
+                      ? <img src={foto} alt={'Foto de ' + u.id_eco}
+                        style={{ width: 54, height: 38, objectFit: 'cover', borderRadius: 8 }} />
+                      : '—'}
+                  </td>
+                  <td>{u.id_eco}</td><td>{u.proveedor}</td><td>{u.marca}</td><td>{u.modelo}</td>
+                  <td>{u.placas}</td><td>{u.vigencia}</td>
+                  <td>{u.ae === 'Por vencer' ? <span className="badge a">{u.ae}</span> : u.ae}</td>
+                  <td><span className={u.estatus === 'Activa' ? 'badge g' : 'badge a'}>{u.estatus}</span></td>
+                </tr>
+              );
+            })}</tbody>
           </table>
           {filtradas.length === 0 && <div className="empty">Sin unidades con estos filtros.</div>}
         </div>
@@ -132,8 +151,12 @@ export default function UnidadesView({ rol, usuario, puedeEditar = false }: {
           </div>
           <div style={{ marginTop: 14 }}>
             <h3>Foto de la unidad</h3>
-            {sel.foto && <img src={sel.foto} alt={'Foto de ' + sel.id_eco}
-              style={{ maxWidth: 320, width: '100%', borderRadius: 'var(--r-md)', marginBottom: 10 }} />}
+            {urlImagen(sel.foto) && (
+              <a href={urlImagen(sel.foto)} target="_blank" rel="noreferrer">
+                <img src={urlImagen(sel.foto)} alt={'Foto de ' + sel.id_eco}
+                  style={{ maxWidth: 320, width: '100%', borderRadius: 'var(--r-md)', marginBottom: 10 }} />
+              </a>
+            )}
             {puedeEditar && (
               <label className="btn ghost"><Icon name="i-plus" />Cargar imagen
                 <input type="file" accept="image/*" hidden onChange={subir} /></label>

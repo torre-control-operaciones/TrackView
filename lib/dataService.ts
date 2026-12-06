@@ -1,10 +1,15 @@
-import { DEMO_USERS, getSupabase, supabaseConfigurado } from './auth';
+import type { SupabaseClient } from '@supabase/supabase-js';
 import {
-  demoIncidencias, demoOperadores, demoSeguimientos, demoUnidades
+  getSupabaseIncidencias, getSupabaseKPI, supabaseConfigurado
+} from './auth';
+import {
+  demoCamaras, demoIncidencias, demoOperadores, demoSeguimientos, demoUnidades,
+  demoVelocidades
 } from './demoData';
 import type {
-  Estadia, EstatusPrestamo, Incidencia, NuevoSeguimiento, Operador, Perfil,
-  PrestamoMaterial, Rol, Scorecard90, Seguimiento, Semaforo, TipoIncidencia, Unidad
+  Camara, Estadia, EstatusPrestamo, EventoVelocidad, Incidencia, NuevoSeguimiento,
+  Operador, Perfil, PrestamoMaterial, Rol, Scorecard90, Seguimiento, Semaforo,
+  TipoIncidencia, Unidad
 } from './types';
 import {
   claveOperador, indexarOperadores, resolverOperadorIncidencia
@@ -13,10 +18,13 @@ import type { ResultadoVinculacion, VinculacionIncidencia } from './vinculacion'
 
 /**
  * Capa de datos. Las pantallas SOLO usan esta interfaz.
- * La app trabaja con las 9 tablas/vistas acordadas:
- * cat_tipos_incidencia, imp_estadias, imp_incidencias, imp_unidades,
- * operadores, perfiles, prestamos_material, seguimientos y v_scorecard_90.
- * Modo demostración cuando no hay variables NEXT_PUBLIC_* de Supabase.
+ *
+ * Proyecto KPI:        Camaras, Estadias, Unidades y Velocidades.
+ * Proyecto Incidencias: Operadores, Manivelas, Incidencias, perfiles,
+ *                       seguimientos y cat_tipos_incidencia.
+ *
+ * Modo demostración cuando no están las variables NEXT_PUBLIC_* de los dos
+ * proyectos de Supabase.
  */
 
 export type Fila = Record<string, unknown>;
@@ -24,25 +32,23 @@ export interface TablaCSV { nombre: string; filas: Fila[] }
 export interface ResultadoImportacion { insertados: number; ignorados: number }
 
 /** Tablas que se pueden cargar directo desde la app con un CSV. */
-export type TablaCarga = 'imp_incidencias' | 'imp_estadias' | 'imp_unidades';
+export type TablaCarga = 'Incidencias' | 'Estadias' | 'Unidades' | 'Camaras' | 'Velocidades';
 export type TablaImportable = TablaCarga;
+
+const SEMANAS_CAMARAS = Array.from({ length: 9 }, (_, i) => 'Visibilidad S' + (40 + i));
 
 /** Columnas reales de las tablas de la app (se comparan sin acentos ni mayúsculas). */
 const COLUMNAS_IMP: Record<TablaCarga, string[]> = {
-  imp_incidencias: [
+  Incidencias: [
     'OPERADOR', 'NO. EMPLEADO', 'FECHA', 'HORA', 'INCIDENCIA', 'UNIDAD',
     'REMOLQUE 1', 'REMOLQUE 2', 'UBICACION', 'COORDENADAS', 'TIPO DE CONTACTO',
-    'REPORTANTE', '¿OP CONTESTO?', 'COMENTARIOS', 'NO. DE SINIESTRO', 'AJUSTADOR',
-    'RESPONSABILIDAD', 'CARGO A CUENTA DE'
+    '¿OP CONTESTO?', 'COMENTARIOS', 'NO. DE SINIESTRO', 'AJUSTADOR',
+    'RESPONSABILIDAD', 'CARGO A CUENTA DE', 'estatus'
   ],
-  imp_estadias: [
-    'Fecha', 'Unidad', 'Operador principal', 'Autorizadas', '% Autorizadas',
-    'No Autorizadas', '% No Autorizadas', 'Total'
-  ],
-  imp_unidades: [
-    'ID ECO', 'PROVEEDOR', 'MARCA', 'MODELO', 'N° DE SERIE', 'N° MOTOR',
-    'PLACAS', 'POLIZA', 'VIGENCIA A.E', 'SERVIDOR DE GPS', 'ESTATUS'
-  ]
+  Estadias: ['Unidad', 'Operador', 'Estado', 'Latitud', 'Longitud'],
+  Unidades: ['ECO', 'PROVEEDOR', 'MARCA', 'MODELO', 'PLACAS', 'POLIZA', 'Estatus', 'URL IMAGEN'],
+  Camaras: ['Unidad', 'Conductor principal', ...SEMANAS_CAMARAS],
+  Velocidades: ['Fecha', 'Hora', 'Operador', 'Unidad', 'Velocidad', 'Latitud', 'Longitud']
 };
 
 /** Datos que se capturan desde el modal de incidencias de Bitácoras. */
@@ -72,7 +78,7 @@ export interface DatosNuevaIncidencia {
   genera_costo?: string;
 }
 
-/** Datos del préstamo de material (8 campos operativos). */
+/** Datos del préstamo de material (8 campos operativos de Manivelas). */
 export interface DatosPrestamo {
   operador: string;
   no_empleado: string;
@@ -87,6 +93,7 @@ export interface DatosPrestamo {
 export interface DatosPerfil {
   id?: string;
   nombre: string;
+  usuario?: string;
   email?: string;
   rol: Rol;
   region: string;
@@ -104,6 +111,8 @@ export interface DataService {
   getIncidencias(desde?: string, hasta?: string): Promise<Incidencia[]>;
   getSeguimientos(idIncidencia?: string): Promise<Seguimiento[]>;
   getEstadias(): Promise<Estadia[]>;
+  getCamaras(): Promise<Camara[]>;
+  getVelocidades(): Promise<EventoVelocidad[]>;
   getTiposIncidencia(): Promise<TipoIncidencia[]>;
   getScorecard(idOperador: string): Promise<Scorecard90 | null>;
   crearOperador(datos: { id: string; nombre: string }): Promise<Operador>;
@@ -242,8 +251,18 @@ function claveColumna(s: string) {
 /** Encabezados anteriores que se siguen aceptando sin crear tablas nuevas. */
 const ALIAS_COLUMNAS: Record<string, string> = {
   '¿contesto?': '¿OP CONTESTO?',
-  'quien detecta': 'REPORTANTE',
-  'genera costo': 'CARGO A CUENTA DE'
+  'op contesto': '¿OP CONTESTO?',
+  'quien detecta': 'COMENTARIOS',
+  'reportante': 'COMENTARIOS',
+  'genera costo': 'CARGO A CUENTA DE',
+  'id eco': 'ECO',
+  'no empleado': 'NO. EMPLEADO',
+  'numero empleado': 'NO. EMPLEADO',
+  'no. de empleado': 'NO. EMPLEADO',
+  'url de imagen': 'URL IMAGEN',
+  'foto': 'URL IMAGEN',
+  'operador principal': 'Operador',
+  'conductor': 'Conductor principal'
 };
 
 /** Convierte un CSV en filas con los nombres exactos de columnas de la tabla destino. */
@@ -256,7 +275,13 @@ function prepararFilasImportacion(tabla: TablaCarga, texto: string): Fila[] {
     const directa = columnas.find((c) => claveColumna(c) === clave);
     if (directa) return directa;
     const alias = ALIAS_COLUMNAS[clave];
-    return alias && columnas.includes(alias) ? alias : '';
+    if (alias && columnas.includes(alias)) return alias;
+    const semana = clave.match(/^visibilidad\s+s(\d+)/);
+    if (semana) {
+      const canonica = 'Visibilidad S' + semana[1];
+      if (columnas.includes(canonica)) return canonica;
+    }
+    return '';
   });
   return resto
     .filter((r) => r.some((v) => String(v).trim() !== ''))
@@ -394,34 +419,39 @@ function aIncidencia(f: Fila, indice = 0): Incidencia {
 }
 
 function aUnidad(f: Fila): Unidad {
-  const estatusRaw = campo(f, 'ESTATUS', 'estatus');
+  const estatusRaw = campo(f, 'ESTATUS', 'Estatus', 'estatus');
   const est = estatusRaw.toLowerCase();
   const estatus = est.includes('inac') || est.includes('baja') ? 'Inactiva'
     : est.includes('taller') || est.includes('corral') ? 'En taller'
       : estatusRaw || 'Activa';
   return {
-    id_eco: campo(f, 'ID ECO', 'id_eco'),
+    id_eco: campo(f, 'ECO', 'ID ECO', 'id_eco'),
     proveedor: campo(f, 'PROVEEDOR', 'proveedor'),
     marca: campo(f, 'MARCA', 'marca'),
     modelo: campo(f, 'MODELO', 'modelo'),
-    n_serie: campo(f, 'N° DE SERIE', 'n_serie'),
-    n_motor: campo(f, 'N° MOTOR', 'n_motor'),
+    n_serie: campo(f, 'N° DE SERIE', 'n_serie', 'NO. DE SERIE'),
+    n_motor: campo(f, 'N° MOTOR', 'n_motor', 'NO. DE MOTOR'),
     placas: campo(f, 'PLACAS', 'placas'),
     poliza: campo(f, 'POLIZA', 'poliza'),
     vigencia: campo(f, 'VIGENCIA A.E', 'vigencia', 'ae'),
     ae: campo(f, 'VIGENCIA A.E', 'ae'),
     servidor_gps: campo(f, 'SERVIDOR DE GPS', 'servidor_gps'),
     estatus,
-    foto: campo(f, 'foto')
+    foto: campo(f, 'URL IMAGEN', 'URL_IMAGEN', 'url_imagen', 'foto', 'imagen')
   };
 }
 
 function aEstadia(f: Fila): Estadia {
+  const lat = numeroValido(campo(f, 'Latitud', 'LATITUD', 'lat'));
+  const lng = numeroValido(campo(f, 'Longitud', 'LONGITUD', 'lng'));
   return {
-    id: campo(f, 'id'),
-    fecha: campo(f, 'Fecha', 'fecha'),
-    unidad: campo(f, 'Unidad', 'unidad'),
-    operador: campo(f, 'Operador principal', 'operador'),
+    id: campo(f, 'id') || 'EST-' + firma(JSON.stringify(f)),
+    fecha: campo(f, 'Fecha', 'FECHA', 'fecha'),
+    unidad: campo(f, 'Unidad', 'UNIDAD', 'unidad'),
+    operador: campo(f, 'Operador', 'Operador principal', 'OPERADOR', 'operador'),
+    estado: campo(f, 'Estado', 'ESTADO', 'estado'),
+    lat: lat === null ? undefined : lat,
+    lng: lng === null ? undefined : lng,
     autorizadas: numeroValido(campo(f, 'Autorizadas', 'autorizadas')) ?? 0,
     pct_autorizadas: numeroValido(campo(f, '% Autorizadas', 'pct_autorizadas')) ?? 0,
     no_autorizadas: numeroValido(campo(f, 'No Autorizadas', 'no_autorizadas')) ?? 0,
@@ -430,19 +460,75 @@ function aEstadia(f: Fila): Estadia {
   };
 }
 
+function estadoSemana(valor: string): 'Cubierta' | 'Parcial' | 'Obstruida' {
+  const v = claveColumna(valor);
+  if (!v) return 'Cubierta';
+  const n = Number(v.replace('%', '').replace(',', '.'));
+  if (Number.isFinite(n) && /^-?\d+(\.\d+)?%?$/.test(v)) {
+    if (n <= 0) return 'Obstruida';
+    if (n < 100) return 'Parcial';
+    return 'Cubierta';
+  }
+  if (['no', '0', 'false', 'obstruida', 'tapada', 'sin visibilidad', 'n', 'x', 'n/a', 'na', '-']
+    .includes(v)) return 'Obstruida';
+  if (v.includes('parcial') || v.includes('intermitente') || v.includes('partial')) return 'Parcial';
+  return 'Cubierta';
+}
+
+function aCamara(f: Fila): Camara {
+  const entradas = Object.entries(f)
+    .filter(([k]) => /^visibilidad\s+s\d+/i.test(k.trim()))
+    .sort((a, b) => {
+      const na = Number((a[0].match(/s(\d+)/i) || [])[1] || 0);
+      const nb = Number((b[0].match(/s(\d+)/i) || [])[1] || 0);
+      return na - nb;
+    });
+  const etiquetas = entradas.map(([k]) => {
+    const m = k.match(/s(\d+)/i);
+    return m ? 'S' + m[1] : k.trim();
+  });
+  const semanas = entradas.map(([, v]) => estadoSemana(String(v ?? '')));
+  const cubiertas = semanas.filter((s) => s === 'Cubierta').length;
+  const porcentaje = semanas.length ? Math.round((cubiertas / semanas.length) * 100) : 0;
+  const unidad = campo(f, 'Unidad', 'UNIDAD', 'ECO');
+  return {
+    id: campo(f, 'id') || unidad || 'CAM-' + firma(JSON.stringify(f)),
+    id_eco: unidad,
+    operador: campo(f, 'Conductor principal', 'Conductor Principal', 'Operador', 'operador'),
+    semanas,
+    etiquetas,
+    porcentaje
+  };
+}
+
+function aVelocidad(f: Fila): EventoVelocidad {
+  return {
+    id: campo(f, 'id') || 'VEL-' + firma(JSON.stringify(f)),
+    id_operador: '',
+    operador: campo(f, 'Operador', 'OPERADOR', 'operador'),
+    unidad: campo(f, 'Unidad', 'UNIDAD', 'unidad'),
+    region: campo(f, 'region') || '',
+    fecha: fechaIncidencia(campo(f, 'Fecha', 'FECHA', 'fecha'), campo(f, 'Hora', 'HORA', 'hora')),
+    tipo: 'Velocidad',
+    velocidad_max: numeroValido(campo(f, 'Velocidad', 'VELOCIDAD', 'velocidad')) ?? 0,
+    lat: numeroValido(campo(f, 'Latitud', 'LATITUD', 'lat')) ?? 0,
+    lng: numeroValido(campo(f, 'Longitud', 'LONGITUD', 'lng')) ?? 0
+  };
+}
+
 function aPrestamo(f: Fila): PrestamoMaterial {
-  const est = campo(f, 'estatus');
+  const est = campo(f, 'ESTATUS', 'estatus');
   const estatus: EstatusPrestamo = est === 'Entregado' || est === 'Reposicion' ? est : 'Prestamo';
   return {
     id: campo(f, 'id') || firma(JSON.stringify(f)),
-    operador: campo(f, 'operador'),
-    no_empleado: campo(f, 'no_empleado', 'id_operador'),
-    fecha_prestamo: campo(f, 'fecha_prestamo', 'entrega') || null,
-    condiciones_prestamo: campo(f, 'condiciones_prestamo'),
-    fecha_entrega: campo(f, 'fecha_entrega', 'compromiso') || null,
-    condiciones_entrega: campo(f, 'condiciones_entrega', 'devolucion'),
+    operador: campo(f, 'OPERADOR', 'operador'),
+    no_empleado: campo(f, 'NO. EMPLEADO', 'no_empleado', 'id_operador'),
+    fecha_prestamo: campo(f, 'FECHA DE PRESTAMO', 'fecha_prestamo', 'entrega') || null,
+    condiciones_prestamo: campo(f, 'CONDICIONES DEL PRESTAMO', 'condiciones_prestamo'),
+    fecha_entrega: campo(f, 'FECHA DE ENTREGA', 'fecha_entrega', 'compromiso') || null,
+    condiciones_entrega: campo(f, 'CONDICIONES DE LA ENTREGA', 'condiciones_entrega', 'devolucion'),
     estatus,
-    comentario: campo(f, 'comentario')
+    comentario: campo(f, 'COMENTARIOS', 'comentario')
   };
 }
 
@@ -474,8 +560,8 @@ const PERMISOS_POR_ROL: Record<Rol, { e: boolean; r: boolean; a: boolean }> = {
 
 function aOperador(f: Fila): Operador {
   return {
-    id: campo(f, 'id'),
-    nombre: campo(f, 'nombre'),
+    id: campo(f, 'NO. EMPLEADO', 'no_empleado', 'id'),
+    nombre: campo(f, 'OPERADOR', 'nombre'),
     unidad: campo(f, 'unidad', 'unidad_actual'),
     semaforo: 'verde',
     puntaje: 100,
@@ -483,9 +569,9 @@ function aOperador(f: Fila): Operador {
     ultimaIncidencia: '',
     abiertas: 0,
     material: campo(f, 'material'),
-    telefono: campo(f, 'telefono'),
-    contacto: campo(f, 'contacto'),
-    parentesco: campo(f, 'parentesco'),
+    telefono: campo(f, 'TELEFONO', 'telefono'),
+    contacto: campo(f, 'CONTACTO', 'contacto'),
+    parentesco: campo(f, 'PARENTESCO', 'parentesco'),
     base: campo(f, 'base')
   };
 }
@@ -504,6 +590,7 @@ function aPerfil(f: Fila): Perfil {
   return {
     id: campo(f, 'id'),
     nombre: campo(f, 'nombre'),
+    usuario: campo(f, 'usuario') || undefined,
     email: campo(f, 'email') || undefined,
     rol,
     region: campo(f, 'region') || 'Todas',
@@ -517,10 +604,10 @@ function aPerfil(f: Fila): Perfil {
 
 function demoPerfiles(): Perfil[] {
   return [
-    { id: 'demo-jose', nombre: 'Jose Cedillo', email: 'jose@demo.local', rol: 'coordinador', region: 'Todas', regiones: ['Todas'], activo: true, puede_editar: true, puede_respaldar: false, puede_administrar: false },
-    { id: 'demo-yair', nombre: 'Yair Cortes', email: 'yair@demo.local', rol: 'coordinador', region: 'Todas', regiones: ['Todas'], activo: true, puede_editar: true, puede_respaldar: false, puede_administrar: false },
-    { id: 'demo-gilberto', nombre: 'Gilberto Monreal', email: 'gilberto@demo.local', rol: 'jefe', region: 'Todas', regiones: ['Todas'], activo: true, puede_editar: false, puede_respaldar: false, puede_administrar: false },
-    { id: 'demo-melany', nombre: 'Melany Ortega', email: 'melany@demo.local', rol: 'desarrollador', region: 'Todas', regiones: ['Todas'], activo: true, puede_editar: true, puede_respaldar: true, puede_administrar: true }
+    { id: 'demo-cedjose', nombre: 'Jose Cedillo', usuario: 'CEDJOSE', email: 'coordinador@josecedillo.com', rol: 'coordinador', region: 'Todas', regiones: ['Todas'], activo: true, puede_editar: true, puede_respaldar: false, puede_administrar: false },
+    { id: 'demo-yairco', nombre: 'Yair Cortes', usuario: 'YAIRCO', email: 'coordinador@yaircortes.com', rol: 'coordinador', region: 'Todas', regiones: ['Todas'], activo: true, puede_editar: true, puede_respaldar: false, puede_administrar: false },
+    { id: 'demo-gilmonreal', nombre: 'Gilberto Monreal', usuario: 'GILMONREAL', email: 'coordinador@gilbertomonreal.com', rol: 'jefe', region: 'Todas', regiones: ['Todas'], activo: true, puede_editar: false, puede_respaldar: false, puede_administrar: false },
+    { id: 'demo-melortega', nombre: 'Melany Ortega', usuario: 'MELORTEGA', email: 'desarrollador@melanyortega.com', rol: 'desarrollador', region: 'Todas', regiones: ['Todas'], activo: true, puede_editar: true, puede_respaldar: true, puede_administrar: true }
   ];
 }
 
@@ -550,6 +637,9 @@ function demoEstadias(): Estadia[] {
       fecha: '2026-11-' + String(10 + (i % 15)).padStart(2, '0'),
       unidad: u.id_eco,
       operador: demoOperadores[i % demoOperadores.length]?.nombre || '',
+      estado: ['Puebla', 'Querétaro', 'Nuevo León', 'Jalisco'][i % 4],
+      lat: 19.2 + i / 100,
+      lng: -99.1 - i / 100,
       autorizadas,
       pct_autorizadas: Math.round((autorizadas / total) * 100),
       no_autorizadas: total - autorizadas,
@@ -576,6 +666,8 @@ class DemoDataService implements DataService {
       : demoSeguimientos;
   }
   async getEstadias() { return demoEstadias(); }
+  async getCamaras() { return demoCamaras; }
+  async getVelocidades() { return demoVelocidades; }
   async getTiposIncidencia() { return tiposDemo.map((t) => ({ ...t })); }
   async getScorecard(idOperador: string) {
     const op = demoOperadores.find((o) => o.id === idOperador);
@@ -675,25 +767,28 @@ class DemoDataService implements DataService {
     tiposDemo = tiposDemo.filter((t) => t.codigo !== codigo);
   }
   async crearPerfil(datos: DatosPerfil & { id: string }) {
-    perfilesDemo.push({ ...datos, id: datos.id });
+    const i = perfilesDemo.findIndex((p) => p.id === datos.id);
+    if (i >= 0) perfilesDemo[i] = { ...perfilesDemo[i], ...datos, id: datos.id };
+    else perfilesDemo.push({ ...datos, id: datos.id });
   }
   async actualizarPerfil(id: string, datos: Partial<DatosPerfil>) {
     perfilesDemo = perfilesDemo.map((p) => p.id === id ? { ...p, ...datos, id } : p);
   }
   async eliminarPerfil(id: string) {
-    perfilesDemo = perfilesDemo.filter((p) => p.id !== id);
+    perfilesDemo = perfilesDemo.map((p) => p.id === id ? { ...p, activo: false } : p);
   }
   async exportarTablas(): Promise<TablaCSV[]> {
     return [
       { nombre: 'perfiles', filas: perfilesDemo.map((p) => ({ ...p })) },
-      { nombre: 'operadores', filas: demoOperadores.map((x) => ({ ...x })) },
-      { nombre: 'imp_incidencias', filas: demoIncidencias.map((x) => ({ ...x })) },
-      { nombre: 'imp_unidades', filas: demoUnidades.map((x) => ({ ...x })) },
-      { nombre: 'imp_estadias', filas: demoEstadias().map((x) => ({ ...x })) },
-      { nombre: 'prestamos_material', filas: demoPrestamos.map((x) => ({ ...x })) },
+      { nombre: 'Operadores', filas: demoOperadores.map((x) => ({ ...x })) },
+      { nombre: 'Incidencias', filas: demoIncidencias.map((x) => ({ ...x })) },
+      { nombre: 'Unidades', filas: demoUnidades.map((x) => ({ ...x })) },
+      { nombre: 'Estadias', filas: demoEstadias().map((x) => ({ ...x })) },
+      { nombre: 'Manivelas', filas: demoPrestamos.map((x) => ({ ...x })) },
       { nombre: 'seguimientos', filas: demoSeguimientos.map((x) => ({ ...x })) },
       { nombre: 'cat_tipos_incidencia', filas: tiposDemo.map((x) => ({ ...x })) },
-      { nombre: 'v_scorecard_90', filas: demoOperadores.map((o) => ({ id_operador: o.id, nombre: o.nombre, total_90: o.incidenciasMes })) }
+      { nombre: 'Camaras', filas: demoCamaras.map((x) => ({ ...x })) },
+      { nombre: 'Velocidades', filas: demoVelocidades.map((x) => ({ ...x })) }
     ];
   }
   async importarCarga(tabla: TablaCarga, texto: string) {
@@ -704,18 +799,49 @@ class DemoDataService implements DataService {
   async registrarRespaldo() { return escribirRespaldo(); }
 }
 
+/** Proyecto donde vive cada tabla. */
+const PROYECTO_TABLA: Record<string, 'kpi' | 'inc'> = {
+  Camaras: 'kpi',
+  Estadias: 'kpi',
+  Unidades: 'kpi',
+  Velocidades: 'kpi',
+  Operadores: 'inc',
+  Manivelas: 'inc',
+  Incidencias: 'inc',
+  perfiles: 'inc',
+  cat_tipos_incidencia: 'inc',
+  seguimientos: 'inc'
+};
+
+function normalizarTipo(valor: string) {
+  return (valor || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase().trim().replace(/\s+/g, ' ');
+}
+
 class SupabaseDataService implements DataService {
-  private sb() {
-    const c = getSupabase();
-    if (!c) throw new Error('Supabase no está configurado.');
+  private inc() {
+    const c = getSupabaseIncidencias();
+    if (!c) throw new Error('El proyecto Incidencias no está configurado.');
     return c;
   }
 
+  private kpi() {
+    const c = getSupabaseKPI();
+    if (!c) throw new Error('El proyecto KPI no está configurado.');
+    return c;
+  }
+
+  private cliente(proyecto: 'kpi' | 'inc'): SupabaseClient {
+    return proyecto === 'kpi' ? this.kpi() : this.inc();
+  }
+
   private async paginar(tabla: string, select = '*', tam = 500): Promise<Fila[]> {
+    const proyecto = PROYECTO_TABLA[tabla] || 'inc';
+    const sb = this.cliente(proyecto);
     const out: Fila[] = [];
     let desde = 0;
     while (true) {
-      const { data, error } = await this.sb().from(tabla).select(select).range(desde, desde + tam - 1);
+      const { data, error } = await sb.from(tabla).select(select).range(desde, desde + tam - 1);
       if (error) throw error;
       const lote = (data || []) as unknown as Fila[];
       out.push(...lote);
@@ -728,10 +854,11 @@ class SupabaseDataService implements DataService {
   async getPerfiles() {
     return (await this.paginar('perfiles')).map(aPerfil);
   }
+
   async getOperadores() {
-    const ops = (await this.paginar('operadores')).map(aOperador);
+    const ops = (await this.paginar('Operadores')).map(aOperador).filter((o) => o.id);
     const incs = await this.getIncidencias().catch(() => [] as Incidencia[]);
-    const prestamos = await this.paginar('prestamos_material').catch(() => [] as Fila[]);
+    const prestamos = await this.paginar('Manivelas').catch(() => [] as Fila[]);
     const indice = indexarOperadores(ops);
     const porOperador = new Map<string, Incidencia[]>();
     incs.forEach((i) => {
@@ -743,9 +870,9 @@ class SupabaseDataService implements DataService {
 
     const materialPor = new Map<string, string>();
     prestamos.forEach((p) => {
-      const clave = claveOperador(campo(p, 'no_empleado', 'id_operador'));
+      const clave = claveOperador(campo(p, 'NO. EMPLEADO', 'no_empleado', 'id_operador'));
       if (!clave) return;
-      const est = campo(p, 'estatus').toLowerCase();
+      const est = campo(p, 'ESTATUS', 'estatus').toLowerCase();
       const actual = materialPor.get(clave);
       if (est === 'reposicion') materialPor.set(clave, '1 vencido');
       else if (!actual) materialPor.set(clave, est === 'prestamo' ? 'Prestado' : 'Al corriente');
@@ -778,22 +905,24 @@ class SupabaseDataService implements DataService {
       };
     });
   }
+
   async getUnidades() {
-    const filas = await this.paginar('imp_unidades');
+    const filas = await this.paginar('Unidades');
     const unidades = filas.map(aUnidad);
     await Promise.all(unidades.map(async (u) => {
       if (u.foto && !/^https?:|^data:/.test(u.foto)) {
         try {
-          const { data } = await this.sb().storage.from('fotos-unidades').createSignedUrl(u.foto, 3600);
+          const { data } = await this.kpi().storage.from('fotos-unidades').createSignedUrl(u.foto, 3600);
           if (data?.signedUrl) u.foto = data.signedUrl;
         } catch { /* sin foto visible */ }
       }
     }));
     return unidades;
   }
+
   async getIncidencias(desde?: string, hasta?: string) {
-    const filas = await this.paginar('imp_incidencias');
-    const incidencias = filas.map(aIncidencia).sort(
+    const filas = await this.paginar('Incidencias');
+    const incidencias = filas.map((f, i) => aIncidencia(f, i)).sort(
       (a, b) => new Date(b.fecha).getTime() - new Date(a.fecha).getTime()
     );
     if (!desde && !hasta) return incidencias;
@@ -802,18 +931,29 @@ class SupabaseDataService implements DataService {
       return (!desde || f >= desde) && (!hasta || f <= hasta);
     });
   }
+
   async getSeguimientos(idIncidencia?: string) {
-    let q = this.sb().from('seguimientos').select('*');
+    let q = this.inc().from('seguimientos').select('*');
     if (idIncidencia) q = q.eq('id_incidencia', idIncidencia);
     const { data, error } = await q.order('fecha_hora', { ascending: false }).range(0, 999);
     if (error) throw error;
     return (data || []) as unknown as Seguimiento[];
   }
+
   async getEstadias() {
-    return (await this.paginar('imp_estadias')).map(aEstadia);
+    return (await this.paginar('Estadias')).map(aEstadia);
   }
+
+  async getCamaras() {
+    return (await this.paginar('Camaras')).map(aCamara);
+  }
+
+  async getVelocidades() {
+    return (await this.paginar('Velocidades')).map(aVelocidad);
+  }
+
   async getTiposIncidencia() {
-    const { data, error } = await this.sb()
+    const { data, error } = await this.inc()
       .from('cat_tipos_incidencia')
       .select('codigo,descripcion,critica')
       .order('descripcion');
@@ -824,21 +964,58 @@ class SupabaseDataService implements DataService {
       critica: t.critica === true
     })) as TipoIncidencia[];
   }
+
   async getScorecard(idOperador: string) {
-    const { data, error } = await this.sb()
-      .from('v_scorecard_90')
-      .select('*')
-      .eq('id_operador', idOperador)
-      .maybeSingle();
-    if (error || !data) return null;
-    return aScorecard(data as Fila);
+    const incs = await this.getIncidencias().catch(() => [] as Incidencia[]);
+    const desde = Date.now() - 90 * 86400000;
+    const rec = incs.filter((i) => {
+      const enlazado = (i.id_operador || '').trim() || (i.no_empleado || '').trim();
+      return claveOperador(enlazado) === claveOperador(idOperador)
+        && new Date(i.fecha).getTime() >= desde;
+    });
+    if (rec.length === 0) {
+      const { data: op } = await this.inc()
+        .from('Operadores')
+        .select('OPERADOR')
+        .eq('NO. EMPLEADO', idOperador)
+        .maybeSingle();
+      if (!op) return null;
+    }
+    let nombre = rec[0]?.operador || '';
+    if (!nombre) {
+      const { data: op } = await this.inc()
+        .from('Operadores')
+        .select('OPERADOR')
+        .eq('NO. EMPLEADO', idOperador)
+        .maybeSingle();
+      nombre = String(op?.OPERADOR ?? '');
+    }
+    const c = (t: string) => rec.filter((i) => normalizarTipo(i.tipo) === normalizarTipo(t)).length;
+    return {
+      id_operador: idOperador,
+      nombre,
+      total_90: rec.length,
+      camara_tapada: c('Cám. tapada'),
+      paradas_no_aut: c('Parada no autorizada'),
+      desvios: c('Desvío'),
+      percance: c('Percance'),
+      robo_consumado: c('Robo consumado'),
+      robo_parcial: c('Robo parcial'),
+      cristalazo: c('Cristalazo'),
+      volcadura: c('Volcadura'),
+      vandalismo: c('Vandalismo')
+    } satisfies Scorecard90;
   }
+
   async crearOperador(datos: { id: string; nombre: string }) {
-    const { error } = await this.sb()
-      .from('operadores')
+    const { error } = await this.inc()
+      .from('Operadores')
       .insert({
-        id: datos.id, nombre: datos.nombre, unidad: '', semaforo: 'verde', puntaje: 100,
-        incidencias_mes: 0, abiertas: 0, material: 'Al corriente'
+        'NO. EMPLEADO': datos.id,
+        'OPERADOR': datos.nombre,
+        'TELEFONO': '',
+        'CONTACTO': '',
+        'PARENTESCO': ''
       } as never);
     if (error) throw error;
     return {
@@ -847,37 +1024,46 @@ class SupabaseDataService implements DataService {
       telefono: '', contacto: '', parentesco: '', base: ''
     } satisfies Operador;
   }
+
   async actualizarOperador(id: string, datos: { telefono: string; contacto: string; parentesco: string }) {
-    const { error } = await this.sb()
-      .from('operadores')
+    const { error } = await this.inc()
+      .from('Operadores')
       .update({
-        telefono: datos.telefono, contacto: datos.contacto, parentesco: datos.parentesco
+        'TELEFONO': datos.telefono,
+        'CONTACTO': datos.contacto,
+        'PARENTESCO': datos.parentesco
       } as never)
-      .eq('id', id);
+      .eq('NO. EMPLEADO', id);
     if (error) throw error;
   }
+
   async getPrestamos(idOperador: string) {
-    const { data, error } = await this.sb()
-      .from('prestamos_material')
+    const { data, error } = await this.inc()
+      .from('Manivelas')
       .select('*')
-      .eq('no_empleado', idOperador)
-      .order('fecha_prestamo', { ascending: false });
+      .eq('NO. EMPLEADO', idOperador);
     if (error) throw error;
-    return (data || []).map((f) => aPrestamo(f as Fila));
+    return (data || []).map((f) => aPrestamo(f as Fila)).sort((a, b) => {
+      const ta = a.fecha_prestamo ? new Date(a.fecha_prestamo).getTime() : 0;
+      const tb = b.fecha_prestamo ? new Date(b.fecha_prestamo).getTime() : 0;
+      return tb - ta;
+    });
   }
+
   async crearPrestamo(datos: DatosPrestamo) {
-    const { error } = await this.sb().from('prestamos_material').insert({
-      operador: datos.operador,
-      no_empleado: datos.no_empleado,
-      fecha_prestamo: datos.fecha_prestamo || null,
-      condiciones_prestamo: datos.condiciones_prestamo,
-      fecha_entrega: datos.fecha_entrega || null,
-      condiciones_entrega: datos.condiciones_entrega,
-      estatus: datos.estatus,
-      comentario: datos.comentario
+    const { error } = await this.inc().from('Manivelas').insert({
+      'OPERADOR': datos.operador,
+      'NO. EMPLEADO': datos.no_empleado,
+      'FECHA DE PRESTAMO': datos.fecha_prestamo || null,
+      'CONDICIONES DEL PRESTAMO': datos.condiciones_prestamo,
+      'FECHA DE ENTREGA': datos.fecha_entrega || null,
+      'CONDICIONES DE LA ENTREGA': datos.condiciones_entrega,
+      'ESTATUS': datos.estatus,
+      'COMENTARIOS': datos.comentario
     } as never);
     if (error) throw error;
   }
+
   async crearIncidencia(datos: DatosNuevaIncidencia) {
     const fecha = new Date(datos.fecha);
     const dos = (n: number) => String(n).padStart(2, '0');
@@ -889,8 +1075,9 @@ class SupabaseDataService implements DataService {
       : `${dos(fecha.getHours())}:${dos(fecha.getMinutes())}`);
     const coordenadas = datos.coordenadas
       || (datos.lat || datos.lng ? `${datos.lat}, ${datos.lng}` : '');
-    const { data, error } = await this.sb().from('imp_incidencias').insert({
-      'OPERADOR': (datos.operador || '').toUpperCase(),
+    const { data: authData } = await this.inc().auth.getUser();
+    const { data, error } = await this.inc().from('Incidencias').insert({
+      'OPERADOR': datos.operador,
       'NO. EMPLEADO': datos.no_empleado || datos.id_operador,
       'FECHA': fechaTxt,
       'HORA': horaTxt,
@@ -901,23 +1088,24 @@ class SupabaseDataService implements DataService {
       'UBICACION': datos.ubicacion || datos.corredor || '',
       'COORDENADAS': coordenadas,
       'TIPO DE CONTACTO': datos.tipo_contacto || '',
-      'REPORTANTE': datos.quien_detecta || '',
       '¿OP CONTESTO?': datos.contesto || '',
       'COMENTARIOS': datos.comentarios || '',
       'NO. DE SINIESTRO': datos.no_siniestro || '',
       'AJUSTADOR': datos.ajustador || '',
       'RESPONSABILIDAD': datos.responsabilidad || '',
       'CARGO A CUENTA DE': datos.genera_costo || '',
-      estatus: 'abierta',
-      causa_raiz: '',
-      accion_correctiva: '',
-      validacion_supervisor: ''
+      'estatus': 'abierta',
+      'causa_raiz': '',
+      'accion_correctiva': '',
+      'validacion_supervisor': '',
+      'creado_por': authData.user?.id || null
     } as never).select('*').single();
     if (error || !data) throw error || new Error('No se pudo guardar la incidencia.');
     return aIncidencia(data as Fila);
   }
+
   async guardarSeguimiento(s: NuevoSeguimiento) {
-    const { data, error } = await this.sb()
+    const { data, error } = await this.inc()
       .from('seguimientos')
       .insert({ ...s, tipo: s.tipo || 'seguimiento' } as never)
       .select()
@@ -925,8 +1113,9 @@ class SupabaseDataService implements DataService {
     if (error) throw error;
     return data as unknown as Seguimiento;
   }
+
   async cerrarIncidencia(id: string, causa: string, accion: string, validacion: string) {
-    const sb = this.sb();
+    const sb = this.inc();
     const { data: authData } = await sb.auth.getUser();
     const actor = authData.user?.id || null;
     let coordinador = authData.user?.email || 'Coordinador';
@@ -935,14 +1124,14 @@ class SupabaseDataService implements DataService {
       if (perfil?.nombre) coordinador = String(perfil.nombre);
     }
     const { error } = await sb
-      .from('imp_incidencias')
+      .from('Incidencias')
       .update({
-        estatus: 'cerrada',
-        causa_raiz: causa,
-        accion_correctiva: accion,
-        validacion_supervisor: validacion,
-        actualizado_en: new Date().toISOString(),
-        actualizado_por: actor
+        'estatus': 'cerrada',
+        'causa_raiz': causa,
+        'accion_correctiva': accion,
+        'validacion_supervisor': validacion,
+        'actualizado_en': new Date().toISOString(),
+        'actualizado_por': actor
       } as never)
       .eq('id', id);
     if (error) throw error;
@@ -966,20 +1155,22 @@ class SupabaseDataService implements DataService {
     } as never);
     if (errSeg) {
       throw new Error('La incidencia se cerró, pero no se pudo guardar el seguimiento de cierre: '
-        + errSeg.message + '. Ejecuta supabase/pasos/paso_08b_seguimientos_ajustes.sql.');
+        + errSeg.message + '. Ejecuta supabase/2_proyectos/inc_04_seguimientos.sql.');
     }
   }
+
   async actualizarSiniestroIncidencia(id: string, datos: { no_siniestro?: string; ajustador?: string }) {
-    const { data: authData } = await this.sb().auth.getUser();
+    const { data: authData } = await this.inc().auth.getUser();
     const payload: Record<string, unknown> = {
-      actualizado_en: new Date().toISOString(),
-      actualizado_por: authData.user?.id || null
+      'actualizado_en': new Date().toISOString(),
+      'actualizado_por': authData.user?.id || null
     };
     if (datos.no_siniestro !== undefined) payload['NO. DE SINIESTRO'] = datos.no_siniestro;
     if (datos.ajustador !== undefined) payload['AJUSTADOR'] = datos.ajustador;
-    const { error } = await this.sb().from('imp_incidencias').update(payload as never).eq('id', id);
+    const { error } = await this.inc().from('Incidencias').update(payload as never).eq('id', id);
     if (error) throw error;
   }
+
   async vincularIncidencias(actualizaciones: VinculacionIncidencia[]) {
     const resultado: ResultadoVinculacion = { vinculadas: 0, errores: 0, primerError: '', primerCodigo: '' };
     if (actualizaciones.length === 0) return resultado;
@@ -991,8 +1182,8 @@ class SupabaseDataService implements DataService {
     for (const [idOperador, ids] of porOperador) {
       for (let i = 0; i < ids.length; i += 100) {
         const lote = ids.slice(i, i + 100);
-        const { error } = await this.sb()
-          .from('imp_incidencias')
+        const { error } = await this.inc()
+          .from('Incidencias')
           .update({ 'NO. EMPLEADO': idOperador } as never)
           .in('id', lote);
         if (error) {
@@ -1008,8 +1199,9 @@ class SupabaseDataService implements DataService {
     }
     return resultado;
   }
+
   async guardarFotoUnidad(id: string, dataUrl: string) {
-    const sb = this.sb();
+    const sb = this.kpi();
     const blob = await (await fetch(dataUrl)).blob();
     const ext = blob.type.includes('png') ? 'png' : 'jpg';
     const path = id + '.' + ext;
@@ -1017,11 +1209,14 @@ class SupabaseDataService implements DataService {
       .from('fotos-unidades')
       .upload(path, blob, { upsert: true, contentType: blob.type });
     if (error) throw error;
-    const { error: errFila } = await sb.from('imp_unidades').update({ foto: path } as never).eq('ID ECO', id);
+    const { data: publica } = sb.storage.from('fotos-unidades').getPublicUrl(path);
+    const url = publica.publicUrl;
+    const { error: errFila } = await sb.from('Unidades').update({ 'URL IMAGEN': url } as never).eq('ECO', id);
     if (errFila) throw errFila;
   }
+
   async guardarTipoIncidencia(tipo: TipoIncidencia, original?: string) {
-    const sb = this.sb();
+    const sb = this.inc();
     if (original && original !== tipo.codigo) {
       const { error } = await sb.from('cat_tipos_incidencia').update(tipo as never).eq('codigo', original);
       if (error) throw error;
@@ -1030,55 +1225,103 @@ class SupabaseDataService implements DataService {
     const { error } = await sb.from('cat_tipos_incidencia').upsert(tipo as never, { onConflict: 'codigo' });
     if (error) throw error;
   }
+
   async eliminarTipoIncidencia(codigo: string) {
-    const { error } = await this.sb().from('cat_tipos_incidencia').delete().eq('codigo', codigo);
+    const { error } = await this.inc().from('cat_tipos_incidencia').delete().eq('codigo', codigo);
     if (error) throw error;
   }
+
   async crearPerfil(datos: DatosPerfil & { id: string }) {
-    const { error } = await this.sb().from('perfiles').insert(datos as never);
+    const { error } = await this.inc()
+      .from('perfiles')
+      .upsert(datos as never, { onConflict: 'id' });
     if (error) throw error;
   }
+
   async actualizarPerfil(id: string, datos: Partial<DatosPerfil>) {
-    const { error } = await this.sb().from('perfiles').update(datos as never).eq('id', id);
+    const { error } = await this.inc().from('perfiles').update(datos as never).eq('id', id);
     if (error) throw error;
   }
+
+  /** No se borra la cuenta de Auth: solo se inactiva el perfil. */
   async eliminarPerfil(id: string) {
-    const { error } = await this.sb().from('perfiles').delete().eq('id', id);
+    const { error } = await this.inc().from('perfiles').update({ activo: false } as never).eq('id', id);
     if (error) throw error;
   }
+
   async exportarTablas(): Promise<TablaCSV[]> {
-    const nombres = [
-      'perfiles', 'operadores', 'imp_incidencias', 'imp_unidades', 'imp_estadias',
-      'prestamos_material', 'seguimientos', 'cat_tipos_incidencia', 'v_scorecard_90'
+    const kpi = ['Camaras', 'Estadias', 'Unidades', 'Velocidades'];
+    const inc = [
+      'perfiles', 'Operadores', 'Manivelas', 'Incidencias', 'seguimientos',
+      'cat_tipos_incidencia'
     ];
     const salida: TablaCSV[] = [];
-    for (const nombre of nombres) {
+    for (const nombre of kpi) {
+      const filas = await this.paginar(nombre);
+      salida.push({ nombre, filas });
+    }
+    for (const nombre of inc) {
       const filas = await this.paginar(nombre);
       salida.push({ nombre, filas });
     }
     return salida;
   }
+
+  private async actualizarOInsertar(
+    tabla: TablaCarga,
+    filas: Fila[],
+    clave: string
+  ): Promise<ResultadoImportacion> {
+    const proyecto = PROYECTO_TABLA[tabla] || 'kpi';
+    const sb = this.cliente(proyecto);
+    let insertados = 0;
+    let ignorados = 0;
+    for (let i = 0; i < filas.length; i += 100) {
+      const lote = filas.slice(i, i + 100);
+      for (const fila of lote) {
+        const valor = String(fila[clave] ?? '').trim();
+        if (!valor) { ignorados += 1; continue; }
+        const { data, error } = await sb.from(tabla)
+          .update(fila as never)
+          .eq(clave, valor)
+          .select(clave);
+        if (error) throw error;
+        if (data && data.length > 0) { insertados += 1; continue; }
+        const { error: errInsert } = await sb.from(tabla).insert(fila as never);
+        if (errInsert) throw errInsert;
+        insertados += 1;
+      }
+    }
+    return { insertados, ignorados };
+  }
+
   async importarCarga(tabla: TablaCarga, texto: string) {
     let filas = prepararFilasImportacion(tabla, texto);
-    if (tabla === 'imp_unidades') {
-      filas = filas
-        .map((f) => ({ ...f, 'ID ECO': String(f['ID ECO'] ?? '').trim() }))
-        .filter((f) => f['ID ECO'] !== '');
-    }
     if (filas.length === 0) return { insertados: 0, ignorados: 0 };
-    const sb = this.sb();
-    if (tabla === 'imp_unidades') {
-      for (let i = 0; i < filas.length; i += 200) {
-        const { error } = await sb.from(tabla)
-          .upsert(filas.slice(i, i + 200) as never, { onConflict: 'ID ECO' });
-        if (error) throw error;
-      }
-    } else {
-      const { error } = await sb.from(tabla).insert(filas as never);
+
+    if (tabla === 'Unidades') {
+      filas = filas
+        .map((f) => ({ ...f, 'ECO': String(f['ECO'] ?? '').trim() }))
+        .filter((f) => f['ECO'] !== '');
+      return this.actualizarOInsertar(tabla, filas, 'ECO');
+    }
+
+    if (tabla === 'Camaras') {
+      filas = filas
+        .map((f) => ({ ...f, 'Unidad': String(f['Unidad'] ?? '').trim() }))
+        .filter((f) => f['Unidad'] !== '');
+      return this.actualizarOInsertar(tabla, filas, 'Unidad');
+    }
+
+    const proyecto = PROYECTO_TABLA[tabla] || 'inc';
+    const sb = this.cliente(proyecto);
+    for (let i = 0; i < filas.length; i += 200) {
+      const { error } = await sb.from(tabla).insert(filas.slice(i, i + 200) as never);
       if (error) throw error;
     }
     return { insertados: filas.length, ignorados: 0 };
   }
+
   async ultimoRespaldo() { return leerRespaldo(); }
   async registrarRespaldo() { return escribirRespaldo(); }
 }
@@ -1093,17 +1336,19 @@ export const dataService: DataService = {
   getIncidencias: (desde, hasta) => medir('Incidencias', () => impl.getIncidencias(desde, hasta)),
   getSeguimientos: (idIncidencia) => medir('Seguimientos', () => impl.getSeguimientos(idIncidencia)),
   getEstadias: () => medir('Estadías', () => impl.getEstadias()),
+  getCamaras: () => medir('Cámaras', () => impl.getCamaras()),
+  getVelocidades: () => medir('Velocidades', () => impl.getVelocidades()),
   getTiposIncidencia: () => medir('Tipos', () => impl.getTiposIncidencia()),
   getScorecard: (idOperador) => medir('Scorecard', () => impl.getScorecard(idOperador)),
-  crearOperador: (datos) => mutar('Nuevo operador', 'operadores', () => impl.crearOperador(datos)),
-  actualizarOperador: (id, datos) => mutar('Editar operador', 'operadores', () => impl.actualizarOperador(id, datos)),
+  crearOperador: (datos) => mutar('Nuevo operador', 'Operadores', () => impl.crearOperador(datos)),
+  actualizarOperador: (id, datos) => mutar('Editar operador', 'Operadores', () => impl.actualizarOperador(id, datos)),
   getPrestamos: (idOperador) => medir('Prestamos', () => impl.getPrestamos(idOperador)),
-  crearPrestamo: (datos) => mutar('Prestamo material', 'prestamos_material', () => impl.crearPrestamo(datos)),
-  crearIncidencia: (datos) => mutar('Nueva incidencia', 'imp_incidencias', () => impl.crearIncidencia(datos)),
+  crearPrestamo: (datos) => mutar('Prestamo material', 'Manivelas', () => impl.crearPrestamo(datos)),
+  crearIncidencia: (datos) => mutar('Nueva incidencia', 'Incidencias', () => impl.crearIncidencia(datos)),
   guardarSeguimiento: (s) => mutar('Guardar seguimiento', 'seguimientos', () => impl.guardarSeguimiento(s)),
   cerrarIncidencia: (id, causa, accion, validacion) => mutar('Cerrar incidencia', 'seguimientos', () => impl.cerrarIncidencia(id, causa, accion, validacion)),
-  actualizarSiniestroIncidencia: (id, datos) => mutar('Actualizar siniestro', 'imp_incidencias', () => impl.actualizarSiniestroIncidencia(id, datos)),
-  vincularIncidencias: (actualizaciones) => mutar('Vincular incidencias', 'imp_incidencias', () => impl.vincularIncidencias(actualizaciones)),
+  actualizarSiniestroIncidencia: (id, datos) => mutar('Actualizar siniestro', 'Incidencias', () => impl.actualizarSiniestroIncidencia(id, datos)),
+  vincularIncidencias: (actualizaciones) => mutar('Vincular incidencias', 'Incidencias', () => impl.vincularIncidencias(actualizaciones)),
   guardarFotoUnidad: (id, dataUrl) => medir('Guardar foto', () => impl.guardarFotoUnidad(id, dataUrl)),
   guardarTipoIncidencia: (tipo, original) => mutar('Guardar tipo', 'cat_tipos_incidencia', () => impl.guardarTipoIncidencia(tipo, original)),
   eliminarTipoIncidencia: (codigo) => mutar('Eliminar tipo', 'cat_tipos_incidencia', () => impl.eliminarTipoIncidencia(codigo)),

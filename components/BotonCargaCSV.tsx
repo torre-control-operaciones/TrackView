@@ -5,9 +5,11 @@ import { Icon } from './Icons';
 import { dataService, type TablaCarga } from '@/lib/dataService';
 
 const AYUDA: Record<TablaCarga, string> = {
-  imp_incidencias: 'CSV de incidencias',
-  imp_estadias: 'CSV de estadías',
-  imp_unidades: 'CSV de unidades'
+  Incidencias: 'CSV de incidencias',
+  Estadias: 'CSV de estadías',
+  Unidades: 'CSV de unidades',
+  Camaras: 'CSV de cámaras',
+  Velocidades: 'CSV de velocidades'
 };
 
 /**

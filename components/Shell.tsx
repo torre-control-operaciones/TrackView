@@ -24,9 +24,9 @@ const VIEWS: Record<string, { t: string; s: string; l: string }> = {
   respaldo: { t: 'Respaldo', s: 'Exportación e importación de CSV', l: 'Respaldo' },
   admin: { t: 'Usuarios y permisos', s: 'Alta, baja, regiones y formularios', l: 'Administración' },
   'd-incidencias': { t: 'Dashboard · Incidencias', s: 'Métricas de incidencias', l: 'Incidencias' },
-  'd-camaras': { t: 'Dashboard · Cámaras', s: 'Sin tabla disponible', l: 'Cámaras' },
-  'd-velocidad': { t: 'Dashboard · Velocidad', s: 'Sin tabla disponible', l: 'Velocidad' },
-  'd-estadias': { t: 'Dashboard · Estadías', s: 'Autorizadas y no autorizadas', l: 'Estadías' },
+  'd-camaras': { t: 'Dashboard · Cámaras', s: 'Visibilidad semanal por unidad', l: 'Cámaras' },
+  'd-velocidad': { t: 'Dashboard · Velocidad', s: 'Eventos y excesos de velocidad', l: 'Velocidad' },
+  'd-estadias': { t: 'Dashboard · Estadías', s: 'Registros por unidad y estado', l: 'Estadías' },
   'd-proveedor': { t: 'Dashboard · Proveedor', s: 'Sin tabla disponible', l: 'Proveedor' }
 };
 
@@ -69,8 +69,8 @@ function Vista({
         ? <AdminView usuario={usuario} />
         : <div className="empty">Acceso reservado al administrador.</div>;
     case 'd-incidencias': return <DashboardIncidencias puedeEditar={usuario.puede_editar} />;
-    case 'd-camaras': return <DashboardCamaras />;
-    case 'd-velocidad': return <DashboardVelocidad />;
+    case 'd-camaras': return <DashboardCamaras puedeEditar={usuario.puede_editar} />;
+    case 'd-velocidad': return <DashboardVelocidad puedeEditar={usuario.puede_editar} />;
     case 'd-estadias': return <DashboardEstadias puedeEditar={usuario.puede_editar} />;
     case 'd-proveedor': return <DashboardProveedor />;
     default: return <div className="empty">Pantalla no disponible.</div>;
