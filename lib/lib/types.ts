@@ -1,0 +1,215 @@
+export type Rol = 'coordinador' | 'gerencia' | 'jefe' | 'desarrollador' | 'supervisor';
+export type Semaforo = 'verde' | 'amarillo' | 'rojo';
+export type EstatusIncidencia = 'abierta' | 'cerrada' | 'cancelada';
+
+/** Permisos efectivos del usuario, guardados en public.perfiles. */
+export interface Permisos {
+  puede_editar: boolean;
+  puede_respaldar: boolean;
+  puede_administrar: boolean;
+}
+
+export interface Perfil extends Permisos {
+  id: string;
+  nombre: string;
+  usuario?: string;
+  email?: string;
+  rol: Rol;
+  region: string;
+  regiones?: string[];
+  activo: boolean;
+}
+
+export interface Operador {
+  id: string;
+  nombre: string;
+  unidad: string;
+  semaforo: Semaforo;
+  puntaje: number;
+  incidenciasMes: number;
+  ultimaIncidencia: string;
+  abiertas: number;
+  material: string;
+  telefono: string;
+  contacto: string;
+  parentesco: string;
+  base: string;
+}
+
+/** Catálogo del material (se conserva por compatibilidad; el préstamo nuevo no lo usa). */
+export interface Material {
+  id: string;
+  descripcion: string;
+  estatus: string;
+}
+
+/**
+ * Préstamo de material con los 8 campos operativos:
+ * Operador, No. Empleado, Fecha del Préstamo, Condiciones del Préstamo,
+ * Fecha de Entrega, Condiciones de la Entrega, Estatus y Comentario.
+ */
+export type EstatusPrestamo = 'Prestamo' | 'Entregado' | 'Reposicion';
+
+export interface PrestamoMaterial {
+  id: string;
+  operador: string;
+  no_empleado: string;
+  fecha_prestamo: string | null;
+  condiciones_prestamo: string;
+  fecha_entrega: string | null;
+  condiciones_entrega: string;
+  estatus: EstatusPrestamo;
+  comentario: string;
+}
+
+export interface Unidad {
+  id_eco: string;
+  proveedor: string;
+  marca: string;
+  modelo: string;
+  n_serie: string;
+  n_motor: string;
+  placas: string;
+  poliza: string;
+  vigencia: string;
+  ae: string;
+  servidor_gps: string;
+  estatus: string;
+  foto: string;
+}
+
+export interface Incidencia {
+  id: string;
+  id_externo: string;
+  id_operador: string;
+  operador: string;
+  unidad: string;
+  fecha: string;
+  tipo: string;
+  corredor: string;
+  region: string;
+  lat: number;
+  lng: number;
+  estatus: EstatusIncidencia;
+  causa_raiz: string;
+  accion_correctiva: string;
+  validacion_supervisor: string;
+  no_empleado?: string;
+  hora?: string;
+  remolque_1?: string;
+  remolque_2?: string;
+  ubicacion?: string;
+  coordenadas?: string;
+  tipo_contacto?: string;
+  contesto?: string;
+  quien_detecta?: string;
+  comentarios?: string;
+  no_siniestro?: string;
+  ajustador?: string;
+  responsabilidad?: string;
+  genera_costo?: string;
+  creado_por?: string;
+}
+
+export interface Seguimiento {
+  id: string;
+  id_incidencia: string;
+  fecha_hora: string;
+  coordinador: string;
+  canal: string;
+  contesto: boolean;
+  version_operador: string;
+  paso_protocolo: string;
+  cumple: boolean;
+  validacion: 'coincide' | 'no_coincide' | 'no_verificable';
+  siguiente_paso: string;
+  responsable: string;
+  fecha_limite: string;
+  creado_por: string;
+  creado_en: string;
+  tipo?: 'seguimiento' | 'cierre';
+  causa_raiz?: string;
+  accion_correctiva?: string;
+  validacion_supervisor?: string;
+}
+
+export type NuevoSeguimiento = Omit<Seguimiento, 'id' | 'creado_por' | 'creado_en'>;
+
+/** Fila de public.v_scorecard_90 */
+export interface Scorecard90 {
+  id_operador: string;
+  nombre: string;
+  total_90: number;
+  camara_tapada: number;
+  paradas_no_aut: number;
+  desvios: number;
+  percance: number;
+  robo_consumado: number;
+  robo_parcial: number;
+  cristalazo: number;
+  volcadura: number;
+  vandalismo: number;
+}
+
+/**
+ * Fila de la tabla Estadias (proyecto KPI).
+ * La tabla real solo tiene Unidad, Operador, Estado, Latitud y Longitud;
+ * los conteos quedan opcionales para no romper respaldos anteriores.
+ */
+export interface Estadia {
+  id: string;
+  fecha?: string;
+  unidad: string;
+  operador: string;
+  estado?: string;
+  lat?: number;
+  lng?: number;
+  autorizadas?: number;
+  pct_autorizadas?: number;
+  no_autorizadas?: number;
+  pct_no_autorizadas?: number;
+  total?: number;
+}
+
+/** Fila del catálogo public.cat_tipos_incidencia */
+export interface TipoIncidencia {
+  codigo: string;
+  descripcion: string;
+  critica: boolean;
+}
+
+export interface Camara {
+  id: string;
+  id_eco: string;
+  operador: string;
+  /** Estado por semana: Cubierta, Parcial u Obstruida. */
+  semanas: string[];
+  /** Etiquetas de cada semana (por ejemplo S40, S41…). */
+  etiquetas?: string[];
+  porcentaje: number;
+}
+
+export interface EventoVelocidad {
+  id: string;
+  id_operador: string;
+  operador: string;
+  unidad: string;
+  region: string;
+  fecha: string;
+  tipo: string;
+  velocidad_max: number;
+  lat: number;
+  lng: number;
+}
+
+export interface ParametroProveedor {
+  codigo: string;
+  descripcion: string;
+  formula: string;
+  fuente: string;
+  meta: number;
+  peso: number;
+  resultado: number;
+  region?: string;
+  resultado_anterior?: number;
+}
