@@ -1,0 +1,15 @@
+-- PASO 09 de 13 - Seguridad Patrimonial
+-- Pegar en un New query vacio y dar Run. Sin DROP.
+reset role;
+
+do $$ begin if not exists ( select 1 from pg_policies where schemaname = 'public' and tablename = 'cat_parametros' and policyname = 'cat parametros actualiza supervisor' ) then create policy "cat parametros actualiza supervisor" on public.cat_parametros for update to authenticated using (public.es_rol('supervisor')) with check (public.es_rol('supervisor')); end if; end $$;
+
+do $$ begin if not exists ( select 1 from pg_policies where schemaname = 'public' and tablename = 'evaluacion_proveedor' and policyname = 'evaluacion escribe supervisor' ) then create policy "evaluacion escribe supervisor" on public.evaluacion_proveedor for insert to authenticated with check (public.es_rol('supervisor') and creado_por = auth.uid()); end if; end $$;
+
+do $$ begin if not exists ( select 1 from pg_policies where schemaname = 'public' and tablename = 'evaluacion_proveedor' and policyname = 'evaluacion actualiza supervisor' ) then create policy "evaluacion actualiza supervisor" on public.evaluacion_proveedor for update to authenticated using (public.es_rol('supervisor')) with check (public.es_rol('supervisor')); end if; end $$;
+
+do $$ begin if not exists ( select 1 from pg_policies where schemaname = 'public' and tablename = 'auditoria' and policyname = 'auditoria solo trigger' ) then create policy "auditoria solo trigger" on public.auditoria for insert to authenticated with check (false); end if; end $$;
+
+create or replace view public.v_incidencias_por_tipo with (security_invoker = true) as select tipo, count(*)::int as total, count(*) filter (where estatus = 'abierta')::int as abiertas from public.incidencias group by tipo;
+
+create or replace view public.v_scorecard_90 with (security_invoker = true) as select o.id as id_operador, o.nombre, count(i.id) filter (where i.fecha >= now() - interval '90 days')::int as total_90, count(i.id) filter (where i.fecha >= now() - interval '90 days' and i.tipo = 'Cám. tapada')::int as camara_tapada, count(i.id) filter (where i.fecha >= now() - interval '90 days' and i.tipo = 'Parada no autorizada')::int as paradas_no_aut, count(i.id) filter (where i.fecha >= now() - interval '90 days' and i.tipo = 'Desvío')::int as desvios, count(i.id) filter (where i.fecha >= now() - interval '90 days' and i.tipo = 'Percance')::int as percance, count(i.id) filter (where i.fecha >= now() - interval '90 days' and i.tipo = 'Robo consumado')::int as robo_consumado, count(i.id) filter (where i.fecha >= now() - interval '90 days' and i.tipo = 'Robo parcial')::int as robo_parcial, count(i.id) filter (where i.fecha >= now() - interval '90 days' and i.tipo = 'Cristalazo')::int as cristalazo, count(i.id) filter (where i.fecha >= now() - interval '90 days' and i.tipo = 'Volcadura')::int as volcadura, count(i.id) filter (where i.fecha >= now() - interval '90 days' and i.tipo = 'Vandalismo')::int as vandalismo from public.operadores o left join public.incidencias i on i.id_operador = o.id group by o.id, o.nombre;
