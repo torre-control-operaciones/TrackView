@@ -11,7 +11,7 @@ const CSP = [
   "default-src 'self'",
   "script-src 'self' 'unsafe-inline'",
   "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data: blob: https://server.arcgisonline.com https://*.arcgisonline.com",
+  "img-src 'self' data: blob: https:",
   "font-src 'self'",
   "connect-src 'self' https://*.supabase.co wss://*.supabase.co",
   "form-action 'self' https://*.supabase.co",
