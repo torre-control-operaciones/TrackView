@@ -4,9 +4,7 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Icon } from './Icons';
 import { dataService } from '@/lib/dataService';
 import { crearCuentaAuth, DOMINIO_INTERNO, supabaseConfigurado, type AuthUser } from '@/lib/auth';
-import type { Perfil, Rol, TipoIncidencia } from '@/lib/types';
-
-const REGIONES = ['Todas', 'Centro', 'Bajío', 'Norte', 'Pacífico', 'Sur'];
+import { SECCIONES, TODAS_LAS_SECCIONES, type Perfil, type Rol, type TipoIncidencia } from '@/lib/types';
 
 const ROLES: { value: Rol; label: string }[] = [
   { value: 'coordinador', label: 'Coordinador de Seguridad' },
@@ -32,8 +30,7 @@ type Draft = {
   usuario: string;
   email: string;
   rol: Rol;
-  region: string;
-  regiones: string[];
+  secciones: string[];
   activo: boolean;
   puede_editar: boolean;
   puede_respaldar: boolean;
@@ -46,8 +43,7 @@ function borrador(p: Perfil): Draft {
     usuario: p.usuario || slugUsuario(p.nombre),
     email: p.email || '',
     rol: p.rol,
-    region: p.region || 'Todas',
-    regiones: p.regiones && p.regiones.length ? [...p.regiones] : ['Todas'],
+    secciones: p.secciones && p.secciones.length ? [...p.secciones] : [...TODAS_LAS_SECCIONES],
     activo: p.activo,
     puede_editar: p.puede_editar,
     puede_respaldar: p.puede_respaldar,
@@ -57,18 +53,19 @@ function borrador(p: Perfil): Draft {
 
 function nuevoBorrador(): Draft {
   return {
-    nombre: '', usuario: '', email: '', rol: 'coordinador', region: 'Todas', regiones: ['Todas'],
+    nombre: '', usuario: '', email: '', rol: 'coordinador',
+    secciones: ['bitacoras', 'unidades', 'dashboard'],
     activo: true, puede_editar: true, puede_respaldar: false, puede_administrar: false
   };
 }
 
-function alternarRegion(lista: string[], region: string): string[] {
-  if (region === 'Todas') return ['Todas'];
-  const sinTodas = lista.filter((r) => r !== 'Todas');
-  const siguiente = sinTodas.includes(region)
-    ? sinTodas.filter((r) => r !== region)
-    : [...sinTodas, region];
-  return siguiente.length ? siguiente : ['Todas'];
+/** Activa o desactiva un apartado; nunca deja la lista vacía. */
+function alternarSeccion(lista: string[], seccion: string): string[] {
+  if (lista.includes(seccion)) {
+    const siguiente = lista.filter((s) => s !== seccion);
+    return siguiente.length ? siguiente : lista;
+  }
+  return [...lista, seccion];
 }
 
 export default function AdminView({ usuario }: { usuario: AuthUser }) {
@@ -125,8 +122,9 @@ export default function AdminView({ usuario }: { usuario: AuthUser }) {
         usuario,
         email: d.email.trim() || undefined,
         rol: d.rol,
-        region: d.regiones[0] || 'Todas',
-        regiones: d.regiones,
+        region: 'Todas',
+        regiones: ['Todas'],
+        secciones: d.secciones,
         activo: d.activo,
         puede_editar: d.puede_editar,
         puede_respaldar: d.puede_respaldar,
@@ -201,8 +199,9 @@ export default function AdminView({ usuario }: { usuario: AuthUser }) {
         usuario,
         email: email || undefined,
         rol: nuevo.rol,
-        region: nuevo.regiones[0] || 'Todas',
-        regiones: nuevo.regiones,
+        region: 'Todas',
+        regiones: ['Todas'],
+        secciones: nuevo.secciones,
         activo: nuevo.activo,
         puede_editar: nuevo.puede_editar,
         puede_respaldar: nuevo.puede_respaldar,
@@ -355,12 +354,14 @@ export default function AdminView({ usuario }: { usuario: AuthUser }) {
                 </select></label>
             </div>
             <div style={{ marginTop: 10, display: 'grid', gap: 6 }}>
-              <b style={{ fontSize: 12 }}>Regiones de visualización</b>
+              <b style={{ fontSize: 12 }}>Apartados que puede ver</b>
               <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                {REGIONES.map((r) => (
-                  <span key={r} className={'chip' + (nuevo.regiones.includes(r) ? ' on' : '')}
+                {SECCIONES.map((s) => (
+                  <span key={s.value} className={'chip' + (nuevo.secciones.includes(s.value) ? ' on' : '')}
                     style={{ cursor: 'pointer' }}
-                    onClick={() => setNuevo({ ...nuevo, regiones: alternarRegion(nuevo.regiones, r) })}>{r}</span>
+                    onClick={() => setNuevo({ ...nuevo, secciones: alternarSeccion(nuevo.secciones, s.value) })}>
+                    {s.label}
+                  </span>
                 ))}
               </div>
               <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', marginTop: 4 }}>
@@ -396,7 +397,7 @@ export default function AdminView({ usuario }: { usuario: AuthUser }) {
         <div className="tbl-wrap" style={{ marginTop: 12 }}>
           <table className="tbl">
             <thead><tr>
-              <th>Nombre</th><th>Usuario</th><th>Rol</th><th>Regiones</th>
+              <th>Nombre</th><th>Usuario</th><th>Rol</th><th>Apartados</th>
               <th>Activo</th><th>Permisos</th><th></th>
             </tr></thead>
             <tbody>
@@ -416,11 +417,13 @@ export default function AdminView({ usuario }: { usuario: AuthUser }) {
                       </select>
                     </td>
                     <td>
-                      <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', maxWidth: 210 }}>
-                        {REGIONES.map((r) => (
-                          <span key={r} className={'chip' + (d.regiones.includes(r) ? ' on' : '')}
+                      <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', maxWidth: 230 }}>
+                        {SECCIONES.map((s) => (
+                          <span key={s.value} className={'chip' + (d.secciones.includes(s.value) ? ' on' : '')}
                             style={{ cursor: 'pointer', fontSize: 11 }}
-                            onClick={() => editarCampo(p.id, { regiones: alternarRegion(d.regiones, r) })}>{r}</span>
+                            onClick={() => editarCampo(p.id, { secciones: alternarSeccion(d.secciones, s.value) })}>
+                            {s.label}
+                          </span>
                         ))}
                       </div>
                     </td>

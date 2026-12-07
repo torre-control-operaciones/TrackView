@@ -32,9 +32,9 @@ export const demoUnidades: Unidad[] = Array.from({ length: 20 }, (_, i) => {
   const n = i + 1;
   const proveedor = PROVEEDORES[i % PROVEEDORES.length];
   const marca = MARCAS[i % MARCAS.length];
-  const vence = new Date(2026, 5 + (i % 8), 1 + (i % 27));
+  const remolque = i % 4 === 0;
   return {
-    id_eco: 'T-' + (1000 + n),
+    id_eco: (remolque ? 'R-' : 'T-') + (1000 + n),
     proveedor,
     marca,
     modelo: String(2014 + (i % 11)),
@@ -42,11 +42,10 @@ export const demoUnidades: Unidad[] = Array.from({ length: 20 }, (_, i) => {
     n_motor: 'M' + String(400000 + n * 37),
     placas: '029YG' + String(2 + n),
     poliza: 'POL-' + String(8000 + n),
-    vigencia: fechaISO(vence),
-    ae: i % 5 === 0 ? 'Por vencer' : 'Vigente',
-    servidor_gps: i % 3 === 0 ? 'GPS-A' : 'GPS-B',
+    tipo: remolque ? 'Remolque' : 'Tracto',
     estatus: i % 7 === 0 ? 'En taller' : 'Activa',
-    foto: ''
+    foto: '',
+    documentos: i % 3 === 0 ? 'https://ejemplo.com/documentos/' + (1000 + n) + '.pdf' : ''
   };
 });
 

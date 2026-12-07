@@ -157,6 +157,8 @@ svg.i{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stro
   background:linear-gradient(160deg,#4B82E8,var(--accent-2));box-shadow:0 10px 24px rgba(43,85,181,.4)}
 .quick .q{width:44px;height:44px;border-radius:15px;display:flex;align-items:center;justify-content:center;color:#7D87AE;background:var(--soft);transition:background .2s,color .2s}
 .quick .q:hover{background:#E3E9F8;color:var(--accent-2)}
+.quick .q.on{background:var(--accent);color:#fff}
+.quick .main.on{box-shadow:0 0 0 3px rgba(63,115,214,.28),0 10px 24px rgba(43,85,181,.4)}
 .vlabel{margin-top:auto;writing-mode:vertical-rl;transform:rotate(180deg);font-size:12px;letter-spacing:3px;color:#C3C9DE;text-transform:uppercase;font-weight:600}
 .content{flex:1;min-width:0;height:100%;padding:24px 28px 28px 8px;overflow:auto}
 .topbar{display:flex;align-items:center;gap:12px;margin-bottom:18px;flex-wrap:wrap}

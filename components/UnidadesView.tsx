@@ -40,8 +40,17 @@ async function comprimir(file: File): Promise<string> {
   return salida;
 }
 
-export default function UnidadesView({ rol, usuario, puedeEditar = false }: {
+/** Tipo real de la unidad: usa T.P cuando existe y, si no, el prefijo del ECO. */
+function tipoUnidad(u: Unidad): 'T' | 'R' {
+  const t = (u.tipo || '').trim().toLowerCase();
+  if (t.includes('remolq') || t === 'r' || t === 'remolque') return 'R';
+  if (t.includes('tract') || t === 't') return 'T';
+  return /^R/i.test((u.id_eco || '').trim()) ? 'R' : 'T';
+}
+
+export default function UnidadesView({ rol, usuario, puedeEditar = false, tipoFiltro = 'todas' }: {
   rol: Rol; usuario?: { email: string; id: string }; puedeEditar?: boolean;
+  tipoFiltro?: 'todas' | 'T' | 'R';
 }) {
   const [unidades, setUnidades] = useState<Unidad[]>([]);
   const [q, setQ] = useState('');
@@ -60,12 +69,14 @@ export default function UnidadesView({ rol, usuario, puedeEditar = false }: {
 
   const filtradas = useMemo(() => unidades.filter((u) => {
     const texto = q.trim().toLowerCase();
-    const okTexto = !texto || [u.id_eco, u.placas, u.marca, u.modelo, u.proveedor].some((v) => (v || '').toLowerCase().includes(texto));
+    const okTexto = !texto || [u.id_eco, u.placas, u.marca, u.modelo, u.proveedor, u.tipo].some((v) => (v || '').toLowerCase().includes(texto));
     const okEstatus = estatus === 'Todos' || u.estatus === estatus;
-    return okTexto && okEstatus;
-  }), [unidades, q, estatus]);
+    const okTipo = tipoFiltro === 'todas' || tipoUnidad(u) === tipoFiltro;
+    return okTexto && okEstatus && okTipo;
+  }), [unidades, q, estatus, tipoFiltro]);
 
-  const porVencer = unidades.filter((u) => u.ae === 'Por vencer').length;
+  const tractos = unidades.filter((u) => tipoUnidad(u) === 'T').length;
+  const remolques = unidades.filter((u) => tipoUnidad(u) === 'R').length;
 
   async function subir(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
@@ -85,7 +96,8 @@ export default function UnidadesView({ rol, usuario, puedeEditar = false }: {
     <>
       <div className="kpis">
         <div className="kpi"><small>Unidades registradas</small><b>{unidades.length}</b></div>
-        <div className="kpi warn"><small>Pólizas/AE por vencer</small><b>{porVencer}</b></div>
+        <div className="kpi"><small>Unidades (tractos)</small><b>{tractos}</b></div>
+        <div className="kpi"><small>Remolques</small><b>{remolques}</b></div>
         <div className="kpi"><small>En taller</small><b>{unidades.filter((u) => u.estatus === 'En taller').length}</b></div>
       </div>
 
@@ -109,7 +121,7 @@ export default function UnidadesView({ rol, usuario, puedeEditar = false }: {
       {!sel ? (
         <div className="tbl-wrap">
           <table className="tbl">
-            <thead><tr><th>Foto</th><th>ID ECO</th><th>Proveedor</th><th>Marca</th><th>Modelo</th><th>Placas</th><th>Vigencia</th><th>A.E</th><th>Estatus</th></tr></thead>
+            <thead><tr><th>Foto</th><th>ID ECO</th><th>Proveedor</th><th>Marca</th><th>Modelo</th><th>Placas</th><th>T.P</th><th>Estatus</th><th>Documentos</th></tr></thead>
             <tbody>{filtradas.map((u) => {
               const foto = urlImagen(u.foto);
               return (
@@ -121,9 +133,14 @@ export default function UnidadesView({ rol, usuario, puedeEditar = false }: {
                       : '—'}
                   </td>
                   <td>{u.id_eco}</td><td>{u.proveedor}</td><td>{u.marca}</td><td>{u.modelo}</td>
-                  <td>{u.placas}</td><td>{u.vigencia}</td>
-                  <td>{u.ae === 'Por vencer' ? <span className="badge a">{u.ae}</span> : u.ae}</td>
+                  <td>{u.placas}</td>
+                  <td>{u.tipo || (tipoUnidad(u) === 'R' ? 'Remolque' : 'Tracto')}</td>
                   <td><span className={u.estatus === 'Activa' ? 'badge g' : 'badge a'}>{u.estatus}</span></td>
+                  <td>
+                    {u.documentos
+                      ? <a href={u.documentos} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()}>Ver</a>
+                      : '—'}
+                  </td>
                 </tr>
               );
             })}</tbody>
@@ -140,14 +157,19 @@ export default function UnidadesView({ rol, usuario, puedeEditar = false }: {
             {([
               ['ID ECO', sel.id_eco], ['Proveedor', sel.proveedor], ['Marca', sel.marca], ['Modelo', sel.modelo],
               ['N° de serie', sel.n_serie], ['N° de motor', sel.n_motor], ['Placas', sel.placas],
-              ['Póliza', sel.poliza], ['Vigencia', sel.vigencia], ['A.E', sel.ae],
-              ['Servidor de GPS', sel.servidor_gps], ['Estatus', sel.estatus]
+              ['Póliza', sel.poliza], ['T.P', sel.tipo], ['Estatus', sel.estatus]
             ] as [string, string | undefined][]).map(([k, v]) => (
               <div key={k} className="kpi">
                 <small>{k}</small>
-                <b style={{ fontSize: 15, color: k === 'Vigencia' && sel.ae === 'Por vencer' ? 'var(--red)' : 'var(--navy)' }}>{v || '—'}</b>
+                <b style={{ fontSize: 15, color: 'var(--navy)' }}>{v || '—'}</b>
               </div>
             ))}
+          </div>
+          <div style={{ marginTop: 14 }}>
+            <h3>Documentos</h3>
+            {sel.documentos
+              ? <a className="btn ghost" href={sel.documentos} target="_blank" rel="noreferrer"><Icon name="i-share" />Abrir documentos</a>
+              : <small style={{ color: 'var(--muted)' }}>Sin documentos registrados.</small>}
           </div>
           <div style={{ marginTop: 14 }}>
             <h3>Foto de la unidad</h3>

@@ -17,8 +17,21 @@ export interface Perfil extends Permisos {
   rol: Rol;
   region: string;
   regiones?: string[];
+  /** Apartados que puede ver: bitacoras, unidades, dashboard, respaldo, admin. */
+  secciones?: string[];
   activo: boolean;
 }
+
+/** Apartados de la plataforma que se pueden habilitar por usuario. */
+export const SECCIONES: { value: string; label: string }[] = [
+  { value: 'bitacoras', label: 'Bitácoras' },
+  { value: 'unidades', label: 'Unidades' },
+  { value: 'dashboard', label: 'Dashboard' },
+  { value: 'respaldo', label: 'Respaldo' },
+  { value: 'admin', label: 'Usuarios y permisos' }
+];
+
+export const TODAS_LAS_SECCIONES = SECCIONES.map((s) => s.value);
 
 export interface Operador {
   id: string;
@@ -62,6 +75,11 @@ export interface PrestamoMaterial {
   comentario: string;
 }
 
+/**
+ * Columnas reales de public."Unidades":
+ * ECO, PROVEEDOR, MARCA, MODELO, PLACAS, POLIZA, No. DE SERIE, No. MOTOR,
+ * T.P, Estatus, URL IMAGEN y URL DOCUMENTOS.
+ */
 export interface Unidad {
   id_eco: string;
   proveedor: string;
@@ -71,11 +89,12 @@ export interface Unidad {
   n_motor: string;
   placas: string;
   poliza: string;
-  vigencia: string;
-  ae: string;
-  servidor_gps: string;
+  /** T.P: tipo de unidad (tracto, remolque, etc.). */
+  tipo: string;
   estatus: string;
   foto: string;
+  /** URL DOCUMENTOS. */
+  documentos: string;
 }
 
 export interface Incidencia {
@@ -159,6 +178,7 @@ export interface Scorecard90 {
 export interface Estadia {
   id: string;
   fecha?: string;
+  hora?: string;
   unidad: string;
   operador: string;
   estado?: string;
@@ -169,6 +189,9 @@ export interface Estadia {
   no_autorizadas?: number;
   pct_no_autorizadas?: number;
   total?: number;
+  /** Opcionales: solo si la tabla llega a incluir duración o distancia. */
+  duracion_min?: number;
+  distancia_m?: number;
 }
 
 /** Fila del catálogo public.cat_tipos_incidencia */

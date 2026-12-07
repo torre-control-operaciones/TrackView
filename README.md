@@ -35,6 +35,18 @@ npm run dev
 
 Sin las variables `NEXT_PUBLIC_SUPABASE_*` el sistema entra en **modo demostración**: `coordinador` o `gerencia`, contraseña `1234`.
 
+## Ambiente de prueba (sin tocar la base real)
+
+Para revisar cambios con datos de ejemplo antes de escribir en Supabase:
+
+1. Crea un archivo `.env.local` en la carpeta del proyecto.
+2. Escribe dentro: `NEXT_PUBLIC_MODO_PRUEBA=1`
+3. Ejecuta `npm run dev` y abre la dirección local que muestra la terminal.
+
+En este modo la app usa datos de demostración en memoria y **no lee ni escribe** en los proyectos reales. Puedes entrar con `jose`, `yair`, `melortega` o cualquier usuario de demostración; la contraseña es `1234`. Para volver a producción, borra esa línea (o el archivo) y vuelve a compilar. En el despliegue de GitHub Pages la variable no se define, así que el sitio público sigue usando la base real.
+
+Los apartados visibles por usuario se guardan en `public.perfiles.secciones`. Para habilitar la columna en una base existente ejecuta [`supabase/2_proyectos/inc_10_secciones.sql`](./supabase/2_proyectos/inc_10_secciones.sql).
+
 ## Seguridad
 
 - Sin API routes, server actions, middleware ni SSR.

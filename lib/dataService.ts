@@ -6,6 +6,7 @@ import {
   demoCamaras, demoIncidencias, demoOperadores, demoSeguimientos, demoUnidades,
   demoVelocidades
 } from './demoData';
+import { TODAS_LAS_SECCIONES } from './types';
 import type {
   Camara, Estadia, EstatusPrestamo, EventoVelocidad, Incidencia, NuevoSeguimiento,
   Operador, Perfil, PrestamoMaterial, Rol, Scorecard90, Seguimiento, Semaforo,
@@ -46,7 +47,10 @@ const COLUMNAS_IMP: Record<TablaCarga, string[]> = {
     'RESPONSABILIDAD', 'CARGO A CUENTA DE', 'estatus'
   ],
   Estadias: ['Unidad', 'Operador', 'Estado', 'Latitud', 'Longitud'],
-  Unidades: ['ECO', 'PROVEEDOR', 'MARCA', 'MODELO', 'PLACAS', 'POLIZA', 'Estatus', 'URL IMAGEN'],
+  Unidades: [
+    'ECO', 'PROVEEDOR', 'MARCA', 'MODELO', 'PLACAS', 'POLIZA',
+    'No. DE SERIE', 'No. MOTOR', 'T.P', 'Estatus', 'URL IMAGEN', 'URL DOCUMENTOS'
+  ],
   Camaras: ['Unidad', 'Conductor principal', ...SEMANAS_CAMARAS],
   Velocidades: ['Fecha', 'Hora', 'Operador', 'Unidad', 'Velocidad', 'Latitud', 'Longitud']
 };
@@ -98,6 +102,8 @@ export interface DatosPerfil {
   rol: Rol;
   region: string;
   regiones?: string[];
+  /** Apartados visibles para el usuario. */
+  secciones?: string[];
   activo: boolean;
   puede_editar: boolean;
   puede_respaldar: boolean;
@@ -419,25 +425,25 @@ function aIncidencia(f: Fila, indice = 0): Incidencia {
 }
 
 function aUnidad(f: Fila): Unidad {
-  const estatusRaw = campo(f, 'ESTATUS', 'Estatus', 'estatus');
+  const estatusRaw = campo(f, 'Estatus', 'ESTATUS', 'estatus');
   const est = estatusRaw.toLowerCase();
-  const estatus = est.includes('inac') || est.includes('baja') ? 'Inactiva'
-    : est.includes('taller') || est.includes('corral') ? 'En taller'
-      : estatusRaw || 'Activa';
+  const estatus = !estatusRaw ? 'Sin estatus'
+    : est.includes('inac') || est.includes('baja') ? 'Inactiva'
+      : est.includes('taller') || est.includes('corral') ? 'En taller'
+        : estatusRaw;
   return {
     id_eco: campo(f, 'ECO', 'ID ECO', 'id_eco'),
     proveedor: campo(f, 'PROVEEDOR', 'proveedor'),
     marca: campo(f, 'MARCA', 'marca'),
     modelo: campo(f, 'MODELO', 'modelo'),
-    n_serie: campo(f, 'N° DE SERIE', 'n_serie', 'NO. DE SERIE'),
-    n_motor: campo(f, 'N° MOTOR', 'n_motor', 'NO. DE MOTOR'),
+    n_serie: campo(f, 'No. DE SERIE', 'N° DE SERIE', 'n_serie', 'NO. DE SERIE'),
+    n_motor: campo(f, 'No. MOTOR', 'N° MOTOR', 'n_motor', 'NO. DE MOTOR'),
     placas: campo(f, 'PLACAS', 'placas'),
     poliza: campo(f, 'POLIZA', 'poliza'),
-    vigencia: campo(f, 'VIGENCIA A.E', 'vigencia', 'ae'),
-    ae: campo(f, 'VIGENCIA A.E', 'ae'),
-    servidor_gps: campo(f, 'SERVIDOR DE GPS', 'servidor_gps'),
+    tipo: campo(f, 'T.P', 'TIPO', 'tipo'),
     estatus,
-    foto: campo(f, 'URL IMAGEN', 'URL_IMAGEN', 'url_imagen', 'foto', 'imagen')
+    foto: campo(f, 'URL IMAGEN', 'URL_IMAGEN', 'url_imagen', 'foto', 'imagen'),
+    documentos: campo(f, 'URL DOCUMENTOS', 'URL_DOCUMENTOS', 'url_documentos', 'documentos')
   };
 }
 
@@ -587,6 +593,9 @@ function aPerfil(f: Fila): Perfil {
   const regiones = Array.isArray(f.regiones)
     ? (f.regiones as unknown[]).map(String)
     : campo(f, 'regiones') ? campo(f, 'regiones').replace(/[{}"]/g, '').split(',').map((x) => x.trim()).filter(Boolean) : undefined;
+  const seccionesRaw = Array.isArray(f.secciones)
+    ? (f.secciones as unknown[]).map(String)
+    : campo(f, 'secciones') ? campo(f, 'secciones').replace(/[{}"]/g, '').split(',').map((x) => x.trim()).filter(Boolean) : [];
   return {
     id: campo(f, 'id'),
     nombre: campo(f, 'nombre'),
@@ -595,6 +604,7 @@ function aPerfil(f: Fila): Perfil {
     rol,
     region: campo(f, 'region') || 'Todas',
     regiones: regiones && regiones.length ? regiones : ['Todas'],
+    secciones: seccionesRaw.length ? seccionesRaw : undefined,
     activo: f.activo === false ? false : String(f.activo ?? 'true').toLowerCase() !== 'false',
     puede_editar: bool('puede_editar') ?? def.e,
     puede_respaldar: bool('puede_respaldar') ?? def.r,
@@ -603,11 +613,12 @@ function aPerfil(f: Fila): Perfil {
 }
 
 function demoPerfiles(): Perfil[] {
+  const secciones = [...TODAS_LAS_SECCIONES];
   return [
-    { id: 'demo-cedjose', nombre: 'Jose Cedillo', usuario: 'CEDJOSE', email: 'coordinador@josecedillo.com', rol: 'coordinador', region: 'Todas', regiones: ['Todas'], activo: true, puede_editar: true, puede_respaldar: false, puede_administrar: false },
-    { id: 'demo-yairco', nombre: 'Yair Cortes', usuario: 'YAIRCO', email: 'coordinador@yaircortes.com', rol: 'coordinador', region: 'Todas', regiones: ['Todas'], activo: true, puede_editar: true, puede_respaldar: false, puede_administrar: false },
-    { id: 'demo-gilmonreal', nombre: 'Gilberto Monreal', usuario: 'GILMONREAL', email: 'coordinador@gilbertomonreal.com', rol: 'jefe', region: 'Todas', regiones: ['Todas'], activo: true, puede_editar: false, puede_respaldar: false, puede_administrar: false },
-    { id: 'demo-melortega', nombre: 'Melany Ortega', usuario: 'MELORTEGA', email: 'desarrollador@melanyortega.com', rol: 'desarrollador', region: 'Todas', regiones: ['Todas'], activo: true, puede_editar: true, puede_respaldar: true, puede_administrar: true }
+    { id: 'demo-cedjose', nombre: 'Jose Cedillo', usuario: 'CEDJOSE', email: 'coordinador@josecedillo.com', rol: 'coordinador', region: 'Todas', regiones: ['Todas'], secciones, activo: true, puede_editar: true, puede_respaldar: false, puede_administrar: false },
+    { id: 'demo-yairco', nombre: 'Yair Cortes', usuario: 'YAIRCO', email: 'coordinador@yaircortes.com', rol: 'coordinador', region: 'Todas', regiones: ['Todas'], secciones, activo: true, puede_editar: true, puede_respaldar: false, puede_administrar: false },
+    { id: 'demo-gilmonreal', nombre: 'Gilberto Monreal', usuario: 'GILMONREAL', email: 'coordinador@gilbertomonreal.com', rol: 'jefe', region: 'Todas', regiones: ['Todas'], secciones, activo: true, puede_editar: false, puede_respaldar: false, puede_administrar: false },
+    { id: 'demo-melortega', nombre: 'Melany Ortega', usuario: 'MELORTEGA', email: 'desarrollador@melanyortega.com', rol: 'desarrollador', region: 'Todas', regiones: ['Todas'], secciones, activo: true, puede_editar: true, puede_respaldar: true, puede_administrar: true }
   ];
 }
 
@@ -672,7 +683,8 @@ class DemoDataService implements DataService {
   async getScorecard(idOperador: string) {
     const op = demoOperadores.find((o) => o.id === idOperador);
     if (!op) return null;
-    const desde = Date.now() - 90 * 86400000;
+    const ahora = new Date();
+    const desde = new Date(ahora.getFullYear(), ahora.getMonth(), 1).getTime();
     const rec = demoIncidencias.filter((i) => i.id_operador === idOperador && new Date(i.fecha).getTime() >= desde);
     const c = (t: string) => rec.filter((i) => i.tipo === t).length;
     return {
@@ -886,16 +898,19 @@ class SupabaseDataService implements DataService {
         return d.getFullYear() === ahora.getFullYear() && d.getMonth() === ahora.getMonth();
       });
       const abiertas = lista.filter((i) => i.estatus === 'abierta').length;
-      const ultima = lista.reduce((max, i) => {
+      const reciente = lista.reduce<Incidencia | null>((ult, i) => {
+        if (!ult) return i;
         const t = new Date(i.fecha).getTime();
-        return Number.isFinite(t) && t > max ? t : max;
-      }, 0);
+        const tu = new Date(ult.fecha).getTime();
+        return Number.isFinite(t) && (!Number.isFinite(tu) || t > tu) ? i : ult;
+      }, null);
+      const ultima = reciente ? new Date(reciente.fecha).getTime() : 0;
       const incidenciasMes = delMes.length;
       const puntaje = Math.max(0, 100 - incidenciasMes * 10 - abiertas * 5);
       const semaforo: Semaforo = puntaje < 60 ? 'rojo' : puntaje < 85 ? 'amarillo' : 'verde';
       return {
         ...o,
-        unidad: o.unidad || lista[0]?.unidad || '',
+        unidad: reciente?.unidad || o.unidad || '',
         incidenciasMes,
         abiertas,
         puntaje,
@@ -967,7 +982,8 @@ class SupabaseDataService implements DataService {
 
   async getScorecard(idOperador: string) {
     const incs = await this.getIncidencias().catch(() => [] as Incidencia[]);
-    const desde = Date.now() - 90 * 86400000;
+    const ahora = new Date();
+    const desde = new Date(ahora.getFullYear(), ahora.getMonth(), 1).getTime();
     const rec = incs.filter((i) => {
       const enlazado = (i.id_operador || '').trim() || (i.no_empleado || '').trim();
       return claveOperador(enlazado) === claveOperador(idOperador)

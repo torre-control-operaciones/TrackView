@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import { Icon } from './Icons';
+import UnidadCombobox from './UnidadCombobox';
 import { DATOS_CAMBIADOS, dataService, leerFilasCSV } from '@/lib/dataService';
 import { coordDeUbicacion } from '@/lib/geo';
 import { claveOperador, limpiarNombreOperador, normalizarNumeroEmpleado, vinculacionesPendientes } from '@/lib/vinculacion';
@@ -97,6 +98,17 @@ function ahoraLocal() {
     fecha: `${d.getFullYear()}-${dos(d.getMonth() + 1)}-${dos(d.getDate())}`,
     hora: `${dos(d.getHours())}:${dos(d.getMinutes())}`
   };
+}
+
+/** Fecha y hora legibles de la última incidencia registrada. */
+function fechaHoraMX(valor: string): string {
+  if (!valor) return '—';
+  const d = new Date(valor);
+  if (Number.isNaN(d.getTime())) return valor;
+  return d.toLocaleString('es-MX', {
+    day: '2-digit', month: '2-digit', year: 'numeric',
+    hour: '2-digit', minute: '2-digit'
+  });
 }
 
 function inicialIncidencia(): IncidenciaForm {
@@ -314,8 +326,8 @@ export default function BitacorasView({ onOpen, permisos }: {
     .sort((a, b) => a.id_eco.localeCompare(b.id_eco)), [unidades]);
 
   const activos = rows.length;
-  const conAbiertas = rows.filter((r) => r.abiertas > 0).length;
-  const vencidos = rows.filter((r) => r.material === '1 vencido').length;
+  const verdes = rows.filter((r) => r.semaforo === 'verde').length;
+  const amarillos = rows.filter((r) => r.semaforo === 'amarillo').length;
   const rojo = rows.filter((r) => r.semaforo === 'rojo').length;
   const conSiniestro = requiereSiniestro(incForm.concepto);
   const conceptos = tipos.length ? tipos.map((t) => t.descripcion) : CONCEPTOS;
@@ -672,8 +684,8 @@ export default function BitacorasView({ onOpen, permisos }: {
     <>
       <div className="kpis">
         <div className="kpi"><small>Operadores activos</small><b>{activos}</b></div>
-        <div className="kpi"><small>Con incidencias abiertas</small><b>{conAbiertas}</b></div>
-        <div className="kpi warn"><small>Seguimientos vencidos</small><b>{vencidos}</b></div>
+        <div className="kpi"><small>Con incidencias abiertas</small><b>{verdes}</b></div>
+        <div className="kpi warn"><small>Seguimientos vencidos</small><b>{amarillos}</b></div>
         <div className="kpi danger"><small>Operadores en rojo</small><b>{rojo}</b></div>
       </div>
 
@@ -788,8 +800,8 @@ export default function BitacorasView({ onOpen, permisos }: {
                   </div>
                   <div className="operator-card__title-group">
                     <h3 className="operator-card__name">{r.nombre}</h3>
-                    <p className="operator-card__subtitle">
-                      {[r.unidad, r.base].filter(Boolean).join(' · ') || '—'}
+                    <p className="operator-card__subtitle" title="Última unidad reportada">
+                      {r.unidad ? 'Última unidad: ' + r.unidad : 'Sin unidad reportada'}
                     </p>
                   </div>
                 </div>
@@ -798,10 +810,10 @@ export default function BitacorasView({ onOpen, permisos }: {
 
               <section className="operator-card__contact" aria-label="Resumen actual del operador">
                 <p className="operator-card__contact-line">
-                  Inc. mes: {r.incidenciasMes} · Abiertas: {r.abiertas}
+                  Inc. mes: {r.incidenciasMes}
                 </p>
                 <p className="operator-card__contact-line">
-                  ID {r.id} · Última: {r.ultimaIncidencia || '—'}
+                  ID {r.id} · Última: {fechaHoraMX(r.ultimaIncidencia)}
                 </p>
                 <p className="operator-card__contact-line">{contacto || '—'}</p>
               </section>
@@ -1069,13 +1081,10 @@ export default function BitacorasView({ onOpen, permisos }: {
 
               <div className="modal-field">
                 <label htmlFor="incUnidad">Unidad</label>
-                <select id="incUnidad" required value={incForm.unidad}
-                  onChange={(e) => setIncForm((f) => ({ ...f, unidad: e.target.value, error: '' }))}>
-                  <option value="">Selecciona una unidad</option>
-                  {unidadesT.map((u) => (
-                    <option key={u.id_eco} value={u.id_eco}>{u.id_eco} · {estatusUnidad(u.estatus)}</option>
-                  ))}
-                </select>
+                <UnidadCombobox id="incUnidad" required value={incForm.unidad}
+                  unidades={unidadesT}
+                  onChange={(valor) => setIncForm((f) => ({ ...f, unidad: valor, error: '' }))} />
+                <small style={{ color: 'var(--muted)' }}>Escribe para buscar; si no existe, se guarda el texto capturado.</small>
               </div>
               <div className="modal-field">
                 <label htmlFor="incRemolque1">Remolque 1</label>

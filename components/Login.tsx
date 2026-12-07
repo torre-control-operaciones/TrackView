@@ -2,7 +2,7 @@
 
 import { useState, type FormEvent } from 'react';
 import { Icon } from './Icons';
-import { signIn, supabaseConfigurado, type AuthUser } from '@/lib/auth';
+import { MODO_PRUEBA, signIn, supabaseConfigurado, type AuthUser } from '@/lib/auth';
 
 export default function Login({ onLogin }: { onLogin: (u: AuthUser) => void }) {
   const [usuario, setUsuario] = useState('');
@@ -66,7 +66,9 @@ export default function Login({ onLogin }: { onLogin: (u: AuthUser) => void }) {
         <div className="msg" id="msg" role="alert">{msg}</div>
         {supabaseConfigurado
           ? <div className="demo-note">Conexión segura activa</div>
-          : <div className="demo-note">Acceso de demostración (no es seguridad real)</div>}
+          : MODO_PRUEBA
+            ? <div className="demo-note">AMBIENTE DE PRUEBA · datos de ejemplo, no se guarda nada</div>
+            : <div className="demo-note">Acceso de demostración (no es seguridad real)</div>}
       </form>
     </section>
   );

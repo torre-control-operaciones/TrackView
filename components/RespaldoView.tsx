@@ -20,6 +20,32 @@ function diasDesde(iso: string | null): number | null {
   return Math.max(0, Math.floor(ms / 86400000));
 }
 
+/** Busca el primer campo con fecha en una fila. */
+function valorFecha(fila: Record<string, unknown>): number | null {
+  for (const clave of Object.keys(fila)) {
+    if (!/fecha/i.test(clave)) continue;
+    const v = fila[clave];
+    if (v === null || v === undefined || v === '') continue;
+    const d = new Date(String(v));
+    if (!Number.isNaN(d.getTime())) return d.getTime();
+  }
+  return null;
+}
+
+/** Recorta las filas al periodo elegido. Las tablas sin fechas se conservan. */
+function filtrarPeriodo(
+  filas: Record<string, unknown>[], desde: string, hasta: string
+): Record<string, unknown>[] {
+  if (!desde && !hasta) return filas;
+  const desdeT = desde ? new Date(desde + 'T00:00:00').getTime() : -Infinity;
+  const hastaT = hasta ? new Date(hasta + 'T23:59:59').getTime() : Infinity;
+  return filas.filter((fila) => {
+    const t = valorFecha(fila);
+    if (t === null) return true;
+    return t >= desdeT && t <= hastaT;
+  });
+}
+
 function descargar(tabla: string, filas: Record<string, unknown>[]) {
   const csv = aCSV(filas);
   if (!csv) return;
@@ -41,6 +67,8 @@ export default function RespaldoView({ rol }: { rol: Rol }) {
   const [destino, setDestino] = useState<TablaImportable>('Incidencias');
   const [texto, setTexto] = useState('');
   const [ocupado, setOcupado] = useState(false);
+  const [desde, setDesde] = useState('');
+  const [hasta, setHasta] = useState('');
 
   useEffect(() => {
     let vivo = true;
@@ -61,9 +89,14 @@ export default function RespaldoView({ rol }: { rol: Rol }) {
       const actualizado = await dataService.registrarRespaldo();
       setUltimo(actualizado);
       tablas.forEach((t, i) => {
-        window.setTimeout(() => descargar(t.nombre, t.filas), i * 220);
+        window.setTimeout(
+          () => descargar(t.nombre, filtrarPeriodo(t.filas, desde, hasta)),
+          i * 220
+        );
       });
-      setMsg('Respaldo registrado. Se descargó un CSV por tabla.');
+      setMsg(desde || hasta
+        ? 'Respaldo registrado con el periodo seleccionado. Se descargó un CSV por tabla.'
+        : 'Respaldo registrado. Se descargó un CSV por tabla.');
     } catch (e) {
       setMsg(e instanceof Error ? e.message : 'No se pudo completar el respaldo.');
     } finally {
@@ -116,6 +149,27 @@ export default function RespaldoView({ rol }: { rol: Rol }) {
         </div>
       )}
 
+      <div className="card" style={{ marginBottom: 14 }}>
+        <h3>Periodo a descargar</h3>
+        <p style={{ fontSize: 13, color: 'var(--muted)', marginBottom: 10 }}>
+          Elige un rango de fechas para exportar solo los datos de ese periodo (por ejemplo del 10 al 15 de noviembre).
+          Las tablas que no tienen columna de fecha se descargan completas.
+        </p>
+        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'flex-end' }}>
+          <label className="field" style={{ minWidth: 170 }}>
+            Desde
+            <input type="date" value={desde} onChange={(e) => setDesde(e.target.value)} />
+          </label>
+          <label className="field" style={{ minWidth: 170 }}>
+            Hasta
+            <input type="date" value={hasta} onChange={(e) => setHasta(e.target.value)} />
+          </label>
+          <button className="btn ghost" onClick={() => { setDesde(''); setHasta(''); }} disabled={!desde && !hasta}>
+            Limpiar
+          </button>
+        </div>
+      </div>
+
       <div style={{ display: 'flex', gap: 10, marginBottom: 14, flexWrap: 'wrap' }}>
         <button className="btn primary" onClick={exportarTodo} disabled={ocupado}>
           <Icon name="i-share" />Descargar todas las tablas
@@ -130,9 +184,9 @@ export default function RespaldoView({ rol }: { rol: Rol }) {
           {tablas.map((t) => (
             <div key={t.nombre} className="kpi">
               <small>{t.nombre}</small>
-              <b style={{ fontSize: 18 }}>{t.filas.length}</b>
+              <b style={{ fontSize: 18 }}>{filtrarPeriodo(t.filas, desde, hasta).length}</b>
               <button className="btn ghost" style={{ marginTop: 8, height: 32 }}
-                onClick={() => descargar(t.nombre, t.filas)}>
+                onClick={() => descargar(t.nombre, filtrarPeriodo(t.filas, desde, hasta))}>
                 <Icon name="i-share" style={{ width: 16, height: 16 }} />CSV
               </button>
             </div>

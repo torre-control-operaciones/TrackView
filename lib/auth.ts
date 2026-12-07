@@ -1,5 +1,5 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
-import type { Perfil, Permisos, Rol } from './types';
+import { TODAS_LAS_SECCIONES, type Perfil, type Permisos, type Rol } from './types';
 
 /*
  * Dos proyectos de Supabase:
@@ -31,14 +31,24 @@ function urlValida(valor?: string): boolean {
 
 export const supabaseKpiConfigurado = urlValida(KPI_URL) && Boolean(KPI_KEY);
 export const supabaseIncConfigurado = urlValida(INC_URL) && Boolean(INC_KEY);
-export const supabaseConfigurado = supabaseKpiConfigurado && supabaseIncConfigurado;
+
+/**
+ * Ambiente de prueba / demostración.
+ * Se activa con NEXT_PUBLIC_MODO_PRUEBA=1 (por ejemplo en .env.local).
+ * En ese modo la app usa datos de demostración en memoria y NUNCA escribe en
+ * los proyectos reales de Supabase. En el despliegue de producción la variable
+ * no se define, así que se sigue usando la base real.
+ */
+export const MODO_PRUEBA = process.env.NEXT_PUBLIC_MODO_PRUEBA === '1';
+
+export const supabaseConfigurado = !MODO_PRUEBA && supabaseKpiConfigurado && supabaseIncConfigurado;
 
 let kpiClient: SupabaseClient | null = null;
 let incClient: SupabaseClient | null = null;
 
 /** Cliente del proyecto KPI (Cámaras, Estadías, Unidades, Velocidades). */
 export function getSupabaseKPI(): SupabaseClient | null {
-  if (!supabaseKpiConfigurado) return null;
+  if (MODO_PRUEBA || !supabaseKpiConfigurado) return null;
   if (!kpiClient) {
     kpiClient = createClient(KPI_URL as string, KPI_KEY as string, {
       auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false }
@@ -49,7 +59,7 @@ export function getSupabaseKPI(): SupabaseClient | null {
 
 /** Cliente del proyecto Incidencias (Operadores, Manivelas, Incidencias, perfiles). */
 export function getSupabaseIncidencias(): SupabaseClient | null {
-  if (!supabaseIncConfigurado) return null;
+  if (MODO_PRUEBA || !supabaseIncConfigurado) return null;
   if (!incClient) {
     incClient = createClient(INC_URL as string, INC_KEY as string, {
       auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false }
@@ -132,6 +142,17 @@ function listaRegiones(valor: unknown): string[] {
   return ['Todas'];
 }
 
+/** Apartados habilitados. Si no hay columna o está vacía, se habilitan todos. */
+function listaSecciones(valor: unknown): string[] {
+  let lista: string[] = [];
+  if (Array.isArray(valor)) lista = valor.map(String);
+  else if (typeof valor === 'string' && valor.trim()) {
+    lista = valor.replace(/[{}\"]/g, '').split(',');
+  }
+  lista = lista.map((x) => x.trim().toLowerCase()).filter(Boolean);
+  return lista.length ? lista : [...TODAS_LAS_SECCIONES];
+}
+
 /** Convierte una fila de public.perfiles en el usuario de la sesión. */
 function perfilDesde(fila: Record<string, unknown>, id: string, email: string): AuthUser {
   const rol = (String(fila.rol ?? 'coordinador')) as Rol;
@@ -146,6 +167,7 @@ function perfilDesde(fila: Record<string, unknown>, id: string, email: string): 
     rol,
     region: String(fila.region ?? 'Todas') || 'Todas',
     regiones: listaRegiones(fila.regiones),
+    secciones: listaSecciones(fila.secciones),
     activo: fila.activo !== false && String(fila.activo ?? 'true').toLowerCase() !== 'false',
     puede_editar: booleano(fila.puede_editar) ?? def.puede_editar,
     puede_respaldar: booleano(fila.puede_respaldar) ?? def.puede_respaldar,
@@ -164,6 +186,7 @@ function demoUser(username: string): AuthUser | null {
     rol: d.r,
     region: 'Todas',
     regiones: ['Todas'],
+    secciones: [...TODAS_LAS_SECCIONES],
     activo: true,
     ...permisosDeRol(d.r)
   };

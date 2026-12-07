@@ -1,13 +1,13 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
-import { Icon } from './Icons';
 import { PieChart } from './charts';
 import { getSupabase } from '@/lib/auth';
 import { DATOS_CAMBIADOS, dataService } from '@/lib/dataService';
 import { claveOperador, indexarOperadores, resolverOperadorIncidencia } from '@/lib/vinculacion';
 import type {
-  Incidencia, Operador, Permisos, PrestamoMaterial, Rol, Scorecard90, Seguimiento
+  Camara, Estadia, EventoVelocidad, Incidencia, Operador, Permisos,
+  PrestamoMaterial, Rol, Seguimiento
 } from '@/lib/types';
 
 function normalizarTipo(tipo: string) {
@@ -37,28 +37,15 @@ function remolquesDe(i: Incidencia) {
   return rs.length ? rs.join(', ') : 'Sin remolque';
 }
 
-function pieDeScorecard(sc: Scorecard90 | null) {
-  if (!sc) return [];
-  return [
-    { label: 'Cám. tapada', value: sc.camara_tapada },
-    { label: 'Parada no autorizada', value: sc.paradas_no_aut },
-    { label: 'Desvío', value: sc.desvios },
-    { label: 'Percance', value: sc.percance },
-    { label: 'Robo consumado', value: sc.robo_consumado },
-    { label: 'Robo parcial', value: sc.robo_parcial },
-    { label: 'Cristalazo', value: sc.cristalazo },
-    { label: 'Volcadura', value: sc.volcadura },
-    { label: 'Vandalismo', value: sc.vandalismo }
-  ].filter((x) => x.value > 0);
-}
-
 export default function Ficha360View({ id, rol, coordinador, abrirFormInicial = false, permisos }: {
   id: string; rol: Rol; coordinador: string; abrirFormInicial?: boolean; permisos: Permisos;
 }) {
   const [op, setOp] = useState<Operador | null>(null);
   const [incidencias, setIncidencias] = useState<Incidencia[]>([]);
+  const [camaras, setCamaras] = useState<Camara[]>([]);
+  const [velocidades, setVelocidades] = useState<EventoVelocidad[]>([]);
+  const [estadias, setEstadias] = useState<Estadia[]>([]);
   const [prestamos, setPrestamos] = useState<PrestamoMaterial[]>([]);
-  const [scorecard, setScorecard] = useState<Scorecard90 | null>(null);
   const [perfiles, setPerfiles] = useState<Record<string, string>>({});
   const [abrirForm, setAbrirForm] = useState(abrirFormInicial);
   const [cerrarId, setCerrarId] = useState('');
@@ -74,9 +61,12 @@ export default function Ficha360View({ id, rol, coordinador, abrirFormInicial = 
   useEffect(() => { setAbrirForm(abrirFormInicial); }, [abrirFormInicial]);
 
   const cargar = useCallback(async (vivo: () => boolean = () => true) => {
-    const [ops, incs] = await Promise.all([
+    const [ops, incs, cams, vels, ests] = await Promise.all([
       dataService.getOperadores(),
-      dataService.getIncidencias()
+      dataService.getIncidencias(),
+      dataService.getCamaras().catch(() => [] as Camara[]),
+      dataService.getVelocidades().catch(() => [] as EventoVelocidad[]),
+      dataService.getEstadias().catch(() => [] as Estadia[])
     ]);
     let mapaPerfiles: Record<string, string> = {};
     const sb = getSupabase();
@@ -95,19 +85,17 @@ export default function Ficha360View({ id, rol, coordinador, abrirFormInicial = 
     setIncidencias(elegido
       ? incs.filter((i) => resolverOperadorIncidencia(i, indice)?.id === elegido.id)
       : []);
+    setCamaras(cams);
+    setVelocidades(vels);
+    setEstadias(ests);
     setPerfiles(mapaPerfiles);
 
     if (elegido) {
-      const [pres, score] = await Promise.all([
-        dataService.getPrestamos(elegido.id).catch(() => [] as PrestamoMaterial[]),
-        dataService.getScorecard(elegido.id).catch(() => null)
-      ]);
+      const pres = await dataService.getPrestamos(elegido.id).catch(() => [] as PrestamoMaterial[]);
       if (!vivo()) return;
       setPrestamos(pres);
-      setScorecard(score);
     } else {
       setPrestamos([]);
-      setScorecard(null);
     }
   }, [id]);
 
@@ -122,8 +110,10 @@ export default function Ficha360View({ id, rol, coordinador, abrirFormInicial = 
     };
   }, [cargar]);
 
+  // Scorecard: datos del mes en curso.
   const score = useMemo(() => {
-    const desde = Date.now() - 90 * 86400000;
+    const ahora = new Date();
+    const desde = new Date(ahora.getFullYear(), ahora.getMonth(), 1).getTime();
     const rec = incidencias.filter((i) => new Date(i.fecha).getTime() >= desde);
     const conteo = new Map<string, number>();
     rec.forEach((i) => {
@@ -136,12 +126,28 @@ export default function Ficha360View({ id, rol, coordinador, abrirFormInicial = 
     return { total90: rec.length, pie };
   }, [incidencias]);
 
-  const pie = useMemo(() => {
-    const desdeVista = pieDeScorecard(scorecard);
-    return desdeVista.length ? desdeVista : score.pie;
-  }, [scorecard, score.pie]);
+  const pie = score.pie;
 
-  const total90 = scorecard ? scorecard.total_90 : score.total90;
+  // Indicadores de los 90 días que terminan al cierre del mes pasado.
+  const indicadores = useMemo(() => {
+    const ahora = new Date();
+    const inicio = new Date(ahora.getFullYear(), ahora.getMonth() - 3, 1).getTime();
+    const fin = new Date(ahora.getFullYear(), ahora.getMonth(), 1).getTime();
+    const enRango = (fecha?: string) => {
+      if (!fecha) return false;
+      const t = new Date(fecha).getTime();
+      return Number.isFinite(t) && t >= inicio && t < fin;
+    };
+    const mismaUnidad = (unidad: string) => Boolean(op?.unidad) && (unidad || '').trim() === op?.unidad;
+    const mismoOperador = (nombre: string) => Boolean(op?.nombre)
+      && claveOperador(nombre || '') === claveOperador(op?.nombre || '');
+    return {
+      camaras: camaras.filter((c) => mismaUnidad(c.id_eco) || mismoOperador(c.operador)).length,
+      velocidad: velocidades.filter((e) => enRango(e.fecha) && (mismaUnidad(e.unidad) || mismoOperador(e.operador))).length,
+      estadias: estadias.filter((e) => enRango(e.fecha) && (mismaUnidad(e.unidad) || mismoOperador(e.operador))).length,
+      incidencias: incidencias.filter((i) => enRango(i.fecha)).length
+    };
+  }, [camaras, velocidades, estadias, incidencias, op]);
 
   const incidenciasRecientes = useMemo(() => (
     [...incidencias].sort((a, b) => new Date(b.fecha).getTime() - new Date(a.fecha).getTime())
@@ -229,33 +235,21 @@ export default function Ficha360View({ id, rol, coordinador, abrirFormInicial = 
             <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'center' }}>
               <div style={{ flex: 1, minWidth: 220 }}>
                 <h3 style={{ fontSize: 18, color: 'var(--navy)' }}>{op.nombre}</h3>
-                <div style={{ fontSize: 12, color: 'var(--muted)' }}>ID {op.id} · Unidad actual {op.unidad}</div>
+                <div style={{ fontSize: 12, color: 'var(--muted)' }}>ID {op.id}</div>
               </div>
-              <span className={op.semaforo === 'rojo' ? 'badge r' : op.semaforo === 'amarillo' ? 'badge a' : 'badge g'}>
-                ● Semáforo {op.semaforo} · {op.puntaje} pts
-              </span>
-              <button className="btn ghost" onClick={() => window.alert('Llamar al operador: ' + op.telefono)}>
-                <Icon name="i-user" />Llamar
-              </button>
-              {permisos.puede_editar && (
-                <button className="btn primary" onClick={() => setAbrirForm(!abrirForm)}>
-                  <Icon name="i-plus" />Nuevo seguimiento
-                </button>
-              )}
             </div>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(150px,1fr))', gap: 10, marginTop: 14 }}>
               <div className="kpi"><small>Teléfono</small><b style={{ fontSize: 16 }}>{op.telefono || '—'}</b></div>
               <div className="kpi"><small>Contacto de emergencia</small><b style={{ fontSize: 16 }}>{op.contacto || '—'}</b></div>
               <div className="kpi"><small>Parentesco</small><b style={{ fontSize: 16 }}>{op.parentesco || '—'}</b></div>
               <div className="kpi"><small>Base</small><b style={{ fontSize: 16 }}>{op.base || '—'}</b></div>
-              <div className="kpi"><small>Incidencias mes</small><b>{op.incidenciasMes}</b></div>
-              <div className="kpi"><small>Incidencias 90 días</small><b>{total90}</b></div>
             </div>
           </div>
 
           <div style={{ minWidth: 0 }}>
-            <h3 style={{ marginBottom: 10 }}>Scorecard de 90 días</h3>
-            <PieChart items={pie} titulo="Scorecard de 90 días" />
+            <h3 style={{ marginBottom: 4 }}>Scorecard de 90 días</h3>
+            <small style={{ color: 'var(--muted)' }}>Mostrando datos del mes en curso.</small>
+            <PieChart items={pie} titulo="Scorecard del mes en curso" />
           </div>
         </div>
       </div>
@@ -289,6 +283,19 @@ export default function Ficha360View({ id, rol, coordinador, abrirFormInicial = 
           </div>
         </form>
       )}
+
+      <div className="card" style={{ marginBottom: 14 }}>
+        <h3>Indicadores de los últimos 90 días</h3>
+        <small style={{ color: 'var(--muted)' }}>
+          Del mes pasado hacia atrás (tres meses completos).
+        </small>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(150px,1fr))', gap: 10, marginTop: 12 }}>
+          <div className="kpi"><small>Cámaras</small><b>{indicadores.camaras}</b></div>
+          <div className="kpi"><small>Velocidad</small><b>{indicadores.velocidad}</b></div>
+          <div className="kpi"><small>Estadías</small><b>{indicadores.estadias}</b></div>
+          <div className="kpi"><small>Incidencias</small><b>{indicadores.incidencias}</b></div>
+        </div>
+      </div>
 
       <div className="card" style={{ marginBottom: 14 }}>
         <h3>Préstamo de material</h3>

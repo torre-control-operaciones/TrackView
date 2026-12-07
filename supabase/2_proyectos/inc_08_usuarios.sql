@@ -16,7 +16,7 @@ with datos(email, nombre, usuario, rol, pe, pr, pa) as (
   values
     ('coordinador@yaircortes.com',      'Yair Cortes',      'YAIRCO',     'coordinador',   true,  false, false),
     ('coordinador@josecedillo.com',     'Jose Cedillo',     'CEDJOSE',    'coordinador',   true,  false, false),
-    ('coordinador@gilbertomonreal.com', 'Gilberto Monreal', 'GILMONREAL', 'jefe',          false, false, false),
+    ('jefe@gilbertomonreal.com', 'Gilberto Monreal', 'GILMONREAL', 'jefe',          false, false, false),
     ('desarrollador@melanyortega.com',  'Melany Ortega',    'MELORTEGA',  'desarrollador', true,  true,  true)
 )
 update public.perfiles p
@@ -45,7 +45,7 @@ select d.email,
 from (values
   ('coordinador@yaircortes.com'),
   ('coordinador@josecedillo.com'),
-  ('coordinador@gilbertomonreal.com'),
+  ('jefe@gilbertomonreal.com'),
   ('desarrollador@melanyortega.com')
 ) as d(email)
 order by d.email;

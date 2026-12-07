@@ -13,6 +13,8 @@ export type PuntoMapa = {
   hora?: string;
   operador?: string;
   aprox?: boolean;
+  /** Color del marcador; por defecto azul. */
+  color?: string;
 };
 
 // Mismos parámetros que el mapa de referencia (Leaflet + leaflet.heat + tiles Esri).
@@ -167,13 +169,14 @@ export default function MapaCalor({ puntos }: { puntos: PuntoMapa[] }) {
 
     const marcadores = L.layerGroup();
     validos.forEach((p) => {
+      const color = p.color || '#1976d2';
       const marcador = L.circleMarker([p.lat, p.lng], {
-        radius: 5,
-        color: '#0d47a1',
-        weight: 1.5,
-        opacity: 0.9,
-        fillColor: '#1976d2',
-        fillOpacity: 0.6
+        radius: p.color ? 6 : 5,
+        color: p.color ? '#ffffff' : '#0d47a1',
+        weight: p.color ? 2 : 1.5,
+        opacity: 0.95,
+        fillColor: color,
+        fillOpacity: p.color ? 0.9 : 0.6
       });
       marcador.bindPopup(popupHtml(p));
       marcadores.addLayer(marcador);

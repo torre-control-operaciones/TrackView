@@ -2,8 +2,9 @@
 
 import { useEffect, useState, type FormEvent } from 'react';
 import { Icon } from './Icons';
+import UnidadCombobox from './UnidadCombobox';
 import { dataService } from '@/lib/dataService';
-import type { Operador, Rol } from '@/lib/types';
+import type { Operador, Rol, Unidad } from '@/lib/types';
 
 const TIPOS = ['Percance', 'Robo consumado', 'Robo parcial', 'Cristalazo', 'Volcadura', 'Vandalismo', 'Siniestro con costo', 'Cám. tapada', 'Parada no autorizada', 'Desvío'];
 const CORREDORES = ['Puebla–Orizaba', 'Bajío', 'Acceso Edomex', 'Norte', 'Pacífico', 'Sur'];
@@ -11,6 +12,7 @@ const REGIONES = ['Centro', 'Bajío', 'Norte', 'Pacífico', 'Sur'];
 
 export default function NuevaIncidenciaView({ rol, onListo }: { rol: Rol; onListo: () => void }) {
   const [operadores, setOperadores] = useState<Operador[]>([]);
+  const [unidades, setUnidades] = useState<Unidad[]>([]);
   const [msg, setMsg] = useState('');
   const [form, setForm] = useState({
     id_operador: '', unidad: '', fecha: new Date().toISOString().slice(0, 16),
@@ -19,11 +21,14 @@ export default function NuevaIncidenciaView({ rol, onListo }: { rol: Rol; onList
 
   useEffect(() => {
     let vivo = true;
-    dataService.getOperadores().then((d) => {
-      if (!vivo) return;
-      setOperadores(d);
-      if (d[0]) setForm((f) => ({ ...f, id_operador: d[0].id, unidad: d[0].unidad }));
-    });
+    Promise.all([dataService.getOperadores(), dataService.getUnidades()])
+      .then(([ops, uns]) => {
+        if (!vivo) return;
+        setOperadores(ops);
+        setUnidades(uns);
+        if (ops[0]) setForm((f) => ({ ...f, id_operador: ops[0].id, unidad: ops[0].unidad }));
+      })
+      .catch(() => { /* el formulario sigue funcionando con lo que haya */ });
     return () => { vivo = false; };
   }, []);
 
@@ -65,8 +70,11 @@ export default function NuevaIncidenciaView({ rol, onListo }: { rol: Rol; onList
             {operadores.map((o) => <option key={o.id} value={o.id}>{o.nombre} · {o.id}</option>)}
           </select>
         </label>
-        <label className="field"><input value={form.unidad} placeholder="Unidad"
-          onChange={(e) => setForm({ ...form, unidad: e.target.value })} /></label>
+        <div className="field" style={{ display: 'block', padding: 0 }}>
+          <UnidadCombobox value={form.unidad} unidades={unidades}
+            placeholder="Buscar o capturar unidad"
+            onChange={(unidad) => setForm({ ...form, unidad })} />
+        </div>
         <label className="field"><input type="datetime-local" value={form.fecha}
           onChange={(e) => setForm({ ...form, fecha: e.target.value })} /></label>
         <label className="field">

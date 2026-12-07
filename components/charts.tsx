@@ -86,8 +86,18 @@ export function MonthlyCompare({ data }: { data: { mes: string; a: number; b: nu
       {data.map((d) => (
         <div key={d.mes} style={{ minWidth: 34, textAlign: 'center' }} title={`${d.mes}: ${d.a} / ${d.b}`}>
           <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'center', gap: 2, height: 120 }}>
-            <span style={{ width: 12, height: Math.max(2, (d.a / max) * 120), background: 'var(--accent)', borderRadius: 'var(--r-sm) var(--r-sm) 0 0' }} />
-            <span style={{ width: 12, height: Math.max(2, (d.b / max) * 120), background: 'var(--gold)', borderRadius: 'var(--r-sm) var(--r-sm) 0 0' }} />
+            {[{ v: d.a, color: 'var(--accent)' }, { v: d.b, color: 'var(--gold)' }].map((s, idx) => (
+              <div key={idx} style={{
+                display: 'flex', flexDirection: 'column', alignItems: 'center',
+                justifyContent: 'flex-end', height: '100%'
+              }}>
+                <span style={{ fontSize: 9, lineHeight: 1, marginBottom: 2, color: 'var(--muted)' }}>{s.v}</span>
+                <span style={{
+                  width: 12, height: Math.max(2, (s.v / max) * 104), background: s.color,
+                  borderRadius: 'var(--r-sm) var(--r-sm) 0 0'
+                }} />
+              </div>
+            ))}
           </div>
           <small style={{ fontSize: 10, color: 'var(--muted)' }}>{d.mes}</small>
         </div>

@@ -1,0 +1,54 @@
+﻿ACTUALIZACION TrackView - diciembre 2026
+========================================
+
+QUE CONTIENE
+- 24 archivos con estructura de carpetas correcta (app/, components/, lib/, supabase/).
+- Un archivo nuevo: components/UnidadCombobox.tsx
+- Un SQL nuevo: supabase/2_proyectos/inc_10_secciones.sql
+
+COMO SUBIRLO A GITHUB (sin crear carpetas duplicadas)
+1. Descomprime este ZIP en una carpeta de tu computadora.
+2. Entra al repositorio en GitHub y verifica que estas en la rama "main".
+3. Arrastra los archivos y carpetas descomprimidos a la PAGINA PRINCIPAL del
+   repositorio (donde se ven app, components, lib, supabase).
+   - NO entres a la carpeta "components" para subir "components".
+   - NO subas package.json ni package-lock.json.
+4. En "Commit changes" escribe: Actualizacion de pantallas y permisos.
+5. Espera a que termine la accion "Desplegar a GitHub Pages".
+
+IMPORTANTE
+- Ya existen en el repositorio las carpetas duplicadas components/components y
+  lib/lib. NO hace falta borrarlas: el archivo tsconfig.json incluido las
+  excluye para que no rompan la compilacion.
+- Este paquete NO incluye package.json, package-lock.json ni node_modules.
+
+BASE DE DATOS (solo una vez)
+En Supabase, proyecto "Incidencias" -> SQL Editor, ejecuta el archivo:
+  supabase/2_proyectos/inc_10_secciones.sql
+Eso agrega la columna "secciones" a public.perfiles. Despues podras elegir en
+"Usuarios y permisos" que apartados ve cada persona.
+
+AMBIENTE DE PRUEBA (opcional, sin tocar la base real)
+1. En la carpeta del proyecto crea un archivo llamado .env.local
+2. Escribe dentro: NEXT_PUBLIC_MODO_PRUEBA=1
+3. Ejecuta: npm run dev
+La app usa datos de ejemplo en memoria. Usuarios: jose, yair, melortega, etc.
+Contrasena: 1234. Para volver a la base real, borra esa linea o el archivo.
+
+RESUMEN DE CAMBIOS
+- Se quitaron los chips globales "30 dias" y "Region: Todas" de la barra superior.
+- Bitacoras: sin badge 7, KPIs por semaforo, ultima unidad bajo el nombre,
+  fecha y hora en "Ultima", unidad con busqueda y texto libre.
+- Unidades: columnas reales, T.P y documentos, iconos verticales unidad/remolque.
+- Dashboard Incidencias: periodo = mes anterior / meses anteriores, sin las 3
+  tarjetas KPI, etiquetas de valor en el comparativo anual, grafica con/sin
+  costo, corredores repetidos sumados.
+- Dashboard Velocidad: mapa con rojo a 130+ km/h, reincidentes, mayores excesos
+  y mapa de calor por dia y bloque horario.
+- Dashboard Estadias: mapa de zonas de riesgo en rojo, reincidentes en paradas
+  no autorizadas, duraciones, paradas a menos de 500 m y mapa de calor.
+- Respaldo: filtro de periodo (desde/hasta) para las descargas.
+- Ficha 360: campos reales del operador, indicadores de 90 dias, scorecard con
+  datos del mes en curso, sin botones Llamar/Nuevo seguimiento.
+- Usuarios y permisos: los chips de region se reemplazaron por apartados
+  (Bitacoras, Unidades, Dashboard, Respaldo, Usuarios).
