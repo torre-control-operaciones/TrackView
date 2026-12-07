@@ -684,8 +684,8 @@ export default function BitacorasView({ onOpen, permisos }: {
     <>
       <div className="kpis">
         <div className="kpi"><small>Operadores activos</small><b>{activos}</b></div>
-        <div className="kpi"><small>Con incidencias abiertas</small><b>{verdes}</b></div>
-        <div className="kpi warn"><small>Seguimientos vencidos</small><b>{amarillos}</b></div>
+        <div className="kpi"><small>Operadores en verde</small><b>{verdes}</b></div>
+        <div className="kpi warn"><small>Operadores en amarillo</small><b>{amarillos}</b></div>
         <div className="kpi danger"><small>Operadores en rojo</small><b>{rojo}</b></div>
       </div>
 

@@ -38,14 +38,6 @@ const ROLES: Record<string, string> = {
   supervisor: 'Supervisor'
 };
 
-const SUB = [
-  ['d-incidencias', 'Incidencias'],
-  ['d-camaras', 'Cámaras'],
-  ['d-velocidad', 'Velocidad'],
-  ['d-estadias', 'Estadías'],
-  ['d-proveedor', 'Proveedor']
-];
-
 /** Apartado al que pertenece cada vista (para filtrar por permisos). */
 const SECCION_DE_VISTA: Record<string, string> = {
   bitacoras: 'bitacoras', ficha: 'bitacoras', 'nueva-incidencia': 'bitacoras',
@@ -103,7 +95,6 @@ export default function Shell({ initialView = 'bitacoras' }: { initialView?: str
   const [abrirForm, setAbrirForm] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [dashOpen, setDashOpen] = useState(initialView.startsWith('d-'));
   const [tipoUnidad, setTipoUnidad] = useState<'todas' | 'T' | 'R'>('todas');
   const [toastMsg, setToastMsg] = useState('');
   const searchRef = useRef<HTMLInputElement>(null);
@@ -182,7 +173,6 @@ export default function Shell({ initialView = 'bitacoras' }: { initialView?: str
   function go(id: string) {
     setView(id);
     setMobileOpen(false);
-    if (id.startsWith('d-')) setDashOpen(true);
   }
 
   function abrirFicha(id: string, conFormulario = false) {
@@ -264,21 +254,10 @@ export default function Shell({ initialView = 'bitacoras' }: { initialView?: str
                 </li>
               )}
               {puedeVer('dashboard') && (
-                <>
-                  <li className={'nav-item' + (dashOpen ? ' open' : '')} id="dashParent"
-                    onClick={() => setDashOpen(!dashOpen)}>
-                    <Icon name="i-chart" /><span className="lbl">Dashboard</span>
-                    <Icon name="i-chev" className="i chev" />
-                  </li>
-                  <ul className={'sub' + (dashOpen ? ' open' : '')} id="sub">
-                    {SUB.map(([id, label]) => (
-                      <li key={id} className={'nav-item' + (view === id ? ' active' : '')} data-view={id}
-                        onClick={() => go(id)}>
-                        <span className="lbl">{label}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </>
+                <li className={'nav-item' + (view.startsWith('d-') ? ' active' : '')} id="dashParent"
+                  onClick={() => go(view.startsWith('d-') ? view : 'd-incidencias')}>
+                  <Icon name="i-chart" /><span className="lbl">Dashboard</span>
+                </li>
               )}
             </ul>
 
