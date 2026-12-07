@@ -26,7 +26,7 @@ const VIEWS: Record<string, { t: string; s: string; l: string }> = {
   'd-incidencias': { t: 'Dashboard · Incidencias', s: 'Métricas de incidencias', l: 'Incidencias' },
   'd-camaras': { t: 'Dashboard · Cámaras', s: 'Visibilidad semanal por unidad', l: 'Cámaras' },
   'd-velocidad': { t: 'Dashboard · Velocidad', s: 'Eventos y excesos de velocidad', l: 'Velocidad' },
-  'd-estadias': { t: 'Dashboard · Estadías', s: 'Registros por unidad y estado', l: 'Estadías' },
+  'd-estadias': { t: 'Dashboard · Estadías', s: 'Paradas, duración y zonas de riesgo', l: 'Estadías' },
   'd-proveedor': { t: 'Dashboard · Proveedor', s: 'Sin tabla disponible', l: 'Proveedor' }
 };
 

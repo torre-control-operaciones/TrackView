@@ -554,7 +554,7 @@ export function DashboardVelocidad({ puedeEditar = true }: { puedeEditar?: boole
 export function DashboardEstadias({ puedeEditar = true }: { puedeEditar?: boolean }) {
   const [datos, setDatos] = useState<Estadia[]>([]);
   const [incidencias, setIncidencias] = useState<Incidencia[]>([]);
-  const [f, setF] = useState<FiltrosDash>({ periodo: '30', region: 'Todas', comparativo: false });
+  const [f, setF] = useState<FiltrosDash>({ periodo: '90', region: 'Todas', comparativo: false });
   const [error, setError] = useState('');
 
   useEffect(() => {
@@ -574,81 +574,64 @@ export function DashboardEstadias({ puedeEditar = true }: { puedeEditar?: boolea
     };
   }, []);
 
-  const hayFechas = datos.some((e) => e.fecha);
+  const fechaDe = (e: Estadia) => e.fecha_inicio || e.fecha || '';
+  const horaDe = (e: Estadia) => e.hora_inicio || e.hora || '';
+  const hayFechas = datos.some((e) => fechaDe(e));
 
   const rows = useMemo(() => datos.filter((e) => {
-    if (!hayFechas || !e.fecha) return true;
-    const d = new Date(e.fecha);
-    if (Number.isNaN(d.getTime())) return true;
-    return enPeriodo(d.toISOString(), f.periodo);
+    if (!hayFechas) return true;
+    const fecha = fechaDe(e);
+    if (!fecha) return false;
+    return enPeriodo(fecha, f.periodo);
   }), [datos, f.periodo, hayFechas]);
 
-  const unidades = new Set(rows.map((e) => (e.unidad || '').trim()).filter(Boolean)).size;
-  const operadores = new Set(rows.map((e) => (e.operador || '').trim()).filter(Boolean)).size;
-  const estados = new Set(rows.map((e) => (e.estado || '').trim()).filter(Boolean)).size;
-
-  const porEstado = useMemo(() => {
-    const m = new Map<string, number>();
-    rows.forEach((e) => {
-      const k = (e.estado || 'Sin estado').trim();
-      m.set(k, (m.get(k) ?? 0) + 1);
-    });
-    return Array.from(m, ([label, value]) => ({ label, value }))
-      .sort((a, b) => b.value - a.value || a.label.localeCompare(b.label))
-      .slice(0, 10);
-  }, [rows]);
-
-  const porUnidad = useMemo(() => {
-    const m = new Map<string, number>();
-    rows.forEach((e) => {
-      const k = (e.unidad || 'Sin unidad').trim();
-      m.set(k, (m.get(k) ?? 0) + 1);
-    });
-    return Array.from(m, ([label, value]) => ({ label, value }))
-      .sort((a, b) => b.value - a.value || a.label.localeCompare(b.label))
-      .slice(0, 10);
-  }, [rows]);
-
-  // Incidencias críticas o paradas no autorizadas con coordenadas válidas.
-  const riesgo = useMemo(() => incidencias
+  // Zonas de riesgo: incidencias críticas o paradas no autorizadas con coordenadas válidas.
+  const zonasRiesgo = useMemo(() => incidencias
     .filter((i) => esCritica(i.tipo) || esParadaNoAutorizada(i.tipo))
     .map((i) => ({ lat: Number(i.lat), lng: Number(i.lng) }))
     .filter((p) => Number.isFinite(p.lat) && Number.isFinite(p.lng)
       && p.lat >= 14 && p.lat <= 33 && p.lng >= -118 && p.lng <= -86),
   [incidencias]);
 
-  // Distancia de cada estadía con coordenadas a la incidencia de riesgo más cercana.
+  // Distancia de cada estadía a la zona de riesgo más cercana.
   const conDistancia = useMemo(() => rows.map((e) => {
     const lat = Number(e.lat);
     const lng = Number(e.lng);
-    if (!Number.isFinite(lat) || !Number.isFinite(lng) || lat === 0 || lng === 0 || riesgo.length === 0) {
+    if (!Number.isFinite(lat) || !Number.isFinite(lng) || lat === 0 || lng === 0 || zonasRiesgo.length === 0) {
       return { e, distancia: null as number | null };
     }
     let min = Infinity;
-    riesgo.forEach((r) => { min = Math.min(min, distanciaMetros(lat, lng, r.lat, r.lng)); });
+    zonasRiesgo.forEach((r) => { min = Math.min(min, distanciaMetros(lat, lng, r.lat, r.lng)); });
     return { e, distancia: min };
-  }), [rows, riesgo]);
+  }), [rows, zonasRiesgo]);
 
-  // Operadores que más reinciden en paradas no autorizadas (desde Incidencias).
+  // Operadores que más reinciden en paradas no autorizadas.
   const topNoAut = useMemo(() => {
     const m = new Map<string, number>();
-    incidencias.forEach((i) => {
-      if (!esParadaNoAutorizada(i.tipo)) return;
-      const k = (i.operador || 'Sin operador').trim();
-      m.set(k, (m.get(k) ?? 0) + 1);
+    rows.forEach((e) => {
+      const pct = Number(e.pct_no_autorizadas);
+      const noAut = Number(e.no_autorizadas);
+      const cuenta = Number.isFinite(noAut) && noAut > 0
+        ? noAut
+        : Number.isFinite(pct) && pct > 0 ? 1 : 0;
+      if (cuenta <= 0) return;
+      const k = (e.operador || '').trim();
+      if (!operadorValido(k)) return;
+      m.set(k, (m.get(k) ?? 0) + cuenta);
     });
     return Array.from(m, ([label, value]) => ({ label, value }))
       .sort((a, b) => b.value - a.value || a.label.localeCompare(b.label))
       .slice(0, 10);
-  }, [incidencias]);
+  }, [rows]);
 
-  // 10 operadores con mayor duración acumulada (solo si la tabla trae duración).
+  // 10 operadores con mayor tiempo acumulado de estadía.
   const topDuracion = useMemo(() => {
     const m = new Map<string, number>();
     rows.forEach((e) => {
       const d = Number(e.duracion_min);
       if (!Number.isFinite(d) || d <= 0) return;
-      const k = (e.operador || 'Sin operador').trim();
+      const k = (e.operador || '').trim();
+      if (!operadorValido(k)) return;
       m.set(k, (m.get(k) ?? 0) + d);
     });
     return Array.from(m, ([label, value]) => ({ label, value }))
@@ -661,7 +644,8 @@ export function DashboardEstadias({ puedeEditar = true }: { puedeEditar?: boolea
     const m = new Map<string, number>();
     conDistancia.forEach(({ e, distancia }) => {
       if (distancia === null || distancia >= 500) return;
-      const k = (e.operador || 'Sin operador').trim();
+      const k = (e.operador || '').trim();
+      if (!operadorValido(k)) return;
       m.set(k, (m.get(k) ?? 0) + 1);
     });
     return Array.from(m, ([label, value]) => ({ label, value }))
@@ -674,36 +658,36 @@ export function DashboardEstadias({ puedeEditar = true }: { puedeEditar?: boolea
     const lat = Number(e.lat);
     const lng = Number(e.lng);
     if (!Number.isFinite(lat) || !Number.isFinite(lng) || lat === 0 || lng === 0) return [];
-    const enRiesgo = (distancia !== null && distancia < 500)
-      || (typeof e.pct_no_autorizadas === 'number' && e.pct_no_autorizadas >= 50);
+    const enRiesgo = distancia !== null && distancia < 500;
     return [{
       lat, lng,
       tipo: 'Estadía · ' + (e.estado || 'sin estado'),
-      ubicacion: e.estado || '',
-      fecha: e.fecha || '',
-      hora: e.hora || '',
+      ubicacion: [e.estado, e.unidad].filter(Boolean).join(' · '),
+      fecha: fechaDe(e),
+      hora: horaDe(e),
       operador: e.operador || '',
       color: enRiesgo ? '#E24B4A' : undefined
     }];
   }), [conDistancia]);
 
+  const formatoDuracion = (minutos: number) => {
+    const h = Math.floor(minutos / 60);
+    const m = Math.round(minutos % 60);
+    return h > 0 ? `${h} h ${m} min` : `${m} min`;
+  };
+
   return (
     <>
-      <BotonCargaCSV tabla="Estadias" etiqueta="Subir CSV de estadías" puedeEditar={puedeEditar} />
-      {hayFechas && <DashboardFilters value={f} onChange={setF} />}
-      <div className="kpis">
-        <div className="kpi"><small>Registros de estadía</small><b>{rows.length}</b></div>
-        <div className="kpi"><small>Unidades distintas</small><b>{unidades}</b></div>
-        <div className="kpi"><small>Operadores distintos</small><b>{operadores}</b></div>
-        <div className="kpi warn"><small>Estados distintos</small><b>{estados}</b></div>
-      </div>
+      {hayFechas && (
+        <DashboardFilters value={f} onChange={setF} ocultarRegion ocultarComparativo />
+      )}
 
       <div className="dash-map-grid">
         <div className="card">
           <h3>Mapa de estadías y zonas de riesgo</h3>
           <MapaCalor puntos={puntosRiesgo} />
           <small style={{ color: 'var(--muted)' }}>
-            Rojo = zona de riesgo (a menos de 500 m de una incidencia crítica o con paradas no autorizadas).
+            Rojo = zona de riesgo (a menos de 500 m de una incidencia crítica o parada no autorizada).
           </small>
         </div>
         <div className="card">
@@ -715,59 +699,38 @@ export function DashboardEstadias({ puedeEditar = true }: { puedeEditar?: boolea
       <div className="dash-two" style={{ marginTop: 12 }}>
         <div className="card">
           <h3>Día de la semana por bloque horario</h3>
-          <WeekHourHeat datos={rows.filter((e) => e.fecha).map((e) => ({ fecha: e.fecha || '', hora: e.hora }))} />
+          <WeekHourHeat datos={rows.filter((e) => fechaDe(e)).map((e) => ({
+            fecha: fechaDe(e),
+            hora: horaDe(e)
+          }))} />
           {!hayFechas && (
             <small style={{ color: 'var(--muted)' }}>
-              La tabla de estadías no incluye fecha ni hora; la gráfica se llenará cuando existan esos datos.
+              La tabla de estadías no incluye fecha ni hora de inicio.
             </small>
           )}
         </div>
         <div className="card">
           <h3>10 operadores con mayor duración</h3>
-          <BarList items={topDuracion} tono="gold" />
+          <BarList items={topDuracion} tono="gold" formatear={formatoDuracion} />
           {topDuracion.length === 0 && (
             <small style={{ color: 'var(--muted)' }}>La tabla de estadías no incluye duración.</small>
           )}
         </div>
       </div>
 
-      <div className="dash-two" style={{ marginTop: 12 }}>
-        <div className="card">
-          <h3>10 operadores que se detienen a menos de 500 m</h3>
-          <BarList items={topCerca} tono="red" />
-          {topCerca.length === 0 && (
-            <small style={{ color: 'var(--muted)' }}>Sin coincidencias con zonas de riesgo en el periodo.</small>
-          )}
-        </div>
-        <div className="card"><h3>Registros por estado</h3><PieChart titulo="Registros por estado" items={porEstado} /></div>
-      </div>
-
       <div className="card" style={{ marginTop: 12 }}>
-        <h3>Top 10 unidades por estadías</h3><BarList items={porUnidad} />
-      </div>
-
-      <div className="tbl-wrap" style={{ marginTop: 12 }}>
-        <table className="tbl">
-          <thead><tr>
-            {hayFechas && <th>Fecha</th>}
-            <th>Unidad</th><th>Operador</th><th>Estado</th>
-            <th>Latitud</th><th>Longitud</th>
-          </tr></thead>
-          <tbody>{rows.slice(0, 200).map((e) => (
-            <tr key={e.id}>
-              {hayFechas && <td>{e.fecha ? fechaCorta(e.fecha) : '—'}</td>}
-              <td>{e.unidad || '—'}</td>
-              <td>{e.operador || '—'}</td>
-              <td>{e.estado || '—'}</td>
-              <td>{e.lat ?? '—'}</td>
-              <td>{e.lng ?? '—'}</td>
-            </tr>
-          ))}</tbody>
-        </table>
-        {rows.length === 0 && (
-          <div className="empty">{error || 'Sin estadías cargadas. Usa Subir CSV de estadías.'}</div>
+        <h3>10 operadores que se detienen a menos de 500 m</h3>
+        <BarList items={topCerca} tono="red" />
+        {topCerca.length === 0 && (
+          <small style={{ color: 'var(--muted)' }}>Sin coincidencias con zonas de riesgo en el periodo.</small>
         )}
       </div>
+
+      {rows.length === 0 && (
+        <div className="empty" style={{ marginTop: 12 }}>
+          {error || 'Sin estadías cargadas.'}
+        </div>
+      )}
     </>
   );
 }

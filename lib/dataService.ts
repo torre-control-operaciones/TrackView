@@ -46,7 +46,11 @@ const COLUMNAS_IMP: Record<TablaCarga, string[]> = {
     '¿OP CONTESTO?', 'COMENTARIOS', 'NO. DE SINIESTRO', 'AJUSTADOR',
     'RESPONSABILIDAD', 'CARGO A CUENTA DE', 'estatus'
   ],
-  Estadias: ['Unidad', 'Operador', 'Estado', 'Latitud', 'Longitud'],
+  Estadias: [
+    'Unidad', 'Operador', 'Estado', 'Latitud', 'Longitud',
+    'Fecha Inicio', 'Hora Inicio', 'Fecha Fin', 'Hora Fin',
+    'Duracion (h:mm)', 'Duracion (min)', '% Autorizadas', '% No Autorizadas'
+  ],
   Unidades: [
     'ECO', 'PROVEEDOR', 'MARCA', 'MODELO', 'PLACAS', 'POLIZA',
     'No. DE SERIE', 'No. MOTOR', 'T.P', 'Estatus', 'URL IMAGEN', 'URL DOCUMENTOS'
@@ -447,22 +451,95 @@ function aUnidad(f: Fila): Unidad {
   };
 }
 
-function aEstadia(f: Fila): Estadia {
+/** Día ISO (aaaa-mm-dd) desde serial de Excel, dd/mm/aaaa o ISO. */
+function fechaDia(fecha: unknown): string {
+  const s = String(fecha ?? '').trim();
+  if (!s) return '';
+  if (/^\d{4}-\d{2}-\d{2}/.test(s)) return s.slice(0, 10);
+  let d: Date | null = null;
+  if (/^\d{5}(\.\d+)?$/.test(s)) {
+    d = new Date(Date.UTC(1899, 11, 30) + Math.floor(Number(s)) * 86400000);
+    return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(d.getUTCDate()).padStart(2, '0')}`;
+  }
+  if (/^\d{1,2}\/\d{1,2}\/\d{4}$/.test(s)) {
+    const [dd, mm, yy] = s.split('/').map(Number);
+    d = new Date(Date.UTC(yy, mm - 1, dd));
+    return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(d.getUTCDate()).padStart(2, '0')}`;
+  }
+  const t = new Date(s);
+  if (Number.isNaN(t.getTime())) return '';
+  return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`;
+}
+
+/** Hora HH:MM desde fracción de Excel, número HHMM o texto HH:MM[:SS]. */
+function horaTexto(hora: unknown): string {
+  const s = String(hora ?? '').trim();
+  if (!s) return '';
+  const dos = (n: number) => String(n).padStart(2, '0');
+  const hm = s.match(/^(\d{1,2}):(\d{2})/);
+  if (hm && Number(hm[1]) < 24 && Number(hm[2]) < 60) return dos(Number(hm[1])) + ':' + hm[2];
+  const n = numeroValido(s);
+  if (n === null) return s;
+  let total: number | null = null;
+  if (n > 0 && n < 1) total = Math.round(n * 1440);
+  else if (n >= 100 && n <= 2359) {
+    const hh = Math.floor(n / 100);
+    const mm = n % 100;
+    if (hh < 24 && mm < 60) total = hh * 60 + mm;
+  } else if (n >= 0 && n < 24) total = Math.round(n * 60);
+  if (total === null) return s;
+  return dos(Math.floor(total / 60) % 24) + ':' + dos(total % 60);
+}
+
+/** Minutos desde "h:mm" (puede pasar de 24 h) o un número de minutos. */
+function minutosDuracion(valor: unknown): number | null {
+  const s = String(valor ?? '').trim();
+  if (!s) return null;
+  const hm = s.match(/^(\d+):([0-5]?\d)(?::[0-5]?\d)?$/);
+  if (hm) return Number(hm[1]) * 60 + Number(hm[2]);
+  return numeroValido(s);
+}
+
+/** Porcentaje 0–100 convirtiendo fracciones como 0.25 a 25. */
+function porcentaje(valor: unknown): number | null {
+  const s = String(valor ?? '').trim();
+  const n = numeroValido(s);
+  if (n === null) return null;
+  if (!s.includes('%') && n > 0 && n < 1) return n * 100;
+  return n;
+}
+
+function aEstadia(f: Fila, indice = 0): Estadia {
   const lat = numeroValido(campo(f, 'Latitud', 'LATITUD', 'lat'));
   const lng = numeroValido(campo(f, 'Longitud', 'LONGITUD', 'lng'));
+  const fechaInicio = fechaDia(campo(f, 'Fecha Inicio', 'Fecha inicio', 'fecha_inicio', 'Fecha', 'fecha'));
+  const horaInicio = horaTexto(campo(f, 'Hora Inicio', 'Hora inicio', 'hora_inicio', 'Hora', 'hora'));
+  const fechaFin = fechaDia(campo(f, 'Fecha Fin', 'Fecha fin', 'fecha_fin'));
+  const horaFin = horaTexto(campo(f, 'Hora Fin', 'Hora fin', 'hora_fin'));
+  const durHM = minutosDuracion(campo(f, 'Duracion (h:mm)', 'Duración (h:mm)'));
+  const durMin = numeroValido(campo(f, 'Duracion (min)', 'Duración (min)', 'duracion_min'));
+  const duracion = durMin !== null ? durMin : durHM;
+  const autorizadas = numeroValido(campo(f, 'Autorizadas', 'autorizadas'));
+  const noAutorizadas = numeroValido(campo(f, 'No Autorizadas', 'no_autorizadas'));
   return {
-    id: campo(f, 'id') || 'EST-' + firma(JSON.stringify(f)),
-    fecha: campo(f, 'Fecha', 'FECHA', 'fecha'),
+    id: campo(f, 'id', 'ID') || 'EST-' + firma(JSON.stringify(f)) + '-' + indice,
+    fecha: fechaInicio || undefined,
+    hora: horaInicio || undefined,
+    fecha_inicio: fechaInicio || undefined,
+    hora_inicio: horaInicio || undefined,
+    fecha_fin: fechaFin || undefined,
+    hora_fin: horaFin || undefined,
+    duracion_min: duracion === null ? undefined : duracion,
     unidad: campo(f, 'Unidad', 'UNIDAD', 'unidad'),
     operador: campo(f, 'Operador', 'Operador principal', 'OPERADOR', 'operador'),
     estado: campo(f, 'Estado', 'ESTADO', 'estado'),
     lat: lat === null ? undefined : lat,
     lng: lng === null ? undefined : lng,
-    autorizadas: numeroValido(campo(f, 'Autorizadas', 'autorizadas')) ?? 0,
-    pct_autorizadas: numeroValido(campo(f, '% Autorizadas', 'pct_autorizadas')) ?? 0,
-    no_autorizadas: numeroValido(campo(f, 'No Autorizadas', 'no_autorizadas')) ?? 0,
-    pct_no_autorizadas: numeroValido(campo(f, '% No Autorizadas', 'pct_no_autorizadas')) ?? 0,
-    total: numeroValido(campo(f, 'Total', 'total')) ?? 0
+    autorizadas: autorizadas === null ? undefined : autorizadas,
+    pct_autorizadas: porcentaje(campo(f, '% Autorizadas', 'pct_autorizadas')) ?? undefined,
+    no_autorizadas: noAutorizadas === null ? undefined : noAutorizadas,
+    pct_no_autorizadas: porcentaje(campo(f, '% No Autorizadas', 'pct_no_autorizadas')) ?? undefined,
+    total: numeroValido(campo(f, 'Total', 'total')) ?? undefined
   };
 }
 
@@ -640,22 +717,39 @@ const demoPrestamos: PrestamoMaterial[] = demoOperadores.slice(0, 3).map((o, i) 
 }));
 
 function demoEstadias(): Estadia[] {
-  return demoUnidades.slice(0, 12).map((u, i) => {
-    const total = 8 + (i % 5);
-    const autorizadas = Math.max(0, total - (i % 4));
+  const dos = (n: number) => String(n).padStart(2, '0');
+  const dia = (d: Date) => `${d.getFullYear()}-${dos(d.getMonth() + 1)}-${dos(d.getDate())}`;
+  const hora = (d: Date) => `${dos(d.getHours())}:${dos(d.getMinutes())}`;
+  const ahora = new Date();
+  return Array.from({ length: 160 }, (_, i) => {
+    const inicio = new Date(
+      ahora.getFullYear(), ahora.getMonth(), ahora.getDate() - ((i * 3) % 150),
+      (i * 5) % 24, (i * 17) % 60
+    );
+    const duracion = 15 + ((i * 53) % 320);
+    const fin = new Date(inicio.getTime() + duracion * 60000);
+    const noAut = i % 4 === 0 ? 100 : i % 11 === 0 ? 40 : 0;
+    const lat = 19.2 + ((i * 7) % 90) / 100 + (i % 6 === 0 ? 0.001 : 0.005);
+    const lng = -99.1 - ((i * 11) % 120) / 100 - (i % 6 === 0 ? 0.001 : 0.005);
     return {
       id: 'EST-' + (i + 1),
-      fecha: '2026-11-' + String(10 + (i % 15)).padStart(2, '0'),
-      unidad: u.id_eco,
+      fecha: dia(inicio),
+      hora: hora(inicio),
+      fecha_inicio: dia(inicio),
+      hora_inicio: hora(inicio),
+      fecha_fin: dia(fin),
+      hora_fin: hora(fin),
+      duracion_min: duracion,
+      unidad: demoUnidades[i % demoUnidades.length]?.id_eco || '',
       operador: demoOperadores[i % demoOperadores.length]?.nombre || '',
       estado: ['Puebla', 'Querétaro', 'Nuevo León', 'Jalisco'][i % 4],
-      lat: 19.2 + i / 100,
-      lng: -99.1 - i / 100,
-      autorizadas,
-      pct_autorizadas: Math.round((autorizadas / total) * 100),
-      no_autorizadas: total - autorizadas,
-      pct_no_autorizadas: Math.round(((total - autorizadas) / total) * 100),
-      total
+      lat,
+      lng,
+      autorizadas: noAut === 0 ? 1 : 0,
+      pct_autorizadas: 100 - noAut,
+      no_autorizadas: noAut > 0 ? 1 : 0,
+      pct_no_autorizadas: noAut,
+      total: 1
     };
   });
 }
@@ -956,7 +1050,7 @@ class SupabaseDataService implements DataService {
   }
 
   async getEstadias() {
-    return (await this.paginar('Estadias')).map(aEstadia);
+    return (await this.paginar('Estadias')).map((f, i) => aEstadia(f, i));
   }
 
   async getCamaras() {

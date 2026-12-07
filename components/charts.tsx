@@ -60,7 +60,11 @@ export function PieChart({ items, titulo }: { items: BarItem[]; titulo?: string 
   );
 }
 
-export function BarList({ items, tono = 'accent' }: { items: BarItem[]; tono?: 'accent' | 'gold' | 'red' }) {
+export function BarList({ items, tono = 'accent', formatear }: {
+  items: BarItem[];
+  tono?: 'accent' | 'gold' | 'red';
+  formatear?: (valor: number) => string;
+}) {
   const max = Math.max(1, ...items.map((i) => i.value));
   const color = tono === 'gold' ? 'var(--gold)' : tono === 'red' ? 'var(--red)' : 'var(--accent)';
   return (
@@ -71,7 +75,7 @@ export function BarList({ items, tono = 'accent' }: { items: BarItem[]; tono?: '
           <span style={{ height: 10, borderRadius: 'var(--r-sm)', background: 'var(--soft)', overflow: 'hidden' }}>
             <span style={{ display: 'block', height: '100%', width: (i.value / max) * 100 + '%', background: color, borderRadius: 'var(--r-sm)' }} />
           </span>
-          <b style={{ fontSize: 12, minWidth: 28, textAlign: 'right' }}>{i.value}</b>
+          <b style={{ fontSize: 12, minWidth: 28, textAlign: 'right' }}>{formatear ? formatear(i.value) : i.value}</b>
         </div>
       ))}
       {items.length === 0 && <div className="empty">Sin datos en el periodo.</div>}

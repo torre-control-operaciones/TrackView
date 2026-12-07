@@ -2,9 +2,10 @@
 ========================================
 
 QUE CONTIENE
-- 24 archivos con estructura de carpetas correcta (app/, components/, lib/, supabase/).
+- 25 archivos con estructura de carpetas correcta (app/, components/, lib/, supabase/).
 - Un archivo nuevo: components/UnidadCombobox.tsx
 - Un SQL nuevo: supabase/2_proyectos/inc_10_secciones.sql
+- GUIA.md actualizada con las columnas reales de Estadias.
 
 COMO SUBIRLO A GITHUB (sin crear carpetas duplicadas)
 1. Descomprime este ZIP en una carpeta de tu computadora.
@@ -45,8 +46,13 @@ RESUMEN DE CAMBIOS
   costo, corredores repetidos sumados.
 - Dashboard Velocidad: mapa con rojo a 130+ km/h, reincidentes, mayores excesos
   y mapa de calor por dia y bloque horario.
-- Dashboard Estadias: mapa de zonas de riesgo en rojo, reincidentes en paradas
-  no autorizadas, duraciones, paradas a menos de 500 m y mapa de calor.
+- Dashboard Estadias: reconstruido con las columnas reales de la tabla
+  (Fecha/Hora Inicio, Fecha/Hora Fin, Duracion h:mm y min). Solo muestra:
+  operadores que reinciden en paradas no autorizadas, mapa de ubicaciones con
+  zonas de riesgo en rojo, dia de la semana por bloque horario, 10 operadores
+  con mayor duracion y 10 operadores que se detienen a menos de 500 m.
+  Se quitaron las tarjetas KPI, la carga de CSV, la grafica por estado, el
+  top de unidades y la tabla de registros.
 - Respaldo: filtro de periodo (desde/hasta) para las descargas.
 - Ficha 360: campos reales del operador, indicadores de 90 dias, scorecard con
   datos del mes en curso, sin botones Llamar/Nuevo seguimiento.

@@ -202,9 +202,8 @@ La app lee y escribe directamente las tablas reales de cada proyecto. Lo que sub
 1. **Dashboard · Incidencias → Subir CSV de incidencias** → `"Incidencias"` (proyecto Incidencias).
 2. **Dashboard · Cámaras → Subir CSV de cámaras** → `"Camaras"` (proyecto KPI).
 3. **Dashboard · Velocidad → Subir CSV de velocidades** → `"Velocidades"` (proyecto KPI).
-4. **Dashboard · Estadías → Subir CSV de estadías** → `"Estadias"` (proyecto KPI).
-5. **Respaldo → Importar** → `Incidencias`, `Estadías`, `Unidades`, `Cámaras` o `Velocidades`.
-6. **Supabase → Table Editor → Import data from CSV** en la tabla correspondiente.
+4. **Respaldo → Importar** → `Incidencias`, `Estadías`, `Unidades`, `Cámaras` o `Velocidades`.
+5. **Supabase → Table Editor → Import data from CSV** en la tabla correspondiente.
 
 > En **Unidades** la carga actualiza por `ECO` y en **Cámaras** por `Unidad`; las filas sin esa clave se ignoran. En **Incidencias**, **Estadías** y **Velocidades** la carga agrega filas.
 
@@ -227,7 +226,9 @@ Unidad, Conductor principal, Visibilidad S40, Visibilidad S41, ..., Visibilidad 
 **Proyecto KPI · `"Estadias"`**
 
 ```text
-Unidad, Operador, Estado, Latitud, Longitud
+Unidad, Operador, Estado, Latitud, Longitud,
+Fecha Inicio, Hora Inicio, Fecha Fin, Hora Fin,
+Duracion (h:mm), Duracion (min), % Autorizadas, % No Autorizadas
 ```
 
 **Proyecto KPI · `"Velocidades"`**
@@ -324,7 +325,7 @@ Los permisos viven en `public.perfiles` del proyecto **Incidencias** y se aplica
 | Tabla | Uso | Columnas principales |
 | --- | --- | --- |
 | `"Camaras"` | Dashboard · Cámaras | `Unidad`, `Conductor principal`, `Visibilidad S40`…`S48` |
-| `"Estadias"` | Dashboard · Estadías | `Unidad`, `Operador`, `Estado`, `Latitud`, `Longitud` |
+| `"Estadias"` | Dashboard · Estadías | `Unidad`, `Operador`, `Estado`, `Latitud`, `Longitud`, `Fecha Inicio`, `Hora Inicio`, `Fecha Fin`, `Hora Fin`, `Duracion (h:mm)`, `Duracion (min)`, `% Autorizadas`, `% No Autorizadas` |
 | `"Unidades"` | Contenedor Unidades | `ECO`, `PROVEEDOR`, `MARCA`, `MODELO`, `PLACAS`, `POLIZA`, `Estatus`, `URL IMAGEN` |
 | `"Velocidades"` | Dashboard · Velocidad | `Fecha`, `Hora`, `Operador`, `Unidad`, `Velocidad`, `Latitud`, `Longitud` |
 

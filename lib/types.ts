@@ -172,13 +172,21 @@ export interface Scorecard90 {
 
 /**
  * Fila de la tabla Estadias (proyecto KPI).
- * La tabla real solo tiene Unidad, Operador, Estado, Latitud y Longitud;
- * los conteos quedan opcionales para no romper respaldos anteriores.
+ * Columnas reales: Fecha Inicio, Hora Inicio, Fecha Fin, Hora Fin,
+ * Duracion (h:mm), Duracion (min), Unidad, Operador, Estado, Latitud,
+ * Longitud, % Autorizadas y % No Autorizadas.
+ * `fecha` y `hora` se conservan como alias de inicio para pantallas antiguas.
  */
 export interface Estadia {
   id: string;
   fecha?: string;
   hora?: string;
+  fecha_inicio?: string;
+  hora_inicio?: string;
+  fecha_fin?: string;
+  hora_fin?: string;
+  /** Duración en minutos, tomada de "Duracion (min)" o calculada de "Duracion (h:mm)". */
+  duracion_min?: number;
   unidad: string;
   operador: string;
   estado?: string;
@@ -189,8 +197,6 @@ export interface Estadia {
   no_autorizadas?: number;
   pct_no_autorizadas?: number;
   total?: number;
-  /** Opcionales: solo si la tabla llega a incluir duración o distancia. */
-  duracion_min?: number;
   distancia_m?: number;
 }
 
