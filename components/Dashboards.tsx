@@ -611,6 +611,7 @@ export function DashboardEstadias({ puedeEditar = true }: { puedeEditar?: boolea
   const [incidencias, setIncidencias] = useState<Incidencia[]>([]);
   const [f, setF] = useState<FiltrosDash>({ periodo: '90', region: 'Todas', comparativo: false });
   const [zona, setZona] = useState('todas');
+  const [metros, setMetros] = useState('todas');
   const [estado, setEstado] = useState('todos');
   const [operador, setOperador] = useState('todos');
   const [error, setError] = useState('');
@@ -693,16 +694,28 @@ export function DashboardEstadias({ puedeEditar = true }: { puedeEditar?: boolea
     const enRiesgo = distancia !== null && distancia < 500;
     if (zona === 'riesgo' && !enRiesgo) return false;
     if (zona === 'fuera' && enRiesgo) return false;
+    if (metros !== 'todas') {
+      if (distancia === null) return false;
+      if (metros === 'mas') {
+        if (distancia <= 2000) return false;
+      } else if (distancia > Number(metros)) {
+        return false;
+      }
+    }
     return true;
-  }), [conDistancia, estado, operador, zona]);
+  }), [conDistancia, estado, operador, zona, metros]);
 
   const rows = useMemo(() => filas.map((fila) => fila.e), [filas]);
   const maxDuracion = rows.reduce((m, e) => Math.max(m, Number(e.duracion_min) || 0), 0);
   const totalRiesgo = filas.filter(({ distancia }) => distancia !== null && distancia < 500).length;
 
-  // Operadores que más reinciden en paradas no autorizadas (Estadías, sin duplicados).
-  const topNoAutEstadias = useMemo(() => {
-    const m = new Map<string, { label: string; value: number }>();
+  // Operadores que más reinciden en paradas no autorizadas.
+  // Se cruzan las dos fuentes disponibles: autorizaciones de Estadías y
+  // incidencias "Parada no autorizada"/"Desvío". Si una fuente no trae el dato,
+  // la otra sigue mostrando resultados. Se toma el mayor conteo por operador
+  // para no sumar dos veces el mismo evento.
+  const topNoAut = useMemo(() => {
+    const est = new Map<string, { label: string; value: number }>();
     rows.forEach((e) => {
       const noAut = Number(e.no_autorizadas);
       const pctNo = Number(e.pct_no_autorizadas);
@@ -715,18 +728,12 @@ export function DashboardEstadias({ puedeEditar = true }: { puedeEditar?: boolea
       if (!operadorValido(label)) return;
       const key = claveNombre(label);
       const cuenta = Number.isFinite(noAut) && noAut > 0 ? noAut : 1;
-      const actual = m.get(key);
+      const actual = est.get(key);
       if (actual) actual.value += cuenta;
-      else m.set(key, { label, value: cuenta });
+      else est.set(key, { label, value: cuenta });
     });
-    return Array.from(m.values())
-      .sort((a, b) => b.value - a.value || a.label.localeCompare(b.label))
-      .slice(0, 10);
-  }, [rows]);
 
-  // Respaldo: si Estadías no trae el dato de autorización, se usan las incidencias.
-  const topNoAutIncidencias = useMemo(() => {
-    const m = new Map<string, { label: string; value: number }>();
+    const inc = new Map<string, { label: string; value: number }>();
     incidencias.forEach((i) => {
       if (!esParadaNoAutorizada(i.tipo)) return;
       if (!enPeriodo(i.fecha, f)) return;
@@ -734,18 +741,22 @@ export function DashboardEstadias({ puedeEditar = true }: { puedeEditar?: boolea
       const label = (i.operador || '').trim();
       if (!operadorValido(label)) return;
       const key = claveNombre(label);
-      const actual = m.get(key);
+      const actual = inc.get(key);
       if (actual) actual.value += 1;
-      else m.set(key, { label, value: 1 });
+      else inc.set(key, { label, value: 1 });
     });
-    return Array.from(m.values())
+
+    const total = new Map(est);
+    inc.forEach((valor, key) => {
+      const actual = total.get(key);
+      if (!actual) total.set(key, valor);
+      else if (valor.value > actual.value) total.set(key, { label: actual.label, value: valor.value });
+    });
+
+    return Array.from(total.values())
       .sort((a, b) => b.value - a.value || a.label.localeCompare(b.label))
       .slice(0, 10);
-  }, [incidencias, f, operador]);
-
-  const topNoAut = topNoAutEstadias.length
-    ? topNoAutEstadias
-    : estado === 'todos' && zona === 'todas' ? topNoAutIncidencias : [];
+  }, [rows, incidencias, f, operador]);
 
   // 10 operadores con la duración más alta; se toma el tiempo máximo por operador.
   const topDuracion = useMemo(() => {
@@ -764,11 +775,13 @@ export function DashboardEstadias({ puedeEditar = true }: { puedeEditar?: boolea
       .slice(0, 10);
   }, [rows]);
 
-  // 10 operadores que se detienen a menos de 500 m de una zona de riesgo.
+  // 10 operadores que se detienen cerca del sitio de riesgo según el filtro de metros.
   const topCerca = useMemo(() => {
+    const max = metros === 'todas' ? 500 : metros === 'mas' ? Infinity : Number(metros);
+    const min = metros === 'mas' ? 2000 : 0;
     const m = new Map<string, { label: string; value: number }>();
     filas.forEach(({ e, distancia }) => {
-      if (distancia === null || distancia >= 500) return;
+      if (distancia === null || distancia < min || distancia > max) return;
       const label = (e.operador || '').trim();
       if (!operadorValido(label)) return;
       const key = claveNombre(label);
@@ -779,7 +792,7 @@ export function DashboardEstadias({ puedeEditar = true }: { puedeEditar?: boolea
     return Array.from(m.values())
       .sort((a, b) => b.value - a.value || a.label.localeCompare(b.label))
       .slice(0, 10);
-  }, [filas]);
+  }, [filas, metros]);
 
   // Puntos del mapa: rojo cuando está en zona de riesgo.
   const puntosRiesgo = useMemo<PuntoMapa[]>(() => filas.flatMap(({ e, distancia }) => {
@@ -813,6 +826,18 @@ export function DashboardEstadias({ puedeEditar = true }: { puedeEditar?: boolea
           </select>
         </label>
         <label className="field" style={{ minWidth: 190 }}>
+          <select value={metros} onChange={(e) => setMetros(e.target.value)}
+            style={{ border: 'none', background: 'none', outline: 'none', flex: 1 }}>
+            <option value="todas">Distancia: Todas</option>
+            <option value="100">Distancia: ≤ 100 m</option>
+            <option value="250">Distancia: ≤ 250 m</option>
+            <option value="500">Distancia: ≤ 500 m</option>
+            <option value="1000">Distancia: ≤ 1,000 m</option>
+            <option value="2000">Distancia: ≤ 2,000 m</option>
+            <option value="mas">Distancia: &gt; 2,000 m</option>
+          </select>
+        </label>
+        <label className="field" style={{ minWidth: 190 }}>
           <select value={estado} onChange={(e) => setEstado(e.target.value)}
             style={{ border: 'none', background: 'none', outline: 'none', flex: 1 }}>
             <option value="todos">Estado: Todos</option>
@@ -840,6 +865,7 @@ export function DashboardEstadias({ puedeEditar = true }: { puedeEditar?: boolea
           <MapaCalor puntos={puntosRiesgo} />
           <small style={{ color: 'var(--muted)' }}>
             Rojo = zona de riesgo (a menos de 500 m de una incidencia crítica o parada no autorizada).
+            La distancia se mide al sitio de riesgo más cercano y se puede filtrar con el selector de metros.
           </small>
         </div>
         <div className="card">
@@ -871,10 +897,16 @@ export function DashboardEstadias({ puedeEditar = true }: { puedeEditar?: boolea
       </div>
 
       <div className="card" style={{ marginTop: 12 }}>
-        <h3>10 operadores que se detienen a menos de 500 m</h3>
+        <h3>
+          {metros === 'todas'
+            ? '10 operadores que se detienen a menos de 500 m'
+            : metros === 'mas'
+              ? '10 operadores que se detienen a más de 2,000 m'
+              : `10 operadores con estadías a ≤ ${Number(metros).toLocaleString('es-MX')} m`}
+        </h3>
         <BarList items={topCerca} tono="red" />
         {topCerca.length === 0 && (
-          <small style={{ color: 'var(--muted)' }}>Sin coincidencias con zonas de riesgo en el periodo.</small>
+          <small style={{ color: 'var(--muted)' }}>Sin coincidencias con la distancia seleccionada en el periodo.</small>
         )}
       </div>
 

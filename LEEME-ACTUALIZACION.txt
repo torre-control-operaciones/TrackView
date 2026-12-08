@@ -2,9 +2,9 @@
 ========================================
 
 QUE CONTIENE
-- 26 archivos con estructura de carpetas correcta (app/, components/, lib/, supabase/).
+- 29 archivos con estructura de carpetas correcta (app/, components/, lib/, supabase/).
 - Solo se incluyen archivos nuevos o modificados; los demas ya estan en GitHub.
-- GUIA.md actualizada con las columnas reales de Estadias.
+- GUIA.md actualizada con Unidades, prestamos, Ficha 360 e incidencias.
 
 COMO SUBIRLO A GITHUB (sin crear carpetas duplicadas)
 1. Descomprime este ZIP en una carpeta de tu computadora.
@@ -13,7 +13,7 @@ COMO SUBIRLO A GITHUB (sin crear carpetas duplicadas)
    repositorio (donde se ven app, components, lib, supabase).
    - NO entres a la carpeta "components" para subir "components".
    - NO subas package.json ni package-lock.json.
-4. En "Commit changes" escribe: Ajustes de Bitacoras y Dashboards.
+4. En "Commit changes" escribe: Ajustes de seguimiento y unidades.
 5. Espera a que termine la accion "Desplegar a GitHub Pages".
 
 IMPORTANTE
@@ -36,28 +36,47 @@ La app usa datos de ejemplo en memoria. Usuarios: jose, yair, melortega, etc.
 Contrasena: 1234. Para volver a la base real, borra esa linea o el archivo.
 
 RESUMEN DE CAMBIOS
-- Bitacoras: los KPI ahora se llaman "Operadores en verde" y
-  "Operadores en amarillo".
-- Dashboard: se elimino el despliegue de Incidencias hacia abajo. Al dar clic
-  en Dashboard se muestran directamente los iconos verticales del panel.
-- Dashboard Velocidad:
-  * En el mapa, rojo para velocidades de 120 km/h en adelante.
-  * "10 mayores excesos": sin nombres duplicados, se toma la velocidad mas
-    alta de cada operador y solo se muestran 10, de mayor a menor.
-  * Se eliminaron "Eventos por rango de velocidad" y "Top 10 unidades".
-  * Nuevo filtro "Personalizado" con rango de fechas junto a "12 meses".
-  * "30 dias" muestra el mes pasado y "90 dias" los meses completos previos.
-  * Nuevos filtros por rango de velocidad y por operador.
-  * Todas las metricas y graficas responden a los filtros.
 - Dashboard Estadias:
-  * Nuevo filtro "Personalizado" con rango de fechas junto a "12 meses".
-  * "30 dias" muestra el mes pasado y "90 dias" los meses completos previos.
-  * Nuevos filtros por tipo de zona, estado y operador.
-  * Tres tarjetas nuevas: total de estadias, duracion maxima reportada en
-    minutos y total de estadias en zona de riesgo.
-  * "10 operadores con mayor duracion": muestra minutos, sin duplicados y con
-    el tiempo mas alto registrado por operador.
+  * Nuevo filtro de distancia al sitio (100 m, 250 m, 500 m, 1000 m, 2000 m
+    y mas de 2000 m). Filtra los KPI, el mapa y la lista de estadias cercanas.
   * "Operadores que mas reinciden en paradas no autorizadas": se corrigio el
-    origen del dato, se quitaron duplicados y se suman sus registros.
-  * Todas las metricas y graficas responden a los filtros.
-- GUIA.md: documentadas las columnas reales de Estadias.
+    origen del dato. Ahora combina las estadias no autorizadas y las
+    incidencias de "Parada no autorizada"/"Desvio", sin duplicar operadores.
+- Prestamo de material (Bitacoras):
+  * Sin prestamos previos muestra operador, no. empleado, fecha del prestamo,
+    condiciones (Buena/Media/Mala), estatus y comentario.
+  * Con prestamo vigente muestra la leyenda para cancelar el prestamo o
+    realizar uno nuevo.
+  * Cancelar permite registrar la devolucion (fecha, condiciones, estatus
+    Entregado y boton "Registrar devolucion").
+  * Nuevo prestamo pide confirmar el estatus anterior (Entregado o Reposicion
+    con cargo al operador) y vuelve al formulario.
+  * "Seguimiento de Prestamos registrados" muestra los ultimos 3 movimientos.
+- Se corrigio el error PGRST108 "'NO' is not an embedded resource": las
+  consultas a la columna "NO. EMPLEADO" ahora usan el identificador entre
+  comillas, tambien en Scorecard, edicion de operador y prestamos.
+- Unidades:
+  * Icono de edicion en cada fila de tractos y remolques.
+  * Nuevo boton "Nueva unidad" con "Crear manualmente" y "Subir CSV".
+  * El CSV de Unidades solo agrega ECO nuevos y actualiza filas con cambios;
+    nunca duplica.
+- Bitacoras: se quito el recuadro permanente de "vincular incidencias"; la
+  vinculacion queda en el menu de Nuevo operador y desaparece al terminar.
+- Ficha 360:
+  * Muestra los campos adicionales que ya existen en "Operadores" (fecha de
+    ingreso, fecha de nacimiento, CURP, RFC, NSS, etc.).
+  * Se quito el indicador "Base".
+  * "Scorecard de 90 dias" ahora se llama "Scorecard de 30 dias".
+- Nueva incidencia:
+  * Se eliminaron No. de Siniestro y Ajustador.
+  * "Contesto?" ahora es una casilla: marcada = SI, en blanco = NO.
+  * "Quien detecta" ahora es "Quien reporta" con SIS, Sodisa, Operador y
+    Externo.
+  * Se elimino "Tipo de contacto".
+  * Unidad, Remolque 1 y Remolque 2 se capturan en la misma linea.
+- Corredores criticos: nueva lista "Incidencias activas" con todos los
+  operadores que tienen una incidencia sin cerrar. Al hacer clic se abre el
+  modal de cierre (causa raiz, accion correctiva y validacion), enlazado con
+  el boton "Cerrar incidencia" de la Ficha 360.
+- GUIA.md: documentados Unidades (alta manual, CSV y edicion), prestamos,
+  Ficha 360 e incidencias.

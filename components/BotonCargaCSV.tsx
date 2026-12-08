@@ -38,8 +38,9 @@ export default function BotonCargaCSV({
       const texto = await archivo.text();
       const r = await dataService.importarCarga(tabla, texto);
       setMensaje(
-        r.insertados + ' fila(s) cargada(s)' +
-        (r.ignorados > 0 ? ' · ' + r.ignorados + ' omitida(s)' : '')
+        r.insertados + ' fila(s) nueva(s)' +
+        ((r.actualizados ?? 0) > 0 ? ' · ' + (r.actualizados ?? 0) + ' actualizada(s)' : '') +
+        (r.ignorados > 0 ? ' · ' + r.ignorados + ' sin cambios/omitida(s)' : '')
       );
     } catch (err) {
       const texto = err instanceof Error ? err.message : String(err);

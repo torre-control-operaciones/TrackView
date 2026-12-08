@@ -242,14 +242,23 @@ export default function Ficha360View({ id, rol, coordinador, abrirFormInicial = 
               <div className="kpi"><small>Teléfono</small><b style={{ fontSize: 16 }}>{op.telefono || '—'}</b></div>
               <div className="kpi"><small>Contacto de emergencia</small><b style={{ fontSize: 16 }}>{op.contacto || '—'}</b></div>
               <div className="kpi"><small>Parentesco</small><b style={{ fontSize: 16 }}>{op.parentesco || '—'}</b></div>
-              <div className="kpi"><small>Base</small><b style={{ fontSize: 16 }}>{op.base || '—'}</b></div>
             </div>
+            {op.extras && op.extras.length > 0 && (
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(150px,1fr))', gap: 10, marginTop: 10 }}>
+                {op.extras.map(({ campo, valor }) => (
+                  <div key={campo} className="kpi">
+                    <small>{campo}</small>
+                    <b style={{ fontSize: 16 }}>{valor || '—'}</b>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
 
           <div style={{ minWidth: 0 }}>
-            <h3 style={{ marginBottom: 4 }}>Scorecard de 90 días</h3>
+            <h3 style={{ marginBottom: 4 }}>Scorecard de 30 días</h3>
             <small style={{ color: 'var(--muted)' }}>Mostrando datos del mes en curso.</small>
-            <PieChart items={pie} titulo="Scorecard del mes en curso" />
+            <PieChart items={pie} titulo="Scorecard de 30 días" />
           </div>
         </div>
       </div>

@@ -47,6 +47,11 @@ export interface Operador {
   contacto: string;
   parentesco: string;
   base: string;
+  /**
+   * Columnas adicionales que ya existen en la tabla "Operadores"
+   * (fecha de ingreso, fecha de nacimiento, CURP, RFC, NSS, etc.).
+   */
+  extras?: { campo: string; valor: string }[];
 }
 
 /** Catálogo del material (se conserva por compatibilidad; el préstamo nuevo no lo usa). */
@@ -94,6 +99,22 @@ export interface Unidad {
   estatus: string;
   foto: string;
   /** URL DOCUMENTOS. */
+  documentos: string;
+}
+
+/** Datos editables de una unidad (alta manual o edición). */
+export interface DatosUnidad {
+  id_eco: string;
+  proveedor: string;
+  marca: string;
+  modelo: string;
+  n_serie: string;
+  n_motor: string;
+  placas: string;
+  poliza: string;
+  tipo: string;
+  estatus: string;
+  foto?: string;
   documentos: string;
 }
 

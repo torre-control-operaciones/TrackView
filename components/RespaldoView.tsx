@@ -109,7 +109,7 @@ export default function RespaldoView({ rol }: { rol: Rol }) {
     setMsg('');
     try {
       const r = await dataService.importarCarga(destino, texto);
-      setMsg(`Importación terminada: ${r.insertados} fila(s) insertadas, ${r.ignorados} omitidas.`);
+      setMsg(`Importación terminada: ${r.insertados} fila(s) nuevas, ${r.actualizados ?? 0} actualizada(s), ${r.ignorados} sin cambios/omitidas.`);
       setTexto('');
       const t = await dataService.exportarTablas();
       setTablas(t);

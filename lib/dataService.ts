@@ -8,7 +8,7 @@ import {
 } from './demoData';
 import { TODAS_LAS_SECCIONES } from './types';
 import type {
-  Camara, Estadia, EstatusPrestamo, EventoVelocidad, Incidencia, NuevoSeguimiento,
+  Camara, DatosUnidad, Estadia, EstatusPrestamo, EventoVelocidad, Incidencia, NuevoSeguimiento,
   Operador, Perfil, PrestamoMaterial, Rol, Scorecard90, Seguimiento, Semaforo,
   TipoIncidencia, Unidad
 } from './types';
@@ -30,7 +30,12 @@ import type { ResultadoVinculacion, VinculacionIncidencia } from './vinculacion'
 
 export type Fila = Record<string, unknown>;
 export interface TablaCSV { nombre: string; filas: Fila[] }
-export interface ResultadoImportacion { insertados: number; ignorados: number }
+export interface ResultadoImportacion {
+  insertados: number;
+  ignorados: number;
+  /** Filas existentes que sí tenían cambios y se actualizaron. */
+  actualizados?: number;
+}
 
 /** Tablas que se pueden cargar directo desde la app con un CSV. */
 export type TablaCarga = 'Incidencias' | 'Estadias' | 'Unidades' | 'Camaras' | 'Velocidades';
@@ -135,6 +140,7 @@ export interface DataService {
   actualizarSiniestroIncidencia(id: string, datos: { no_siniestro?: string; ajustador?: string }): Promise<void>;
   vincularIncidencias(actualizaciones: VinculacionIncidencia[]): Promise<ResultadoVinculacion>;
   guardarFotoUnidad(id: string, dataUrl: string): Promise<void>;
+  guardarUnidad(datos: DatosUnidad): Promise<void>;
   guardarTipoIncidencia(tipo: TipoIncidencia, original?: string): Promise<void>;
   eliminarTipoIncidencia(codigo: string): Promise<void>;
   crearPerfil(datos: DatosPerfil & { id: string }): Promise<void>;
@@ -338,6 +344,14 @@ function campo(f: Fila, ...claves: string[]): string {
   return '';
 }
 
+/** Convierte cualquier valor de una fila a texto visible (fechas, números, arreglos). */
+function valorTexto(valor: unknown): string {
+  if (valor === undefined || valor === null) return '';
+  if (Array.isArray(valor)) return valor.map((v) => valorTexto(v)).filter(Boolean).join(', ');
+  if (typeof valor === 'object') return JSON.stringify(valor);
+  return String(valor).trim();
+}
+
 function firma(s: string): string {
   let h = 5381;
   for (let i = 0; i < s.length; i += 1) h = ((h << 5) + h + s.charCodeAt(i)) | 0;
@@ -449,6 +463,25 @@ function aUnidad(f: Fila): Unidad {
     foto: campo(f, 'URL IMAGEN', 'URL_IMAGEN', 'url_imagen', 'foto', 'imagen'),
     documentos: campo(f, 'URL DOCUMENTOS', 'URL_DOCUMENTOS', 'url_documentos', 'documentos')
   };
+}
+
+/** Convierte los datos capturados en la app a las columnas reales de "Unidades". */
+function aFilaUnidad(datos: DatosUnidad): Fila {
+  const fila: Fila = {
+    'ECO': datos.id_eco.trim(),
+    'PROVEEDOR': datos.proveedor,
+    'MARCA': datos.marca,
+    'MODELO': datos.modelo,
+    'PLACAS': datos.placas,
+    'POLIZA': datos.poliza,
+    'No. DE SERIE': datos.n_serie,
+    'No. MOTOR': datos.n_motor,
+    'T.P': datos.tipo,
+    'Estatus': datos.estatus,
+    'URL DOCUMENTOS': datos.documentos
+  };
+  if (datos.foto !== undefined) fila['URL IMAGEN'] = datos.foto;
+  return fila;
 }
 
 /** Día ISO (aaaa-mm-dd) desde serial de Excel, dd/mm/aaaa o ISO. */
@@ -641,7 +674,16 @@ const PERMISOS_POR_ROL: Record<Rol, { e: boolean; r: boolean; a: boolean }> = {
   supervisor: { e: false, r: false, a: false }
 };
 
+const CAMPOS_OPERADOR_OCULTOS = new Set([
+  'NO. EMPLEADO', 'OPERADOR', 'TELEFONO', 'CONTACTO', 'PARENTESCO',
+  'MATERIAL', 'UNIDAD', 'UNIDAD ACTUAL', 'BASE', 'ID',
+  'CREADO EN', 'ACTUALIZADO EN'
+].map(claveColumna));
+
 function aOperador(f: Fila): Operador {
+  const extras = Object.entries(f)
+    .map(([campo, valor]) => ({ campo: campo.trim(), valor: valorTexto(valor) }))
+    .filter(({ campo, valor }) => Boolean(valor) && !CAMPOS_OPERADOR_OCULTOS.has(claveColumna(campo)));
   return {
     id: campo(f, 'NO. EMPLEADO', 'no_empleado', 'id'),
     nombre: campo(f, 'OPERADOR', 'nombre'),
@@ -655,7 +697,8 @@ function aOperador(f: Fila): Operador {
     telefono: campo(f, 'TELEFONO', 'telefono'),
     contacto: campo(f, 'CONTACTO', 'contacto'),
     parentesco: campo(f, 'PARENTESCO', 'parentesco'),
-    base: campo(f, 'base')
+    base: campo(f, 'base'),
+    extras
   };
 }
 
@@ -863,6 +906,18 @@ class DemoDataService implements DataService {
   async guardarFotoUnidad(id: string, dataUrl: string) {
     const u = demoUnidades.find((x) => x.id_eco === id);
     if (u) u.foto = dataUrl;
+  }
+  async guardarUnidad(datos: DatosUnidad) {
+    const eco = datos.id_eco.trim();
+    if (!eco) throw new Error('El ECO es obligatorio.');
+    const i = demoUnidades.findIndex((x) => claveColumna(x.id_eco) === claveColumna(eco));
+    const base: Unidad = {
+      ...datos,
+      id_eco: eco,
+      foto: datos.foto ?? (i >= 0 ? demoUnidades[i].foto : '')
+    };
+    if (i >= 0) demoUnidades[i] = base;
+    else demoUnidades.unshift(base);
   }
   async guardarTipoIncidencia(tipo: TipoIncidencia, original?: string) {
     const i = tiposDemo.findIndex((t) => t.codigo === (original || tipo.codigo));
@@ -1087,7 +1142,7 @@ class SupabaseDataService implements DataService {
       const { data: op } = await this.inc()
         .from('Operadores')
         .select('OPERADOR')
-        .eq('NO. EMPLEADO', idOperador)
+        .eq('"NO. EMPLEADO"', idOperador)
         .maybeSingle();
       if (!op) return null;
     }
@@ -1096,7 +1151,7 @@ class SupabaseDataService implements DataService {
       const { data: op } = await this.inc()
         .from('Operadores')
         .select('OPERADOR')
-        .eq('NO. EMPLEADO', idOperador)
+        .eq('"NO. EMPLEADO"', idOperador)
         .maybeSingle();
       nombre = String(op?.OPERADOR ?? '');
     }
@@ -1143,7 +1198,7 @@ class SupabaseDataService implements DataService {
         'CONTACTO': datos.contacto,
         'PARENTESCO': datos.parentesco
       } as never)
-      .eq('NO. EMPLEADO', id);
+      .eq('"NO. EMPLEADO"', id);
     if (error) throw error;
   }
 
@@ -1151,11 +1206,11 @@ class SupabaseDataService implements DataService {
     const { data, error } = await this.inc()
       .from('Manivelas')
       .select('*')
-      .eq('NO. EMPLEADO', idOperador);
+      .eq('"NO. EMPLEADO"', idOperador);
     if (error) throw error;
     return (data || []).map((f) => aPrestamo(f as Fila)).sort((a, b) => {
-      const ta = a.fecha_prestamo ? new Date(a.fecha_prestamo).getTime() : 0;
-      const tb = b.fecha_prestamo ? new Date(b.fecha_prestamo).getTime() : 0;
+      const ta = a.fecha_entrega ? new Date(a.fecha_entrega).getTime() : (a.fecha_prestamo ? new Date(a.fecha_prestamo).getTime() : 0);
+      const tb = b.fecha_entrega ? new Date(b.fecha_entrega).getTime() : (b.fecha_prestamo ? new Date(b.fecha_prestamo).getTime() : 0);
       return tb - ta;
     });
   }
@@ -1325,6 +1380,26 @@ class SupabaseDataService implements DataService {
     if (errFila) throw errFila;
   }
 
+  async guardarUnidad(datos: DatosUnidad) {
+    const eco = datos.id_eco.trim();
+    if (!eco) throw new Error('El ECO es obligatorio.');
+    const sb = this.kpi();
+    const fila = aFilaUnidad(datos);
+    // Compara el ECO sin distinguir mayúsculas ni espacios para no duplicar.
+    const existentes = await this.paginar('Unidades');
+    const actual = existentes.find((f) =>
+      claveColumna(valorTexto(f['ECO'])) === claveColumna(eco));
+    if (actual) {
+      const { error } = await sb.from('Unidades')
+        .update(fila as never)
+        .eq('ECO', valorTexto(actual['ECO']));
+      if (error) throw error;
+      return;
+    }
+    const { error: errInsert } = await sb.from('Unidades').insert(fila as never);
+    if (errInsert) throw errInsert;
+  }
+
   async guardarTipoIncidencia(tipo: TipoIncidencia, original?: string) {
     const sb = this.inc();
     if (original && original !== tipo.codigo) {
@@ -1377,6 +1452,57 @@ class SupabaseDataService implements DataService {
     return salida;
   }
 
+  /**
+   * Unidades: nunca duplica. Inserta solo ECO nuevos y actualiza únicamente
+   * las columnas que realmente cambiaron en el CSV.
+   */
+  private async importarUnidades(filas: Fila[]): Promise<ResultadoImportacion> {
+    const sb = this.kpi();
+    const existentes = await this.paginar('Unidades');
+    const porEco = new Map<string, Fila>();
+    existentes.forEach((f) => {
+      const eco = valorTexto(f['ECO']);
+      if (eco) porEco.set(claveColumna(eco), f);
+    });
+
+    let insertados = 0;
+    let actualizados = 0;
+    let ignorados = 0;
+    const vistos = new Set<string>();
+
+    for (const fila of filas) {
+      const eco = valorTexto(fila['ECO']);
+      if (!eco) { ignorados += 1; continue; }
+      const clave = claveColumna(eco);
+      if (vistos.has(clave)) { ignorados += 1; continue; }
+      vistos.add(clave);
+
+      const actual = porEco.get(clave);
+      if (!actual) {
+        const { error } = await sb.from('Unidades')
+          .insert({ ...fila, 'ECO': eco } as never);
+        if (error) throw error;
+        insertados += 1;
+        continue;
+      }
+
+      const cambios: Fila = {};
+      Object.keys(fila).forEach((columna) => {
+        if (columna === 'ECO') return;
+        if (valorTexto(fila[columna]) !== valorTexto(actual[columna])) cambios[columna] = fila[columna];
+      });
+      if (Object.keys(cambios).length === 0) { ignorados += 1; continue; }
+
+      const { error } = await sb.from('Unidades')
+        .update(cambios as never)
+        .eq('ECO', valorTexto(actual['ECO']));
+      if (error) throw error;
+      actualizados += 1;
+    }
+
+    return { insertados, ignorados, actualizados };
+  }
+
   private async actualizarOInsertar(
     tabla: TablaCarga,
     filas: Fila[],
@@ -1413,7 +1539,7 @@ class SupabaseDataService implements DataService {
       filas = filas
         .map((f) => ({ ...f, 'ECO': String(f['ECO'] ?? '').trim() }))
         .filter((f) => f['ECO'] !== '');
-      return this.actualizarOInsertar(tabla, filas, 'ECO');
+      return this.importarUnidades(filas);
     }
 
     if (tabla === 'Camaras') {
@@ -1460,6 +1586,7 @@ export const dataService: DataService = {
   actualizarSiniestroIncidencia: (id, datos) => mutar('Actualizar siniestro', 'Incidencias', () => impl.actualizarSiniestroIncidencia(id, datos)),
   vincularIncidencias: (actualizaciones) => mutar('Vincular incidencias', 'Incidencias', () => impl.vincularIncidencias(actualizaciones)),
   guardarFotoUnidad: (id, dataUrl) => medir('Guardar foto', () => impl.guardarFotoUnidad(id, dataUrl)),
+  guardarUnidad: (datos) => mutar('Guardar unidad', 'Unidades', () => impl.guardarUnidad(datos)),
   guardarTipoIncidencia: (tipo, original) => mutar('Guardar tipo', 'cat_tipos_incidencia', () => impl.guardarTipoIncidencia(tipo, original)),
   eliminarTipoIncidencia: (codigo) => mutar('Eliminar tipo', 'cat_tipos_incidencia', () => impl.eliminarTipoIncidencia(codigo)),
   crearPerfil: (datos) => mutar('Nuevo perfil', 'perfiles', () => impl.crearPerfil(datos)),

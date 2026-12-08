@@ -20,15 +20,12 @@ type IncidenciaForm = {
   fecha: string;
   hora: string;
   concepto: string;
-  no_siniestro: string;
-  ajustador: string;
   unidad: string;
   remolque_1: string;
   remolque_2: string;
   ubicacion: string;
   coordenadas: string;
-  tipo_contacto: string;
-  contesto: string;
+  contesto: boolean;
   quien_detecta: string;
   comentarios: string;
   error: string;
@@ -65,15 +62,21 @@ type PrestamoForm = {
   guardando: boolean;
 };
 
+type VistaPrestamo = 'formulario' | 'inicio' | 'devolucion' | 'confirmar';
+
+const CONDICIONES_MATERIAL = ['Buena', 'Media', 'Mala'];
+
+/** Solo el movimiento más reciente puede ser el préstamo vigente. */
+function prestamoVigente(lista: PrestamoMaterial[]): PrestamoMaterial | null {
+  const ultimo = lista[0];
+  return ultimo && ultimo.estatus === 'Prestamo' ? ultimo : null;
+}
+
 const CONCEPTOS = [
   'Cámara cubierta', 'Exceso de velocidad', 'Falla mecánica', 'GPS no posiciona',
   'Percance', 'Detención de autoridades', 'Robo consumado', 'Robo parcial',
   'Robo recuperado', 'Robo frustrado', 'Cristalazo', 'Vandalismo', 'Volcadura'
 ];
-
-const CON_SINIESTRO = new Set(
-  ['Percance', 'Volcadura', 'Cristalazo', 'Vandalismo'].map((x) => x.toLowerCase())
-);
 
 function badgeSem(s: Semaforo) {
   const tono = s === 'rojo' ? 'is-rojo' : s === 'amarillo' ? 'is-amarillo' : 'is-verde';
@@ -85,10 +88,6 @@ function inicialesDe(nombre: string) {
   if (partes.length === 0) return '—';
   if (partes.length === 1) return partes[0].slice(0, 2).toUpperCase();
   return (partes[0][0] + partes[1][0]).toUpperCase();
-}
-
-function requiereSiniestro(concepto: string) {
-  return CON_SINIESTRO.has((concepto || '').trim().toLowerCase());
 }
 
 function ahoraLocal() {
@@ -117,15 +116,12 @@ function inicialIncidencia(): IncidenciaForm {
     fecha: ahora.fecha,
     hora: ahora.hora,
     concepto: '',
-    no_siniestro: '',
-    ajustador: '',
     unidad: '',
     remolque_1: '',
     remolque_2: '',
     ubicacion: '',
     coordenadas: '',
-    tipo_contacto: '',
-    contesto: '',
+    contesto: false,
     quien_detecta: '',
     comentarios: '',
     error: '',
@@ -239,29 +235,29 @@ export default function BitacorasView({ onOpen, permisos }: {
   const [tipos, setTipos] = useState<TipoIncidencia[]>([]);
   const [prestamos, setPrestamos] = useState<PrestamoMaterial[]>([]);
   const [cargandoPrestamo, setCargandoPrestamo] = useState(false);
+  const [vistaPrestamo, setVistaPrestamo] = useState<VistaPrestamo>('formulario');
+  const [cierrePrestamo, setCierrePrestamo] = useState({
+    fecha_entrega: ahoraLocal().fecha,
+    condiciones_entrega: '',
+    estatus: 'Entregado' as EstatusPrestamo,
+    comentario: '',
+    error: '',
+    guardando: false
+  });
   const [aviso, setAviso] = useState('');
   const avisoTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [menuOperador, setMenuOperador] = useState(false);
   const [subiendo, setSubiendo] = useState(false);
   const [vinculando, setVinculando] = useState(false);
-  const [pendientes, setPendientes] = useState(0);
   const [resultadoImport, setResultadoImport] = useState<ResultadoImportacion | null>(null);
   const archivoOperadores = useRef<HTMLInputElement | null>(null);
   const menuOperadorRef = useRef<HTMLDivElement | null>(null);
 
   const cargar = useCallback(async (vivo: () => boolean = () => true) => {
     const [ops, uns] = await Promise.all([dataService.getOperadores(), dataService.getUnidades()]);
-    let pendientesVinculacion = 0;
-    try {
-      const incs = await dataService.getIncidencias();
-      pendientesVinculacion = vinculacionesPendientes(incs, ops).length;
-    } catch {
-      pendientesVinculacion = 0;
-    }
     if (vivo()) {
       setRows([...ops]);
       setUnidades([...uns]);
-      setPendientes(pendientesVinculacion);
     }
   }, []);
 
@@ -329,7 +325,6 @@ export default function BitacorasView({ onOpen, permisos }: {
   const verdes = rows.filter((r) => r.semaforo === 'verde').length;
   const amarillos = rows.filter((r) => r.semaforo === 'amarillo').length;
   const rojo = rows.filter((r) => r.semaforo === 'rojo').length;
-  const conSiniestro = requiereSiniestro(incForm.concepto);
   const conceptos = tipos.length ? tipos.map((t) => t.descripcion) : CONCEPTOS;
 
   function abrirOperador() {
@@ -364,12 +359,22 @@ export default function BitacorasView({ onOpen, permisos }: {
       error: '',
       guardando: false
     });
+    setCierrePrestamo({
+      fecha_entrega: ahoraLocal().fecha,
+      condiciones_entrega: '',
+      estatus: 'Entregado',
+      comentario: '',
+      error: '',
+      guardando: false
+    });
     setPrestamos([]);
     setCargandoPrestamo(true);
+    setVistaPrestamo('formulario');
     setModal({ modo: 'prestamo', operador });
     try {
       const pres = await dataService.getPrestamos(operador.id);
       setPrestamos(pres);
+      setVistaPrestamo(pres.some((p) => p.estatus === 'Prestamo') ? 'inicio' : 'formulario');
     } catch (err) {
       setPrestamoForm((f) => ({ ...f, error: mensajeError(err) }));
     } finally {
@@ -431,6 +436,7 @@ export default function BitacorasView({ onOpen, permisos }: {
         comentario: '',
         guardando: false
       }));
+      setVistaPrestamo(pres.some((p) => p.estatus === 'Prestamo') ? 'inicio' : 'formulario');
       avisar('Préstamo de material registrado.');
     } catch (err) {
       const texto = mensajeError(err);
@@ -440,6 +446,112 @@ export default function BitacorasView({ onOpen, permisos }: {
         guardando: false,
         error: permisosError
           ? 'Supabase rechazó el préstamo por permisos. Ejecuta supabase/2_proyectos/inc_07_permisos_tablas.sql y vuelve a intentar.'
+          : texto
+      }));
+    }
+  }
+
+  async function registrarDevolucion(e: FormEvent) {
+    e.preventDefault();
+    if (modal?.modo !== 'prestamo') return;
+    const vigente = prestamoVigente(prestamos);
+    if (!vigente) {
+      setCierrePrestamo((f) => ({ ...f, error: 'No hay un préstamo vigente para cancelar.' }));
+      return;
+    }
+    if (!cierrePrestamo.condiciones_entrega) {
+      setCierrePrestamo((f) => ({ ...f, error: 'Selecciona las condiciones de la entrega.' }));
+      return;
+    }
+    setCierrePrestamo((f) => ({ ...f, error: '', guardando: true }));
+    try {
+      await dataService.crearPrestamo({
+        operador: vigente.operador || modal.operador.nombre,
+        no_empleado: vigente.no_empleado || modal.operador.id,
+        fecha_prestamo: vigente.fecha_prestamo || ahoraLocal().fecha,
+        condiciones_prestamo: vigente.condiciones_prestamo || '',
+        fecha_entrega: cierrePrestamo.fecha_entrega || ahoraLocal().fecha,
+        condiciones_entrega: cierrePrestamo.condiciones_entrega,
+        estatus: 'Entregado',
+        comentario: cierrePrestamo.comentario.trim() || 'Devolución del préstamo vigente'
+      });
+      const pres = await dataService.getPrestamos(modal.operador.id);
+      setPrestamos(pres);
+      setCierrePrestamo({
+        fecha_entrega: ahoraLocal().fecha,
+        condiciones_entrega: '',
+        estatus: 'Entregado',
+        comentario: '',
+        error: '',
+        guardando: false
+      });
+      setVistaPrestamo(prestamoVigente(pres) ? 'inicio' : 'formulario');
+      avisar('Devolución registrada. El préstamo quedó como Entregado.');
+    } catch (err) {
+      const texto = mensajeError(err);
+      setCierrePrestamo((f) => ({
+        ...f,
+        guardando: false,
+        error: /permisos|42501/i.test(texto)
+          ? 'Supabase rechazó el registro por permisos. Ejecuta supabase/2_proyectos/inc_07_permisos_tablas.sql.'
+          : texto
+      }));
+    }
+  }
+
+  async function confirmarNuevoPrestamo(e: FormEvent) {
+    e.preventDefault();
+    if (modal?.modo !== 'prestamo') return;
+    const vigente = prestamoVigente(prestamos);
+    if (!vigente) {
+      setCierrePrestamo((f) => ({ ...f, error: 'No hay un préstamo vigente que confirmar.' }));
+      return;
+    }
+    if (!cierrePrestamo.condiciones_entrega) {
+      setCierrePrestamo((f) => ({ ...f, error: 'Selecciona las condiciones de la entrega del préstamo anterior.' }));
+      return;
+    }
+    setCierrePrestamo((f) => ({ ...f, error: '', guardando: true }));
+    try {
+      await dataService.crearPrestamo({
+        operador: vigente.operador || modal.operador.nombre,
+        no_empleado: vigente.no_empleado || modal.operador.id,
+        fecha_prestamo: vigente.fecha_prestamo || ahoraLocal().fecha,
+        condiciones_prestamo: vigente.condiciones_prestamo || '',
+        fecha_entrega: cierrePrestamo.fecha_entrega || ahoraLocal().fecha,
+        condiciones_entrega: cierrePrestamo.condiciones_entrega,
+        estatus: cierrePrestamo.estatus,
+        comentario: cierrePrestamo.comentario.trim() || 'Cierre por nuevo préstamo'
+      });
+      const pres = await dataService.getPrestamos(modal.operador.id);
+      setPrestamos(pres);
+      setPrestamoForm({
+        fecha_prestamo: ahoraLocal().fecha,
+        condiciones_prestamo: '',
+        fecha_entrega: '',
+        condiciones_entrega: '',
+        estatus: 'Prestamo',
+        comentario: '',
+        error: '',
+        guardando: false
+      });
+      setCierrePrestamo({
+        fecha_entrega: ahoraLocal().fecha,
+        condiciones_entrega: '',
+        estatus: 'Entregado',
+        comentario: '',
+        error: '',
+        guardando: false
+      });
+      setVistaPrestamo(prestamoVigente(pres) ? 'inicio' : 'formulario');
+      avisar('Estatus del préstamo anterior registrado. Captura el nuevo préstamo.');
+    } catch (err) {
+      const texto = mensajeError(err);
+      setCierrePrestamo((f) => ({
+        ...f,
+        guardando: false,
+        error: /permisos|42501/i.test(texto)
+          ? 'Supabase rechazó el registro por permisos. Ejecuta supabase/2_proyectos/inc_07_permisos_tablas.sql.'
           : texto
       }));
     }
@@ -663,12 +775,9 @@ export default function BitacorasView({ onOpen, permisos }: {
         coordenadas: incForm.coordenadas.trim(),
         lat,
         lng,
-        tipo_contacto: incForm.tipo_contacto || undefined,
-        contesto: incForm.contesto || undefined,
+        contesto: incForm.contesto ? 'SI' : 'NO',
         quien_detecta: incForm.quien_detecta || undefined,
         comentarios: incForm.comentarios.trim(),
-        no_siniestro: conSiniestro ? incForm.no_siniestro.trim() || undefined : undefined,
-        ajustador: conSiniestro ? incForm.ajustador.trim() || undefined : undefined,
         corredor: incForm.ubicacion.trim(),
         region: 'Todas'
       });
@@ -679,6 +788,8 @@ export default function BitacorasView({ onOpen, permisos }: {
       setIncForm((f) => ({ ...f, error: mensajeError(err), guardando: false }));
     }
   }
+
+  const prestamoActual = prestamoVigente(prestamos);
 
   return (
     <>
@@ -756,22 +867,6 @@ export default function BitacorasView({ onOpen, permisos }: {
             <span style={{ color: 'var(--ok)' }}>Vinculadas: <b>{resultadoImport.vinculadas}</b></span>
           </div>
           {resultadoImport.detalle && <small style={{ color: 'var(--muted)' }}>{resultadoImport.detalle}</small>}
-        </div>
-      )}
-
-      {pendientes > 0 && (
-        <div className="card" style={{
-          marginBottom: 14, padding: 12, display: 'flex', gap: 12,
-          flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between'
-        }}>
-          <span style={{ fontSize: 13 }}>
-            Hay <b>{pendientes}</b> incidencia(s) sin enlazar con su operador.
-            Se pueden identificar por número de empleado o nombre.
-          </span>
-          <button type="button" className="btn primary" disabled={vinculando}
-            onClick={() => void vincularIncidenciasExistentes(true)}>
-            {vinculando ? 'Vinculando…' : 'Vincular ahora'}
-          </button>
         </div>
       )}
 
@@ -918,7 +1013,11 @@ export default function BitacorasView({ onOpen, permisos }: {
 
       {modal?.modo === 'prestamo' && (
         <div className="modal-overlay" onMouseDown={(e) => { if (e.target === e.currentTarget) cerrar(); }}>
-          <form className="modal-card" onSubmit={guardarPrestamo}>
+          <form className="modal-card" onSubmit={
+            vistaPrestamo === 'devolucion' ? registrarDevolucion
+              : vistaPrestamo === 'confirmar' ? confirmarNuevoPrestamo
+                : guardarPrestamo
+          }>
             <div className="modal-head">
               <div>
                 <h3>Préstamo de material</h3>
@@ -928,52 +1027,160 @@ export default function BitacorasView({ onOpen, permisos }: {
             </div>
 
             <div className="modal-grid">
-              <div className="modal-field">
-                <label>Operador</label>
-                <input value={modal.operador.nombre} readOnly />
-              </div>
-              <div className="modal-field">
-                <label>No. Empleado</label>
-                <input value={modal.operador.id} readOnly />
-              </div>
-              <div className="modal-field">
-                <label htmlFor="prestamoFecha">Fecha del préstamo</label>
-                <input id="prestamoFecha" type="date" value={prestamoForm.fecha_prestamo}
-                  onChange={(e) => setPrestamoForm((f) => ({ ...f, fecha_prestamo: e.target.value, error: '' }))} />
-              </div>
-              <div className="modal-field">
-                <label htmlFor="prestamoFechaEntrega">Fecha de entrega</label>
-                <input id="prestamoFechaEntrega" type="date" value={prestamoForm.fecha_entrega}
-                  onChange={(e) => setPrestamoForm((f) => ({ ...f, fecha_entrega: e.target.value, error: '' }))} />
-              </div>
-              <div className="modal-field modal-full">
-                <label htmlFor="prestamoCondiciones">Condiciones del préstamo</label>
-                <textarea id="prestamoCondiciones" rows={2} value={prestamoForm.condiciones_prestamo}
-                  onChange={(e) => setPrestamoForm((f) => ({ ...f, condiciones_prestamo: e.target.value, error: '' }))} />
-              </div>
-              <div className="modal-field modal-full">
-                <label htmlFor="prestamoCondicionesEntrega">Condiciones de la entrega</label>
-                <textarea id="prestamoCondicionesEntrega" rows={2} value={prestamoForm.condiciones_entrega}
-                  onChange={(e) => setPrestamoForm((f) => ({ ...f, condiciones_entrega: e.target.value, error: '' }))} />
-              </div>
-              <div className="modal-field">
-                <label htmlFor="prestamoEstatus">Estatus</label>
-                <select id="prestamoEstatus" value={prestamoForm.estatus}
-                  onChange={(e) => setPrestamoForm((f) => ({ ...f, estatus: e.target.value as EstatusPrestamo, error: '' }))}>
-                  <option value="Prestamo">Prestamo</option>
-                  <option value="Entregado">Entregado</option>
-                  <option value="Reposicion">Reposicion</option>
-                </select>
-              </div>
-              <div className="modal-field modal-full">
-                <label htmlFor="prestamoComentario">Comentario</label>
-                <textarea id="prestamoComentario" rows={2} value={prestamoForm.comentario}
-                  onChange={(e) => setPrestamoForm((f) => ({ ...f, comentario: e.target.value, error: '' }))} />
-              </div>
-              {prestamoForm.error && <div className="modal-error">{prestamoForm.error}</div>}
+              {cargandoPrestamo ? (
+                <div className="modal-field modal-full">
+                  <small style={{ color: 'var(--muted)' }}>Cargando préstamos del operador…</small>
+                </div>
+              ) : vistaPrestamo === 'inicio' ? (
+                <>
+                  <div className="modal-field">
+                    <label>Operador</label>
+                    <input value={modal.operador.nombre} readOnly />
+                  </div>
+                  <div className="modal-field">
+                    <label>No. Empleado</label>
+                    <input value={modal.operador.id} readOnly />
+                  </div>
+                  <div className="modal-field modal-full">
+                    <div style={{ background: 'var(--amber-bg)', borderRadius: 10, padding: 12, fontSize: 13 }}>
+                      <b>Este operador tiene un préstamo vigente.</b>
+                      <p style={{ marginTop: 6 }}>
+                        Puedes <b>cancelar el préstamo vigente</b> registrando la devolución,
+                        o <b>realizar un nuevo préstamo</b> confirmando antes el estatus del anterior.
+                      </p>
+                    </div>
+                  </div>
+                  {prestamoActual && (
+                    <div className="modal-field modal-full">
+                      <label>Detalle del préstamo vigente</label>
+                      <div style={{ fontSize: 13 }}>
+                        Fecha del préstamo: <b>{prestamoActual.fecha_prestamo || '—'}</b>
+                        {' · '}Condiciones: <b>{prestamoActual.condiciones_prestamo || '—'}</b>
+                        {' · '}Estatus: <b>{prestamoActual.estatus}</b>
+                      </div>
+                    </div>
+                  )}
+                </>
+              ) : vistaPrestamo === 'devolucion' ? (
+                <>
+                  <div className="modal-field">
+                    <label>Operador</label>
+                    <input value={modal.operador.nombre} readOnly />
+                  </div>
+                  <div className="modal-field">
+                    <label>No. Empleado</label>
+                    <input value={modal.operador.id} readOnly />
+                  </div>
+                  <div className="modal-field">
+                    <label htmlFor="devolucionFecha">Fecha de entrega</label>
+                    <input id="devolucionFecha" type="date" value={cierrePrestamo.fecha_entrega}
+                      onChange={(e) => setCierrePrestamo((f) => ({ ...f, fecha_entrega: e.target.value, error: '' }))} />
+                  </div>
+                  <div className="modal-field">
+                    <label htmlFor="devolucionCondiciones">Condiciones de la entrega</label>
+                    <select id="devolucionCondiciones" value={cierrePrestamo.condiciones_entrega}
+                      onChange={(e) => setCierrePrestamo((f) => ({ ...f, condiciones_entrega: e.target.value, error: '' }))}>
+                      <option value="">Selecciona una condición</option>
+                      {CONDICIONES_MATERIAL.map((c) => <option key={c} value={c}>{c}</option>)}
+                    </select>
+                  </div>
+                  <div className="modal-field">
+                    <label>Estatus</label>
+                    <input value="Entregado" readOnly />
+                  </div>
+                  <div className="modal-field modal-full">
+                    <label htmlFor="devolucionComentario">Comentario</label>
+                    <textarea id="devolucionComentario" rows={2} value={cierrePrestamo.comentario}
+                      onChange={(e) => setCierrePrestamo((f) => ({ ...f, comentario: e.target.value, error: '' }))} />
+                  </div>
+                  {cierrePrestamo.error && <div className="modal-error">{cierrePrestamo.error}</div>}
+                </>
+              ) : vistaPrestamo === 'confirmar' ? (
+                <>
+                  <div className="modal-field modal-full">
+                    <div style={{ background: 'var(--amber-bg)', borderRadius: 10, padding: 12, fontSize: 13 }}>
+                      Antes de capturar el nuevo préstamo, confirma el estatus del préstamo anterior.
+                      Si eliges <b>Reposición</b>, queda registrado con cargo al operador.
+                    </div>
+                  </div>
+                  <div className="modal-field modal-full">
+                    <label>Estatus del último préstamo</label>
+                    <div style={{ display: 'flex', gap: 18, flexWrap: 'wrap', alignItems: 'center' }}>
+                      <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 13 }}>
+                        <input type="radio" name="estatusCierre" checked={cierrePrestamo.estatus === 'Entregado'}
+                          onChange={() => setCierrePrestamo((f) => ({ ...f, estatus: 'Entregado', error: '' }))} />
+                        Entregado (sin cargo)
+                      </label>
+                      <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 13 }}>
+                        <input type="radio" name="estatusCierre" checked={cierrePrestamo.estatus === 'Reposicion'}
+                          onChange={() => setCierrePrestamo((f) => ({ ...f, estatus: 'Reposicion', error: '' }))} />
+                        Reposición (con cargo al operador)
+                      </label>
+                    </div>
+                  </div>
+                  <div className="modal-field">
+                    <label htmlFor="confirmarFecha">Fecha de entrega</label>
+                    <input id="confirmarFecha" type="date" value={cierrePrestamo.fecha_entrega}
+                      onChange={(e) => setCierrePrestamo((f) => ({ ...f, fecha_entrega: e.target.value, error: '' }))} />
+                  </div>
+                  <div className="modal-field">
+                    <label htmlFor="confirmarCondiciones">Condiciones de la entrega</label>
+                    <select id="confirmarCondiciones" value={cierrePrestamo.condiciones_entrega}
+                      onChange={(e) => setCierrePrestamo((f) => ({ ...f, condiciones_entrega: e.target.value, error: '' }))}>
+                      <option value="">Selecciona una condición</option>
+                      {CONDICIONES_MATERIAL.map((c) => <option key={c} value={c}>{c}</option>)}
+                    </select>
+                  </div>
+                  <div className="modal-field modal-full">
+                    <label htmlFor="confirmarComentario">Comentario</label>
+                    <textarea id="confirmarComentario" rows={2} value={cierrePrestamo.comentario}
+                      onChange={(e) => setCierrePrestamo((f) => ({ ...f, comentario: e.target.value, error: '' }))} />
+                  </div>
+                  {cierrePrestamo.error && <div className="modal-error">{cierrePrestamo.error}</div>}
+                </>
+              ) : (
+                <>
+                  <div className="modal-field">
+                    <label>Operador</label>
+                    <input value={modal.operador.nombre} readOnly />
+                  </div>
+                  <div className="modal-field">
+                    <label>No. Empleado</label>
+                    <input value={modal.operador.id} readOnly />
+                  </div>
+                  <div className="modal-field">
+                    <label htmlFor="prestamoFecha">Fecha del préstamo</label>
+                    <input id="prestamoFecha" type="date" value={prestamoForm.fecha_prestamo}
+                      onChange={(e) => setPrestamoForm((f) => ({ ...f, fecha_prestamo: e.target.value, error: '' }))} />
+                  </div>
+                  <div className="modal-field">
+                    <label htmlFor="prestamoCondiciones">Condiciones del préstamo</label>
+                    <select id="prestamoCondiciones" value={prestamoForm.condiciones_prestamo}
+                      onChange={(e) => setPrestamoForm((f) => ({ ...f, condiciones_prestamo: e.target.value, error: '' }))}>
+                      <option value="">Selecciona una condición</option>
+                      {CONDICIONES_MATERIAL.map((c) => <option key={c} value={c}>{c}</option>)}
+                    </select>
+                  </div>
+                  <div className="modal-field">
+                    <label htmlFor="prestamoEstatus">Estatus préstamo</label>
+                    <select id="prestamoEstatus" value={prestamoForm.estatus}
+                      onChange={(e) => setPrestamoForm((f) => ({ ...f, estatus: e.target.value as EstatusPrestamo, error: '' }))}>
+                      <option value="Prestamo">Prestamo</option>
+                      <option value="Entregado">Entregado</option>
+                      <option value="Reposicion">Reposicion</option>
+                    </select>
+                  </div>
+                  <div className="modal-field modal-full">
+                    <label htmlFor="prestamoComentario">Comentario</label>
+                    <textarea id="prestamoComentario" rows={2} value={prestamoForm.comentario}
+                      onChange={(e) => setPrestamoForm((f) => ({ ...f, comentario: e.target.value, error: '' }))} />
+                  </div>
+                  {prestamoForm.error && <div className="modal-error">{prestamoForm.error}</div>}
+                </>
+              )}
 
               <div className="modal-field modal-full">
-                <label>Préstamos registrados</label>
+                <label>Seguimiento de Préstamos registrados (últimos 3 movimientos)</label>
                 {prestamos.length > 0 ? (
                   <div className="tbl-wrap">
                     <table className="tbl">
@@ -985,7 +1192,7 @@ export default function BitacorasView({ onOpen, permisos }: {
                         </tr>
                       </thead>
                       <tbody>
-                        {prestamos.map((p) => (
+                        {prestamos.slice(0, 3).map((p) => (
                           <tr key={p.id}>
                             <td>{p.operador || '—'}</td>
                             <td>{p.no_empleado || '—'}</td>
@@ -1009,11 +1216,42 @@ export default function BitacorasView({ onOpen, permisos }: {
             </div>
 
             <div className="modal-actions">
-              <button type="button" className="btn ghost" onClick={cerrar} disabled={prestamoForm.guardando}>Cerrar</button>
-              <button type="submit" className="btn primary"
-                disabled={prestamoForm.guardando || cargandoPrestamo}>
-                {prestamoForm.guardando ? 'Guardando...' : 'Registrar préstamo'}
-              </button>
+              {vistaPrestamo === 'inicio' ? (
+                <>
+                  <button type="button" className="btn ghost" onClick={cerrar}>Cerrar</button>
+                  <button type="button" className="btn ghost" onClick={() => setVistaPrestamo('devolucion')}>
+                    Cancelar préstamo vigente
+                  </button>
+                  <button type="button" className="btn primary" onClick={() => setVistaPrestamo('confirmar')}>
+                    Realizar nuevo préstamo
+                  </button>
+                </>
+              ) : vistaPrestamo === 'devolucion' ? (
+                <>
+                  <button type="button" className="btn ghost" onClick={() => setVistaPrestamo('inicio')}
+                    disabled={cierrePrestamo.guardando}>Volver</button>
+                  <button type="submit" className="btn primary" disabled={cierrePrestamo.guardando}>
+                    {cierrePrestamo.guardando ? 'Guardando...' : 'Registrar devolución'}
+                  </button>
+                </>
+              ) : vistaPrestamo === 'confirmar' ? (
+                <>
+                  <button type="button" className="btn ghost" onClick={() => setVistaPrestamo('inicio')}
+                    disabled={cierrePrestamo.guardando}>Volver</button>
+                  <button type="submit" className="btn primary" disabled={cierrePrestamo.guardando}>
+                    {cierrePrestamo.guardando ? 'Guardando...' : 'Confirmar y capturar nuevo préstamo'}
+                  </button>
+                </>
+              ) : (
+                <>
+                  <button type="button" className="btn ghost" onClick={cerrar}
+                    disabled={prestamoForm.guardando}>Cerrar</button>
+                  <button type="submit" className="btn primary"
+                    disabled={prestamoForm.guardando || cargandoPrestamo}>
+                    {prestamoForm.guardando ? 'Guardando...' : 'Registrar préstamo'}
+                  </button>
+                </>
+              )}
             </div>
           </form>
         </div>
@@ -1051,60 +1289,40 @@ export default function BitacorasView({ onOpen, permisos }: {
               <div className="modal-field modal-full">
                 <label htmlFor="incConcepto">Concepto</label>
                 <select id="incConcepto" required value={incForm.concepto}
-                  onChange={(e) => {
-                    const concepto = e.target.value;
-                    setIncForm((f) => ({
-                      ...f,
-                      concepto,
-                      no_siniestro: requiereSiniestro(concepto) ? f.no_siniestro : '',
-                      ajustador: requiereSiniestro(concepto) ? f.ajustador : '',
-                      error: ''
-                    }));
-                  }}>
+                  onChange={(e) => setIncForm((f) => ({ ...f, concepto: e.target.value, error: '' }))}>
                   <option value="">Selecciona un concepto</option>
                   {conceptos.map((c) => <option key={c} value={c}>{c}</option>)}
                 </select>
               </div>
 
-              <div className="modal-field">
-                <label htmlFor="incSiniestro">
-                  No. de Siniestro {!conSiniestro && <small> (opcional, se habilita con Percance, Volcadura, Cristalazo o Vandalismo)</small>}
-                </label>
-                <input id="incSiniestro" disabled={!conSiniestro} placeholder="Opcional" value={incForm.no_siniestro}
-                  onChange={(e) => setIncForm((f) => ({ ...f, no_siniestro: e.target.value, error: '' }))} />
-              </div>
-              <div className="modal-field">
-                <label htmlFor="incAjustador">Ajustador</label>
-                <input id="incAjustador" disabled={!conSiniestro} placeholder="Opcional" value={incForm.ajustador}
-                  onChange={(e) => setIncForm((f) => ({ ...f, ajustador: e.target.value, error: '' }))} />
-              </div>
-
-              <div className="modal-field">
-                <label htmlFor="incUnidad">Unidad</label>
-                <UnidadCombobox id="incUnidad" required value={incForm.unidad}
-                  unidades={unidadesT}
-                  onChange={(valor) => setIncForm((f) => ({ ...f, unidad: valor, error: '' }))} />
-                <small style={{ color: 'var(--muted)' }}>Escribe para buscar; si no existe, se guarda el texto capturado.</small>
-              </div>
-              <div className="modal-field">
-                <label htmlFor="incRemolque1">Remolque 1</label>
-                <select id="incRemolque1" value={incForm.remolque_1}
-                  onChange={(e) => setIncForm((f) => ({ ...f, remolque_1: e.target.value, error: '' }))}>
-                  <option value="">Sin remolque</option>
-                  {unidadesR.map((u) => (
-                    <option key={u.id_eco} value={u.id_eco}>{u.id_eco} · {estatusUnidad(u.estatus)}</option>
-                  ))}
-                </select>
-              </div>
-              <div className="modal-field">
-                <label htmlFor="incRemolque2">Remolque 2</label>
-                <select id="incRemolque2" value={incForm.remolque_2}
-                  onChange={(e) => setIncForm((f) => ({ ...f, remolque_2: e.target.value, error: '' }))}>
-                  <option value="">Sin remolque</option>
-                  {unidadesR.map((u) => (
-                    <option key={u.id_eco} value={u.id_eco}>{u.id_eco} · {estatusUnidad(u.estatus)}</option>
-                  ))}
-                </select>
+              <div className="modal-full" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(160px,1fr))', gap: 12 }}>
+                <div className="modal-field">
+                  <label htmlFor="incUnidad">Unidad</label>
+                  <UnidadCombobox id="incUnidad" required value={incForm.unidad}
+                    unidades={unidadesT}
+                    onChange={(valor) => setIncForm((f) => ({ ...f, unidad: valor, error: '' }))} />
+                  <small style={{ color: 'var(--muted)' }}>Escribe para buscar; si no existe, se guarda el texto capturado.</small>
+                </div>
+                <div className="modal-field">
+                  <label htmlFor="incRemolque1">Remolque 1</label>
+                  <select id="incRemolque1" value={incForm.remolque_1}
+                    onChange={(e) => setIncForm((f) => ({ ...f, remolque_1: e.target.value, error: '' }))}>
+                    <option value="">Sin remolque</option>
+                    {unidadesR.map((u) => (
+                      <option key={u.id_eco} value={u.id_eco}>{u.id_eco} · {estatusUnidad(u.estatus)}</option>
+                    ))}
+                  </select>
+                </div>
+                <div className="modal-field">
+                  <label htmlFor="incRemolque2">Remolque 2</label>
+                  <select id="incRemolque2" value={incForm.remolque_2}
+                    onChange={(e) => setIncForm((f) => ({ ...f, remolque_2: e.target.value, error: '' }))}>
+                    <option value="">Sin remolque</option>
+                    {unidadesR.map((u) => (
+                      <option key={u.id_eco} value={u.id_eco}>{u.id_eco} · {estatusUnidad(u.estatus)}</option>
+                    ))}
+                  </select>
+                </div>
               </div>
               <div className="modal-field">
                 <label htmlFor="incUbicacion">Ubicación</label>
@@ -1117,31 +1335,22 @@ export default function BitacorasView({ onOpen, permisos }: {
                   onChange={(e) => setIncForm((f) => ({ ...f, coordenadas: e.target.value, error: '' }))} />
               </div>
               <div className="modal-field">
-                <label htmlFor="incContacto">Tipo de contacto</label>
-                <select id="incContacto" value={incForm.tipo_contacto}
-                  onChange={(e) => setIncForm((f) => ({ ...f, tipo_contacto: e.target.value, error: '' }))}>
-                  <option value="">Sin dato</option>
-                  <option value="llamada">llamada</option>
-                  <option value="whatsapp">whatsapp</option>
-                </select>
-              </div>
-              <div className="modal-field">
                 <label htmlFor="incContesto">¿Contestó?</label>
-                <select id="incContesto" value={incForm.contesto}
-                  onChange={(e) => setIncForm((f) => ({ ...f, contesto: e.target.value, error: '' }))}>
-                  <option value="">Sin dato</option>
-                  <option value="Sí">Sí</option>
-                  <option value="No">No</option>
-                </select>
+                <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 13, height: 42 }}>
+                  <input id="incContesto" type="checkbox" checked={incForm.contesto}
+                    onChange={(e) => setIncForm((f) => ({ ...f, contesto: e.target.checked, error: '' }))} />
+                  Marcado = SI · en blanco = NO
+                </label>
               </div>
               <div className="modal-field">
-                <label htmlFor="incDetecta">Quien detecta</label>
+                <label htmlFor="incDetecta">Quien reporta</label>
                 <select id="incDetecta" value={incForm.quien_detecta}
                   onChange={(e) => setIncForm((f) => ({ ...f, quien_detecta: e.target.value, error: '' }))}>
                   <option value="">Sin dato</option>
-                  <option value="Sodisa">Sodisa</option>
                   <option value="SIS">SIS</option>
-                  <option value="No Aplica">No Aplica</option>
+                  <option value="Sodisa">Sodisa</option>
+                  <option value="Operador">Operador</option>
+                  <option value="Externo">Externo</option>
                 </select>
               </div>
 

@@ -9,6 +9,7 @@ import UnidadesView from './UnidadesView';
 import RespaldoView from './RespaldoView';
 import NuevaIncidenciaView from './NuevaIncidenciaView';
 import AdminView from './AdminView';
+import IncidenciasActivas from './IncidenciasActivas';
 import {
   DashboardCamaras, DashboardEstadias, DashboardIncidencias,
   DashboardProveedor, DashboardVelocidad
@@ -212,7 +213,7 @@ export default function Shell({ initialView = 'bitacoras' }: { initialView?: str
       <IconSprite />
       <main id="app">
         <div className={'shell' + (collapsed ? ' collapsed' : '') + (mobileOpen ? ' open' : '')} id="shell">
-          <aside className="sidebar" id="sidebar">
+          <aside className="sidebar" id="sidebar" style={{ overflowY: 'auto' }}>
             <div className="sb-head">
               <div className="sb-logo"><Icon name="i-logo" /></div>
               <div className="sb-title"><b>Seguridad</b><small>Patrimonial</small></div>
@@ -270,6 +271,8 @@ export default function Shell({ initialView = 'bitacoras' }: { initialView?: str
               <span className="lbl">Bajío</span><span className="n">10</span></div>
             <div className="corr glass"><span className="dot" style={{ background: 'var(--pink)' }} />
               <span className="lbl">Acceso Edomex</span><span className="n">8</span></div>
+
+            <IncidenciasActivas puedeEditar={user.puede_editar} />
 
             <div className="spacer" />
 

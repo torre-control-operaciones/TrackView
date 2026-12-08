@@ -205,14 +205,14 @@ La app lee y escribe directamente las tablas reales de cada proyecto. Lo que sub
 4. **Respaldo → Importar** → `Incidencias`, `Estadías`, `Unidades`, `Cámaras` o `Velocidades`.
 5. **Supabase → Table Editor → Import data from CSV** en la tabla correspondiente.
 
-> En **Unidades** la carga actualiza por `ECO` y en **Cámaras** por `Unidad`; las filas sin esa clave se ignoran. En **Incidencias**, **Estadías** y **Velocidades** la carga agrega filas.
+> En **Unidades** la carga compara por `ECO`: inserta solo los ECO nuevos y actualiza únicamente las filas que tengan cambios; las filas repetidas o sin cambios se ignoran. En **Cámaras** actualiza por `Unidad`; las filas sin esa clave se ignoran. En **Incidencias**, **Estadías** y **Velocidades** la carga agrega filas.
 
 ### Encabezados exactos
 
 **Proyecto KPI · `"Unidades"`**
 
 ```text
-ECO, PROVEEDOR, MARCA, MODELO, PLACAS, POLIZA, Estatus, URL IMAGEN
+ECO, PROVEEDOR, MARCA, MODELO, PLACAS, POLIZA, No. DE SERIE, No. MOTOR, T.P, Estatus, URL IMAGEN, URL DOCUMENTOS
 ```
 
 `URL IMAGEN` acepta un enlace directo (`https://...`) o un enlace de Google Drive. La app lo muestra como imagen y lo actualiza al subir una foto desde Unidades.
@@ -291,10 +291,27 @@ El mapa usa **Leaflet 1.9.4 + leaflet.heat 1.0.0** empaquetados localmente. Solo
 - **Subir CSV** acepta `OPERADOR,NO. EMPLEADO` y agrega solo números nuevos.
 - **Vincular incidencias** enlaza las incidencias sin número de empleado por nombre o por número; ignora acentos, mayúsculas y el orden.
 - **Incidencia** abre el modal de captura; guarda directo en `"Incidencias"` con `estatus = 'abierta'`.
-- **Préstamo de material** guarda los 8 campos en `"Manivelas"`.
+  - Campos: fecha, hora, concepto, unidad, remolque 1, remolque 2, ubicación, coordenadas, ¿contestó?, quien reporta y comentarios.
+  - **Unidad**, **Remolque 1** y **Remolque 2** se capturan en la misma línea.
+  - **¿Contestó?** es una casilla: marcada guarda `SI`, en blanco guarda `NO`.
+  - **Quien reporta** ofrece `SIS`, `Sodisa`, `Operador` y `Externo`.
+- **Préstamo de material** trabaja con los 8 campos de `"Manivelas"`.
+  - Sin préstamos previos muestra el formulario: operador, no. empleado, fecha del préstamo, condiciones (Buena/Media/Mala), estatus, comentario.
+  - Si hay un préstamo vigente muestra la leyenda para **cancelar el préstamo vigente** (registra devolución con fecha, condiciones, estatus `Entregado` y botón **Registrar devolución**) o **realizar un nuevo préstamo** (confirma el estatus anterior como `Entregado` o `Reposicion` con cargo al operador).
+  - **Seguimiento de Préstamos registrados** muestra los últimos 3 movimientos.
 - **Editar** guarda teléfono, contacto de emergencia y parentesco en `"Operadores"`.
-- **No. de Siniestro** y **Ajustador** se habilitan para `Percance`, `Volcadura`, `Cristalazo` y `Vandalismo`.
+- **Corredores críticos → Incidencias activas** lista a los operadores con incidencias sin cerrar; al hacer clic abre el modal de cierre con causa raíz, acción correctiva y validación del coordinador, el mismo flujo del botón **Cerrar incidencia** de la Ficha 360.
+- **Ficha 360** muestra los campos adicionales que ya existen en `"Operadores"` (fecha de ingreso, fecha de nacimiento, CURP, RFC, etc.), ya no muestra **Base** y el scorecard se llama **Scorecard de 30 días**.
 - Los iconos de escritura solo aparecen con **Agregar y modificar**.
+
+---
+
+## 12.1 Unidades: alta manual, CSV y edición
+
+- El botón **Nueva unidad** despliega **Crear manualmente** y **Subir CSV**, disponible tanto para tractos como para remolques.
+- **Crear manualmente** captura ECO, T.P, proveedor, estatus, marca, modelo, no. de serie, no. de motor, placas, póliza y URL de documentos. Si el ECO ya existe, actualiza esa unidad; si no, la agrega.
+- **Subir CSV** usa el mismo formato de encabezados de la sección 10: agrega solo ECO nuevos, actualiza solo las filas con cambios y nunca duplica.
+- El icono de lápiz en cada fila (y el botón **Editar** dentro del detalle) abre la edición de la unidad. El ECO no se modifica al editar.
 
 ---
 
@@ -326,7 +343,7 @@ Los permisos viven en `public.perfiles` del proyecto **Incidencias** y se aplica
 | --- | --- | --- |
 | `"Camaras"` | Dashboard · Cámaras | `Unidad`, `Conductor principal`, `Visibilidad S40`…`S48` |
 | `"Estadias"` | Dashboard · Estadías | `Unidad`, `Operador`, `Estado`, `Latitud`, `Longitud`, `Fecha Inicio`, `Hora Inicio`, `Fecha Fin`, `Hora Fin`, `Duracion (h:mm)`, `Duracion (min)`, `% Autorizadas`, `% No Autorizadas` |
-| `"Unidades"` | Contenedor Unidades | `ECO`, `PROVEEDOR`, `MARCA`, `MODELO`, `PLACAS`, `POLIZA`, `Estatus`, `URL IMAGEN` |
+| `"Unidades"` | Contenedor Unidades | `ECO`, `PROVEEDOR`, `MARCA`, `MODELO`, `PLACAS`, `POLIZA`, `No. DE SERIE`, `No. MOTOR`, `T.P`, `Estatus`, `URL IMAGEN`, `URL DOCUMENTOS` |
 | `"Velocidades"` | Dashboard · Velocidad | `Fecha`, `Hora`, `Operador`, `Unidad`, `Velocidad`, `Latitud`, `Longitud` |
 
 ### Proyecto 2 · Incidencias
