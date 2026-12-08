@@ -28,7 +28,7 @@ const VIEWS: Record<string, { t: string; s: string; l: string }> = {
   'd-camaras': { t: 'Dashboard · Cámaras', s: 'Visibilidad semanal por unidad', l: 'Cámaras' },
   'd-velocidad': { t: 'Dashboard · Velocidad', s: 'Eventos y excesos de velocidad', l: 'Velocidad' },
   'd-estadias': { t: 'Dashboard · Estadías', s: 'Paradas, duración y zonas de riesgo', l: 'Estadías' },
-  'd-proveedor': { t: 'Dashboard · Proveedor', s: 'Sin tabla disponible', l: 'Proveedor' }
+  'd-proveedor': { t: 'Dashboard · Seguimiento', s: 'Atención y escalamiento de incidencias', l: 'Seguimiento' }
 };
 
 const ROLES: Record<string, string> = {
@@ -53,7 +53,7 @@ const DASH_RAIL: { id: string; label: string; icon: string }[] = [
   { id: 'd-camaras', label: 'Cámaras', icon: 'i-camera' },
   { id: 'd-velocidad', label: 'Velocidad', icon: 'i-speed' },
   { id: 'd-estadias', label: 'Estadías', icon: 'i-pause' },
-  { id: 'd-proveedor', label: 'Proveedor', icon: 'i-building' }
+  { id: 'd-proveedor', label: 'Seguimiento', icon: 'i-target' }
 ];
 
 function Vista({
@@ -262,29 +262,9 @@ export default function Shell({ initialView = 'bitacoras' }: { initialView?: str
               )}
             </ul>
 
-            <div className="sec"><span>Corredores críticos</span>
-              <button aria-label="Agregar corredor"><Icon name="i-plus" style={{ width: 14, height: 14 }} /></button>
-            </div>
-            <div className="corr glass"><span className="dot" style={{ background: 'var(--orange)' }} />
-              <span className="lbl">Puebla–Orizaba</span><span className="n">14</span></div>
-            <div className="corr glass"><span className="dot" style={{ background: 'var(--green-dot)' }} />
-              <span className="lbl">Bajío</span><span className="n">10</span></div>
-            <div className="corr glass"><span className="dot" style={{ background: 'var(--pink)' }} />
-              <span className="lbl">Acceso Edomex</span><span className="n">8</span></div>
-
             <IncidenciasActivas puedeEditar={user.puede_editar} />
 
             <div className="spacer" />
-
-            {puedeVer('bitacoras') && (
-              <div className="ring-card glass">
-                <div className="ring" style={{ ['--p' as string]: 72 }}>
-                  <span><Icon name="i-check" style={{ width: 16, height: 16 }} /></span>
-                </div>
-                <div className="t"><b>Seguimientos del día</b><small>72% atendidos</small></div>
-                <button className="btn-gold" onClick={() => go('bitacoras')}>Ver</button>
-              </div>
-            )}
 
             <div className="user">
               <div className="avatar" id="avatar">{iniciales}</div>
@@ -351,7 +331,7 @@ export default function Shell({ initialView = 'bitacoras' }: { initialView?: str
               )}
             </div>
 
-            <div className={'content' + (view.startsWith('d-') ? ' dash-upper' : '')}>
+            <div className="content">
               <div className="topbar">
                 <button className="menu-btn" id="menuBtn" aria-label="Abrir menú" onClick={() => setMobileOpen(true)}>
                   <Icon name="i-menu" />

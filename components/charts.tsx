@@ -110,6 +110,75 @@ export function MonthlyCompare({ data }: { data: { mes: string; a: number; b: nu
   );
 }
 
+/**
+ * Tendencia de visibilidad por semana (0–100 %). Línea con área, objetivo
+ * punteado y etiquetas de valor. Sin librerías externas.
+ */
+export function VisibilityTrend({
+  data,
+  meta = 90,
+  alto = 170
+}: {
+  data: { label: string; value: number }[];
+  meta?: number;
+  alto?: number;
+}) {
+  if (data.length === 0) return <div className="empty">Sin semanas de cámara.</div>;
+  const ancho = 340;
+  const pad = { top: 18, right: 8, bottom: 24, left: 8 };
+  const w = ancho - pad.left - pad.right;
+  const h = alto - pad.top - pad.bottom;
+  const x = (i: number) => pad.left + (data.length === 1 ? w / 2 : (i / (data.length - 1)) * w);
+  const y = (v: number) => pad.top + (1 - Math.min(100, Math.max(0, v)) / 100) * h;
+  const puntos = data.map((d, i) => `${x(i)},${y(d.value)}`).join(' ');
+  const area = `${pad.left},${pad.top + h} ${puntos} ${pad.left + w},${pad.top + h}`;
+  const color = (v: number) => v >= 90 ? '#47C79B' : v >= 70 ? '#F5C04A' : '#E24B4A';
+  return (
+    <div style={{ width: '100%' }}>
+      <svg viewBox={`0 0 ${ancho} ${alto}`} width="100%" role="img" aria-label="Visibilidad por semana">
+        <defs>
+          <linearGradient id="vis-area" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="#3F73D6" stopOpacity="0.28" />
+            <stop offset="100%" stopColor="#3F73D6" stopOpacity="0.02" />
+          </linearGradient>
+        </defs>
+        {[0, 25, 50, 75, 100].map((g) => (
+          <g key={g}>
+            <line x1={pad.left} x2={pad.left + w} y1={y(g)} y2={y(g)}
+              stroke="#E4E8F2" strokeWidth={1} />
+            <text x={pad.left - 2} y={y(g) + 3} textAnchor="end" fontSize="8" fill="#6B7497">{g}</text>
+          </g>
+        ))}
+        <line x1={pad.left} x2={pad.left + w} y1={y(meta)} y2={y(meta)}
+          stroke="#F5C04A" strokeWidth={1.4} strokeDasharray="5 4" />
+        <polygon points={area} fill="url(#vis-area)" />
+        <polyline points={puntos} fill="none" stroke="#3F73D6" strokeWidth={2.6}
+          strokeLinejoin="round" strokeLinecap="round" />
+        {data.map((d, i) => (
+          <g key={d.label}>
+            <circle cx={x(i)} cy={y(d.value)} r={3.4} fill={color(d.value)} stroke="#FFFFFF" strokeWidth={1.5}>
+              <title>{`${d.label}: ${d.value}% de visibilidad`}</title>
+            </circle>
+            {(data.length <= 10 || i % 2 === 0 || i === data.length - 1) && (
+              <>
+                <text x={x(i)} y={y(d.value) - 8} textAnchor="middle" fontSize="9" fontWeight="700" fill="#16204A">
+                  {d.value}%
+                </text>
+                <text x={x(i)} y={alto - 6} textAnchor="middle" fontSize="9" fill="#6B7497">
+                  {d.label}
+                </text>
+              </>
+            )}
+          </g>
+        ))}
+      </svg>
+      <small style={{ color: 'var(--muted)' }}>
+        Verde ≥ 90 % · ámbar ≥ 70 % · rojo por debajo · línea punteada = meta {meta} %
+      </small>
+    </div>
+  );
+}
+
 function mezclaColor(a: number[], b: number[], t: number) {
   const k = Math.min(1, Math.max(0, t));
   const c = a.map((v, i) => Math.round(v + (b[i] - v) * k));

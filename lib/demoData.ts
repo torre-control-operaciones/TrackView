@@ -90,6 +90,10 @@ export const demoIncidencias: Incidencia[] = Array.from({ length: 150 }, (_, i) 
     lat: 19.2 + ((i * 7) % 90) / 100,
     lng: -99.1 - ((i * 11) % 120) / 100,
     estatus: critica && i % 4 === 0 ? 'abierta' : 'cerrada',
+    tipo_contacto: i % 2 ? 'Llamada' : 'WhatsApp',
+    contesto: i % 3 === 0 ? 'Sí' : 'No',
+    quien_detecta: ['Proveedor', 'Casa de seguridad', 'Operador', 'Supervisor', 'Cliente'][i % 5],
+    ubicacion: CORREDORES[i % CORREDORES.length],
     causa_raiz: critica ? 'Parada no autorizada en zona de alto riesgo' : '',
     accion_correctiva: critica ? 'Reencuadre y seguimiento telefónico' : '',
     validacion_supervisor: critica ? 'Coincide con reporte de la casa de seguridad' : ''
@@ -150,7 +154,7 @@ export const demoParametrosProveedor: ParametroProveedor[] = [
 
 export const demoSeguimientos: Seguimiento[] = demoIncidencias
   .filter((x) => x.estatus === 'abierta')
-  .slice(0, 24)
+  .slice(0, 6)
   .map((inc, i) => ({
     id: 'SEG-' + String(i + 1).padStart(4, '0'),
     id_incidencia: inc.id,

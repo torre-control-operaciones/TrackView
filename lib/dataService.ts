@@ -310,6 +310,101 @@ function prepararFilasImportacion(tabla: TablaCarga, texto: string): Fila[] {
     });
 }
 
+/** Columnas que identifican una fila de negocio (sin id ni auditoría). */
+const CLAVES_IMPORTACION: Record<TablaCarga, string[]> = {
+  Incidencias: [
+    'OPERADOR', 'NO. EMPLEADO', 'FECHA', 'HORA', 'INCIDENCIA', 'UNIDAD',
+    'UBICACION', 'COORDENADAS'
+  ],
+  Estadias: ['Unidad', 'Operador', 'Fecha Inicio', 'Hora Inicio', 'Fecha Fin', 'Hora Fin'],
+  Unidades: ['ECO'],
+  Camaras: ['Unidad'],
+  Velocidades: ['Fecha', 'Hora', 'Operador', 'Unidad', 'Velocidad', 'Latitud', 'Longitud']
+};
+
+/** Clave estable para comparar filas sin distinguir mayúsculas, acentos ni espacios. */
+function claveFila(fila: Fila, columnas: string[]): string {
+  return columnas.map((c) => claveColumna(valorTexto(fila[c]))).join('|');
+}
+
+/** Normaliza fechas, horas y estatus antes de comparar o guardar. */
+function normalizarFilaCarga(tabla: TablaCarga, fila: Fila): Fila {
+  const out: Fila = { ...fila };
+  if (tabla === 'Incidencias') {
+    if (valorTexto(out['FECHA'])) out['FECHA'] = fechaDia(out['FECHA']);
+    if (out['HORA'] !== undefined && valorTexto(out['HORA'])) out['HORA'] = horaTexto(out['HORA']);
+    const est = valorTexto(out['estatus']).toLowerCase();
+    // Sin columna de estatus no se toca: una carga parcial no debe reabrir cierres.
+    if (est) out['estatus'] = est === 'cerrada' || est === 'cancelada' ? est : 'abierta';
+    else delete out['estatus'];
+  }
+  if (tabla === 'Estadias') {
+    ['Fecha Inicio', 'Fecha Fin', 'Fecha'].forEach((k) => {
+      if (valorTexto(out[k])) out[k] = fechaDia(out[k]);
+    });
+    ['Hora Inicio', 'Hora Fin', 'Hora'].forEach((k) => {
+      if (out[k] !== undefined && valorTexto(out[k])) out[k] = horaTexto(out[k]);
+    });
+  }
+  if (tabla === 'Velocidades') {
+    if (valorTexto(out['Fecha'])) out['Fecha'] = fechaDia(out['Fecha']);
+    if (out['Hora'] !== undefined && valorTexto(out['HORA'])) out['HORA'] = horaTexto(out['HORA']);
+    if (out['Hora'] !== undefined && valorTexto(out['Hora'])) out['Hora'] = horaTexto(out['Hora']);
+  }
+  return out;
+}
+
+/** Quita filas idénticas repetidas para que un tablero no infle sus conteos. */
+function sinDuplicados<T>(items: T[], clave: (item: T) => string): T[] {
+  const vistos = new Set<string>();
+  return items.filter((item) => {
+    const k = clave(item);
+    if (!k || !k.replace(/\|/g, '').trim()) return true;
+    if (vistos.has(k)) return false;
+    vistos.add(k);
+    return true;
+  });
+}
+
+/** Firma de negocio de una incidencia; dos filas idénticas se consideran la misma. */
+export function claveUnicaIncidencia(i: Incidencia): string {
+  return claveFila({
+    'OPERADOR': i.operador,
+    'NO. EMPLEADO': i.no_empleado || '',
+    'FECHA': (i.fecha || '').slice(0, 10),
+    'HORA': i.hora || '',
+    'INCIDENCIA': i.tipo,
+    'UNIDAD': i.unidad,
+    'UBICACION': i.ubicacion || i.corredor || '',
+    'COORDENADAS': i.coordenadas || '',
+    'COMENTARIOS': i.comentarios || '',
+    'NO. DE SINIESTRO': i.no_siniestro || ''
+  }, CLAVES_IMPORTACION.Incidencias);
+}
+
+function claveUnicaEstadia(e: Estadia): string {
+  return claveFila({
+    'Unidad': e.unidad,
+    'Operador': e.operador,
+    'Fecha Inicio': e.fecha_inicio || e.fecha || '',
+    'Hora Inicio': e.hora_inicio || e.hora || '',
+    'Fecha Fin': e.fecha_fin || '',
+    'Hora Fin': e.hora_fin || ''
+  }, CLAVES_IMPORTACION.Estadias);
+}
+
+function claveUnicaVelocidad(v: EventoVelocidad): string {
+  return claveFila({
+    'Fecha': (v.fecha || '').slice(0, 10),
+    'Hora': (v.fecha || '').slice(11, 16),
+    'Operador': v.operador,
+    'Unidad': v.unidad,
+    'Velocidad': v.velocidad_max,
+    'Latitud': v.lat,
+    'Longitud': v.lng
+  }, CLAVES_IMPORTACION.Velocidades);
+}
+
 export function aCSV(filas: Fila[]): string {
   if (filas.length === 0) return '';
   const cols = Array.from(new Set(filas.flatMap((f) => Object.keys(f))));
@@ -797,13 +892,20 @@ function demoEstadias(): Estadia[] {
   });
 }
 
+let estadiasDemo: Estadia[] | null = null;
+function listaEstadiasDemo(): Estadia[] {
+  if (!estadiasDemo) estadiasDemo = demoEstadias();
+  return estadiasDemo;
+}
+
 class DemoDataService implements DataService {
   async getPerfiles() { return perfilesDemo.map((p) => ({ ...p })); }
   async getOperadores() { return demoOperadores; }
   async getUnidades() { return demoUnidades; }
   async getIncidencias(desde?: string, hasta?: string) {
-    if (!desde && !hasta) return demoIncidencias;
-    return demoIncidencias.filter((i) => {
+    const lista = sinDuplicados(demoIncidencias, claveUnicaIncidencia);
+    if (!desde && !hasta) return lista;
+    return lista.filter((i) => {
       const f = i.fecha.slice(0, 10);
       return (!desde || f >= desde) && (!hasta || f <= hasta);
     });
@@ -813,9 +915,9 @@ class DemoDataService implements DataService {
       ? demoSeguimientos.filter((s) => s.id_incidencia === idIncidencia)
       : demoSeguimientos;
   }
-  async getEstadias() { return demoEstadias(); }
+  async getEstadias() { return sinDuplicados(listaEstadiasDemo(), claveUnicaEstadia); }
   async getCamaras() { return demoCamaras; }
-  async getVelocidades() { return demoVelocidades; }
+  async getVelocidades() { return sinDuplicados(demoVelocidades, claveUnicaVelocidad); }
   async getTiposIncidencia() { return tiposDemo.map((t) => ({ ...t })); }
   async getScorecard(idOperador: string) {
     const op = demoOperadores.find((o) => o.id === idOperador);
@@ -953,8 +1055,46 @@ class DemoDataService implements DataService {
     ];
   }
   async importarCarga(tabla: TablaCarga, texto: string) {
-    const filas = prepararFilasImportacion(tabla, texto);
-    return { insertados: filas.length, ignorados: 0 };
+    const filas = prepararFilasImportacion(tabla, texto).map((f) => normalizarFilaCarga(tabla, f));
+    let insertados = 0;
+    let actualizados = 0;
+    let ignorados = 0;
+
+    const actualizar = <T extends object>(lista: T[], clave: (x: T) => string, nuevo: T) => {
+      const k = clave(nuevo);
+      if (!k || !k.replace(/\|/g, '').trim()) { ignorados += 1; return; }
+      const i = lista.findIndex((x) => clave(x) === k);
+      if (i >= 0) {
+        lista[i] = { ...lista[i], ...nuevo };
+        actualizados += 1;
+      } else {
+        lista.unshift(nuevo);
+        insertados += 1;
+      }
+    };
+
+    filas.forEach((fila, i) => {
+      if (tabla === 'Incidencias') {
+        const nueva = aIncidencia(fila, i);
+        if (!('estatus' in fila)) {
+          const existente = (demoIncidencias as Incidencia[]).find(
+            (x) => claveUnicaIncidencia(x) === claveUnicaIncidencia(nueva)
+          );
+          if (existente) nueva.estatus = existente.estatus;
+        }
+        actualizar(demoIncidencias as Incidencia[], claveUnicaIncidencia, nueva);
+      } else if (tabla === 'Estadias') {
+        actualizar(listaEstadiasDemo(), claveUnicaEstadia, aEstadia(fila, i));
+      } else if (tabla === 'Velocidades') {
+        actualizar(demoVelocidades as EventoVelocidad[], claveUnicaVelocidad, aVelocidad(fila));
+      } else if (tabla === 'Camaras') {
+        actualizar(demoCamaras as Camara[], (c) => claveColumna(c.id_eco), aCamara(fila));
+      } else {
+        actualizar(demoUnidades as Unidad[], (u) => claveColumna(u.id_eco), aUnidad(fila));
+      }
+    });
+
+    return { insertados, ignorados, actualizados };
   }
   async ultimoRespaldo() { return leerRespaldo(); }
   async registrarRespaldo() { return escribirRespaldo(); }
@@ -1086,8 +1226,11 @@ class SupabaseDataService implements DataService {
 
   async getIncidencias(desde?: string, hasta?: string) {
     const filas = await this.paginar('Incidencias');
-    const incidencias = filas.map((f, i) => aIncidencia(f, i)).sort(
-      (a, b) => new Date(b.fecha).getTime() - new Date(a.fecha).getTime()
+    const incidencias = sinDuplicados(
+      filas.map((f, i) => aIncidencia(f, i)).sort(
+        (a, b) => new Date(b.fecha).getTime() - new Date(a.fecha).getTime()
+      ),
+      claveUnicaIncidencia
     );
     if (!desde && !hasta) return incidencias;
     return incidencias.filter((i) => {
@@ -1105,15 +1248,23 @@ class SupabaseDataService implements DataService {
   }
 
   async getEstadias() {
-    return (await this.paginar('Estadias')).map((f, i) => aEstadia(f, i));
+    return sinDuplicados((await this.paginar('Estadias')).map((f, i) => aEstadia(f, i)), claveUnicaEstadia);
   }
 
   async getCamaras() {
-    return (await this.paginar('Camaras')).map(aCamara);
+    const filas = (await this.paginar('Camaras')).map(aCamara);
+    const vistas = new Set<string>();
+    return filas.filter((c) => {
+      const k = claveColumna(c.id_eco || '');
+      if (!k) return true;
+      if (vistas.has(k)) return false;
+      vistas.add(k);
+      return true;
+    });
   }
 
   async getVelocidades() {
-    return (await this.paginar('Velocidades')).map(aVelocidad);
+    return sinDuplicados((await this.paginar('Velocidades')).map(aVelocidad), claveUnicaVelocidad);
   }
 
   async getTiposIncidencia() {
@@ -1503,37 +1654,75 @@ class SupabaseDataService implements DataService {
     return { insertados, ignorados, actualizados };
   }
 
-  private async actualizarOInsertar(
+  /**
+   * Importa sin duplicar: usa la firma de negocio de cada tabla para decidir
+   * entre actualizar una fila existente o insertar una nueva. También descarta
+   * filas repetidas dentro del mismo archivo.
+   */
+  private async importarConClave(
     tabla: TablaCarga,
-    filas: Fila[],
-    clave: string
+    filas: Fila[]
   ): Promise<ResultadoImportacion> {
-    const proyecto = PROYECTO_TABLA[tabla] || 'kpi';
-    const sb = this.cliente(proyecto);
+    const claves = CLAVES_IMPORTACION[tabla];
+    const sb = this.cliente(PROYECTO_TABLA[tabla] || 'inc');
+    const existentes = await this.paginar(tabla);
+    const mapa = new Map<string, Fila>();
+    existentes.forEach((f) => {
+      const k = claveFila(normalizarFilaCarga(tabla, f), claves);
+      if (k.replace(/\|/g, '').trim() && !mapa.has(k)) mapa.set(k, f);
+    });
+
     let insertados = 0;
+    let actualizados = 0;
     let ignorados = 0;
-    for (let i = 0; i < filas.length; i += 100) {
-      const lote = filas.slice(i, i + 100);
-      for (const fila of lote) {
-        const valor = String(fila[clave] ?? '').trim();
-        if (!valor) { ignorados += 1; continue; }
-        const { data, error } = await sb.from(tabla)
-          .update(fila as never)
-          .eq(clave, valor)
-          .select(clave);
-        if (error) throw error;
-        if (data && data.length > 0) { insertados += 1; continue; }
-        const { error: errInsert } = await sb.from(tabla).insert(fila as never);
-        if (errInsert) throw errInsert;
-        insertados += 1;
+    const nuevas: Fila[] = [];
+    const vistas = new Set<string>();
+
+    for (const fila of filas) {
+      const k = claveFila(fila, claves);
+      if (!k.replace(/\|/g, '').trim()) { ignorados += 1; continue; }
+      if (vistas.has(k)) { ignorados += 1; continue; }
+      vistas.add(k);
+
+      const actual = mapa.get(k);
+      if (!actual) { nuevas.push(fila); continue; }
+
+      const cambios: Fila = {};
+      Object.keys(fila).forEach((col) => {
+        if (col === 'id') return;
+        if (valorTexto(fila[col]) !== valorTexto(actual[col])) cambios[col] = fila[col];
+      });
+      if (Object.keys(cambios).length === 0) { ignorados += 1; continue; }
+
+      let q = sb.from(tabla).update(cambios as never);
+      if (valorTexto(actual['id'])) {
+        q = q.eq('id', actual['id'] as never);
+      } else {
+        for (const c of claves) {
+          q = actual[c] === null || actual[c] === undefined
+            ? q.is(c, null)
+            : q.eq(c, actual[c] as never);
+        }
       }
+      const { error } = await q;
+      if (error) throw error;
+      actualizados += 1;
     }
-    return { insertados, ignorados };
+
+    for (let i = 0; i < nuevas.length; i += 200) {
+      const lote = nuevas.slice(i, i + 200);
+      const { error } = await sb.from(tabla).insert(lote as never);
+      if (error) throw error;
+      insertados += lote.length;
+    }
+
+    return { insertados, ignorados, actualizados };
   }
 
   async importarCarga(tabla: TablaCarga, texto: string) {
-    let filas = prepararFilasImportacion(tabla, texto);
-    if (filas.length === 0) return { insertados: 0, ignorados: 0 };
+    let filas = prepararFilasImportacion(tabla, texto)
+      .map((f) => normalizarFilaCarga(tabla, f));
+    if (filas.length === 0) return { insertados: 0, ignorados: 0, actualizados: 0 };
 
     if (tabla === 'Unidades') {
       filas = filas
@@ -1546,16 +1735,9 @@ class SupabaseDataService implements DataService {
       filas = filas
         .map((f) => ({ ...f, 'Unidad': String(f['Unidad'] ?? '').trim() }))
         .filter((f) => f['Unidad'] !== '');
-      return this.actualizarOInsertar(tabla, filas, 'Unidad');
     }
 
-    const proyecto = PROYECTO_TABLA[tabla] || 'inc';
-    const sb = this.cliente(proyecto);
-    for (let i = 0; i < filas.length; i += 200) {
-      const { error } = await sb.from(tabla).insert(filas.slice(i, i + 200) as never);
-      if (error) throw error;
-    }
-    return { insertados: filas.length, ignorados: 0 };
+    return this.importarConClave(tabla, filas);
   }
 
   async ultimoRespaldo() { return leerRespaldo(); }
@@ -1593,7 +1775,7 @@ export const dataService: DataService = {
   actualizarPerfil: (id, datos) => mutar('Editar perfil', 'perfiles', () => impl.actualizarPerfil(id, datos)),
   eliminarPerfil: (id) => mutar('Eliminar perfil', 'perfiles', () => impl.eliminarPerfil(id)),
   exportarTablas: () => medir('Respaldo', () => impl.exportarTablas()),
-  importarCarga: (tabla, texto) => medir('Cargar CSV', () => impl.importarCarga(tabla, texto)),
+  importarCarga: (tabla, texto) => mutar('Cargar CSV', tabla, () => impl.importarCarga(tabla, texto)),
   ultimoRespaldo: () => medir('Último respaldo', () => impl.ultimoRespaldo()),
   registrarRespaldo: () => medir('Registrar respaldo', () => impl.registrarRespaldo())
 };

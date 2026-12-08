@@ -182,7 +182,7 @@ reset role;
 ### Demostración
 - Los datos de ejemplo en memoria cuando faltan las variables de entorno.
 - Los usuarios locales de prueba.
-- La calificación del proveedor se calcula en memoria.
+- El **Dashboard · Seguimiento** usa los datos de ejemplo en memoria.
 
 ### Falta para operar con datos reales
 1. Ejecutar el SQL de la sección 2 en los dos proyectos.
@@ -205,7 +205,14 @@ La app lee y escribe directamente las tablas reales de cada proyecto. Lo que sub
 4. **Respaldo → Importar** → `Incidencias`, `Estadías`, `Unidades`, `Cámaras` o `Velocidades`.
 5. **Supabase → Table Editor → Import data from CSV** en la tabla correspondiente.
 
-> En **Unidades** la carga compara por `ECO`: inserta solo los ECO nuevos y actualiza únicamente las filas que tengan cambios; las filas repetidas o sin cambios se ignoran. En **Cámaras** actualiza por `Unidad`; las filas sin esa clave se ignoran. En **Incidencias**, **Estadías** y **Velocidades** la carga agrega filas.
+> Todas las cargas usan una **clave de negocio** para no duplicar: comparan la fila nueva contra lo que ya existe y solo actualizan las columnas que cambiaron. Las filas repetidas dentro del mismo archivo se ignoran.
+>
+> - **Incidencias**: operador, empleado, fecha, hora, tipo, unidad y ubicación. Un archivo sin columna `estatus` **no reabre** incidencias cerradas.
+> - **Estadías**: unidad, operador, fecha y hora de inicio.
+> - **Velocidades**: unidad, operador, fecha, hora y tipo.
+> - **Cámaras**: `Unidad` (ECO). **Unidades**: `ECO`.
+>
+> Al terminar la carga, los dashboards y las listas vuelven a leer la tabla sin recargar la página. Lo mismo ocurre al guardar una incidencia, un seguimiento o una unidad desde la app: el evento interno `sp-datos-cambiados` refresca las gráficas al instante.
 
 ### Encabezados exactos
 
@@ -270,6 +277,14 @@ FECHA DE ENTREGA, CONDICIONES DE LA ENTREGA, ESTATUS, COMENTARIOS
 - `"Operadores"."NO. EMPLEADO"` es el número de empleado (texto). Se pueden crear desde Bitácoras → **Nuevo operador → Crear**.
 - El scorecard compara el número de empleado sin ceros a la izquierda (`00412` = `412`), igual que la vinculación.
 - `seguimientos.id_incidencia` guarda el `id` de la fila de `"Incidencias"` como texto.
+
+### 10.1 Cómo se calculan los dashboards
+
+- **Periodo**: los filtros 30 / 90 / 365 días son ventanas móviles que incluyen hoy. El rango personalizado compara fechas `AAAA-MM-DD` sin ajustes de zona horaria.
+- **Dashboard · Incidencias**: todos los gráficos salen de las mismas filas filtradas. El comparativo anual toma el año más reciente del historial filtrado (corredor y tipo) contra el año anterior, mes por mes.
+- **Dashboard · Cámaras**: el `% Visibilidad` global es `semanas destapadas ÷ total de semanas × 100`; una semana cuenta como destapada cuando su estado es `Cubierta`. La tarjeta **Semana** muestra las unidades sin visibilidad en la última semana.
+- **Dashboard · Estadías**: la gráfica de paradas no autorizadas combina las banderas de la tabla (`No Autorizadas`, `% No Autorizadas`, `% Autorizadas` menor a 99.5, total mayor a autorizadas, o estado con texto "no autorizada") con las incidencias de tipo parada no autorizada o desvío.
+- **Dashboard · Seguimiento** (antes Proveedor): une incidencias y seguimientos. Una incidencia está **escalada** cuando sigue abierta, el operador no contestó (`¿OP CONTESTO?`) y no tiene seguimiento ni cierre. También muestra quién reporta, quién atiende, abiertas/cerradas y respuesta del operador.
 
 ---
 
@@ -341,8 +356,8 @@ Los permisos viven en `public.perfiles` del proyecto **Incidencias** y se aplica
 
 | Tabla | Uso | Columnas principales |
 | --- | --- | --- |
-| `"Camaras"` | Dashboard · Cámaras | `Unidad`, `Conductor principal`, `Visibilidad S40`…`S48` |
-| `"Estadias"` | Dashboard · Estadías | `Unidad`, `Operador`, `Estado`, `Latitud`, `Longitud`, `Fecha Inicio`, `Hora Inicio`, `Fecha Fin`, `Hora Fin`, `Duracion (h:mm)`, `Duracion (min)`, `% Autorizadas`, `% No Autorizadas` |
+| `"Camaras"` | Dashboard · Cámaras | `Unidad`, `Conductor principal`, `Visibilidad S40`…`S48`, `Porcentaje` |
+| `"Estadias"` | Dashboard · Estadías | `Unidad`, `Operador`, `Estado`, `Latitud`, `Longitud`, `Fecha Inicio`, `Hora Inicio`, `Fecha Fin`, `Hora Fin`, `Duracion (h:mm)`, `Duracion (min)`, `Autorizadas`, `No Autorizadas`, `% Autorizadas`, `% No Autorizadas`, `Total` |
 | `"Unidades"` | Contenedor Unidades | `ECO`, `PROVEEDOR`, `MARCA`, `MODELO`, `PLACAS`, `POLIZA`, `No. DE SERIE`, `No. MOTOR`, `T.P`, `Estatus`, `URL IMAGEN`, `URL DOCUMENTOS` |
 | `"Velocidades"` | Dashboard · Velocidad | `Fecha`, `Hora`, `Operador`, `Unidad`, `Velocidad`, `Latitud`, `Longitud` |
 
@@ -350,12 +365,12 @@ Los permisos viven en `public.perfiles` del proyecto **Incidencias** y se aplica
 
 | Tabla | Uso | Columnas principales |
 | --- | --- | --- |
-| `"Incidencias"` | Dashboard · Incidencias, Bitácoras, Ficha 360, Scorecard | Columnas del reporte + `id`, `estatus`, cierre y auditoría |
+| `"Incidencias"` | Dashboard · Incidencias, Seguimiento, Bitácoras, Ficha 360, Scorecard | Columnas del reporte + `id`, `estatus`, cierre y auditoría |
 | `"Operadores"` | Personas y búsquedas | `NO. EMPLEADO`, `OPERADOR`, `TELEFONO`, `CONTACTO`, `PARENTESCO` |
 | `"Manivelas"` | Préstamo de material | Las 8 columnas operativas |
 | `perfiles` | Accesos, roles, regiones y permisos | `id` (UUID de Auth), `nombre`, `usuario`, `rol`, `region`, `regiones`, `activo`, permisos |
 | `cat_tipos_incidencia` | Tipos del formulario | `codigo`, `descripcion`, `critica` |
-| `seguimientos` | Cierre y línea de tiempo | `id_incidencia`, `fecha_hora`, coordinador, protocolo, cierre |
+| `seguimientos` | Dashboard · Seguimiento, cierre y línea de tiempo | `id_incidencia`, `fecha_hora`, coordinador, protocolo, cierre |
 
 No existen tablas de importación paralelas. Cada tabla es la definitiva.
 

@@ -4,29 +4,24 @@ import { useEffect, useMemo, useState } from 'react';
 import DashboardFilters, { type FiltrosDash } from './DashboardFilters';
 import BotonCargaCSV from './BotonCargaCSV';
 import FiltrosIncidenciasUI, { type FiltrosIncidencias } from './FiltrosIncidencias';
-import { BarList, MonthlyCompare, PieChart, WeekHourHeat } from './charts';
+import { BarList, MonthlyCompare, PieChart, VisibilityTrend, WeekHourHeat } from './charts';
 import MapaCalor, { type PuntoMapa } from './MapaCalor';
 import { coordDeUbicacion } from '@/lib/geo';
 import { DATOS_CAMBIADOS, dataService } from '@/lib/dataService';
-import type { Camara, Estadia, EventoVelocidad, Incidencia } from '@/lib/types';
+import type { Camara, Estadia, EventoVelocidad, Incidencia, Seguimiento } from '@/lib/types';
 
 function enPeriodo(fecha: string, f: FiltrosDash) {
-  const t = new Date(fecha).getTime();
-  if (!Number.isFinite(t)) return false;
+  const dia = (fecha || '').slice(0, 10);
+  if (!dia) return false;
   if (f.periodo === 'personalizado') {
-    if (f.desde && t < new Date(f.desde + 'T00:00:00').getTime()) return false;
-    if (f.hasta && t > new Date(f.hasta + 'T23:59:59.999').getTime()) return false;
+    if (f.desde && dia < f.desde) return false;
+    if (f.hasta && dia > f.hasta) return false;
     return true;
   }
-  if (f.periodo === '30') {
-    const [inicio, fin] = mesesAnteriores(1);
-    return t >= inicio && t < fin;
-  }
-  if (f.periodo === '90') {
-    const [inicio, fin] = mesesAnteriores(3);
-    return t >= inicio && t < fin;
-  }
-  return t >= Date.now() - 365 * 86400000;
+  const dias = f.periodo === '30' ? 30 : f.periodo === '90' ? 90 : 365;
+  const limite = new Date();
+  limite.setDate(limite.getDate() - dias);
+  return new Date(fecha).getTime() >= limite.getTime();
 }
 
 const PALABRAS_CRITICAS = ['robo', 'volcadura', 'percance'];
@@ -106,35 +101,18 @@ function corredorDe(i: Incidencia) {
   return (i.corredor || i.ubicacion || '').trim();
 }
 
-/**
- * Rango de meses completos anteriores.
- * `meses = 1` → mes pasado; `meses = 3` → los tres meses anteriores.
- * Devuelve [inicio, fin) en milisegundos.
- */
-function mesesAnteriores(meses: number): [number, number] {
-  const hoy = new Date();
-  const inicio = new Date(hoy.getFullYear(), hoy.getMonth() - meses, 1).getTime();
-  const fin = new Date(hoy.getFullYear(), hoy.getMonth(), 1).getTime();
-  return [inicio, fin];
-}
-
 function enFiltroIncidencia(fecha: string, f: FiltrosIncidencias) {
-  const t = new Date(fecha).getTime();
-  if (Number.isNaN(t)) return false;
+  const dia = (fecha || '').slice(0, 10);
+  if (!dia) return false;
   if (f.periodo === 'personalizado') {
-    if (f.desde && t < new Date(f.desde + 'T00:00:00').getTime()) return false;
-    if (f.hasta && t > new Date(f.hasta + 'T23:59:59').getTime()) return false;
+    if (f.desde && dia < f.desde) return false;
+    if (f.hasta && dia > f.hasta) return false;
     return true;
   }
-  if (f.periodo === '30') {
-    const [inicio, fin] = mesesAnteriores(1);
-    return t >= inicio && t < fin;
-  }
-  if (f.periodo === '90') {
-    const [inicio, fin] = mesesAnteriores(3);
-    return t >= inicio && t < fin;
-  }
-  return t >= Date.now() - 365 * 86400000;
+  const dias = f.periodo === '30' ? 30 : f.periodo === '90' ? 90 : 365;
+  const limite = new Date();
+  limite.setDate(limite.getDate() - dias);
+  return new Date(fecha).getTime() >= limite.getTime();
 }
 
 /** Distancia aproximada en metros entre dos coordenadas. */
@@ -196,28 +174,32 @@ export function DashboardIncidencias({ puedeEditar = true }: { puedeEditar?: boo
     value: rows.filter((i) => tipoCanonico(i.tipo) === label).length
   }));
 
-  // Comparativo anual: 2025 = 30 jun 2025–29 jun 2026; 2026 = 30 jun 2026–29 jun 2027.
-  const meses = useMemo(() => {
-    const inicioA = Date.UTC(2025, 5, 30);
-    const finA = Date.UTC(2026, 5, 30);
-    const inicioB = Date.UTC(2026, 5, 30);
-    const finB = Date.UTC(2027, 5, 30);
-    const enRango = (fecha: string, desde: number, hasta: number) => {
-      const t = new Date(fecha).getTime();
-      return t >= desde && t < hasta;
-    };
-    return Array.from({ length: 12 }, (_, k) => {
-      const inicioMesA = Date.UTC(2025, 6 + k, 1);
-      const finMesA = Date.UTC(2025, 7 + k, 1);
-      const inicioMesB = Date.UTC(2026, 6 + k, 1);
-      const finMesB = Date.UTC(2026, 7 + k, 1);
+  // Comparativo anual por mes: mismo mes del año anterior vs. año más reciente
+  // del historial filtrado por corredor y tipo (el periodo no aplica: es anual).
+  const comparativo = useMemo(() => {
+    const conteo = new Map<string, number>();
+    let anioMax = 0;
+    base.forEach((i) => {
+      const anio = Number((i.fecha || '').slice(0, 4));
+      const mes = (i.fecha || '').slice(5, 7);
+      if (!Number.isFinite(anio) || !mes) return;
+      if (anio > anioMax) anioMax = anio;
+      const clave = `${anio}-${mes}`;
+      conteo.set(clave, (conteo.get(clave) || 0) + 1);
+    });
+    const anioB = anioMax || new Date().getFullYear();
+    const anioA = anioB - 1;
+    const meses = Array.from({ length: 12 }, (_, k) => {
+      const mm = String(k + 1).padStart(2, '0');
       return {
-        mes: new Date(inicioMesA).toLocaleString('es-MX', { month: 'short', timeZone: 'UTC' }),
-        a: datos.filter((i) => enRango(i.fecha, inicioMesA, finMesA) && enRango(i.fecha, inicioA, finA)).length,
-        b: datos.filter((i) => enRango(i.fecha, inicioMesB, finMesB) && enRango(i.fecha, inicioB, finB)).length
+        mes: new Date(Date.UTC(2026, k, 1))
+          .toLocaleString('es-MX', { month: 'short', timeZone: 'UTC' }),
+        a: conteo.get(`${anioA}-${mm}`) || 0,
+        b: conteo.get(`${anioB}-${mm}`) || 0
       };
     });
-  }, [datos]);
+    return { meses, anioA, anioB };
+  }, [base]);
 
   // Suma corredores repetidos aunque cambien mayúsculas, acentos o espacios.
   const barrasCorredores = useMemo(() => {
@@ -254,13 +236,13 @@ export function DashboardIncidencias({ puedeEditar = true }: { puedeEditar?: boo
     ];
   }, [rows]);
 
-  // Top 10 por total histórico (sin duplicar por mayúsculas/espacios).
+  // Top 10 dentro del periodo filtrado (sin duplicar por mayúsculas/espacios).
   const top = useMemo(() => {
     const m = new Map<string, { label: string; value: number }>();
-    base.forEach((i) => {
+    rows.forEach((i) => {
       const nombre = (i.operador || '').trim();
       if (!operadorValido(nombre)) return;
-      const clave = nombre.toLowerCase();
+      const clave = claveNombre(nombre);
       const actual = m.get(clave);
       if (actual) actual.value += 1;
       else m.set(clave, { label: nombre, value: 1 });
@@ -268,7 +250,24 @@ export function DashboardIncidencias({ puedeEditar = true }: { puedeEditar?: boo
     return Array.from(m.values())
       .sort((a, b) => b.value - a.value || a.label.localeCompare(b.label))
       .slice(0, 10);
-  }, [base]);
+  }, [rows]);
+
+  // Resumen del periodo: todo sale de las mismas filas filtradas que los gráficos.
+  const resumen = useMemo(() => {
+    const operadores = new Set<string>();
+    let criticas = 0;
+    rows.forEach((i) => {
+      if (esCritica(i.tipo)) criticas += 1;
+      const nombre = (i.operador || '').trim();
+      if (operadorValido(nombre)) operadores.add(claveNombre(nombre));
+    });
+    return {
+      total: rows.length,
+      criticas,
+      conCosto: costo[0]?.value || 0,
+      operadores: operadores.size
+    };
+  }, [rows, costo]);
 
   // Puntos del mapa: coordenada real si existe; si no, la deducida de UBICACION.
   const puntos = useMemo<PuntoMapa[]>(() => {
@@ -303,14 +302,24 @@ export function DashboardIncidencias({ puedeEditar = true }: { puedeEditar?: boo
         corredores={corredoresFiltro}
         tipos={TIPOS_INCIDENCIA}
       />
+      <div className="kpis">
+        <div className="kpi"><small>Incidencias del periodo</small><b>{resumen.total}</b></div>
+        <div className="kpi warn"><small>Percances críticos</small><b>{resumen.criticas}</b>
+          <small style={{ color: 'var(--muted)' }}>robo, volcadura y percances</small></div>
+        <div className="kpi"><small>Percances con costo</small><b>{resumen.conCosto}</b>
+          <small style={{ color: 'var(--muted)' }}>de {resumen.total} percances</small></div>
+        <div className="kpi"><small>Operadores involucrados</small><b>{resumen.operadores}</b></div>
+      </div>
       <div style={{
         display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(280px,1fr))',
         gap: 12, marginBottom: 0
       }}>
         <div className="card"><h3>Incidencias por tipo</h3><BarList items={porTipo} /></div>
         <div className="card"><h3>Comparativo anual por mes</h3>
-          <MonthlyCompare data={meses} />
-          <small style={{ color: 'var(--muted)' }}>Azul 2025 · dorado 2026</small>
+          <MonthlyCompare data={comparativo.meses} />
+          <small style={{ color: 'var(--muted)' }}>
+            Azul {comparativo.anioA} · dorado {comparativo.anioB}
+          </small>
         </div>
         <div className="card"><h3>Percances con costo y sin costo</h3>
           <PieChart titulo="Percances con costo y sin costo" items={costo} />
@@ -371,20 +380,59 @@ export function DashboardCamaras({ puedeEditar = true }: { puedeEditar?: boolean
     };
   }, []);
 
-  const completas = datos.filter((c) => c.porcentaje >= 100).length;
-  const conObstruccion = datos.filter((c) => c.semanas.includes('Obstruida')).length;
+  const totalSemanas = datos.reduce((s, c) => s + c.semanas.length, 0);
+  const destapadas = datos.reduce(
+    (s, c) => s + c.semanas.filter((x) => x === 'Cubierta').length, 0
+  );
+  const visibilidad = totalSemanas ? Math.round((destapadas / totalSemanas) * 100) : 0;
+  const conObstruccion = datos.filter((c) => c.semanas.some((x) => x !== 'Cubierta')).length;
   const maxSemanas = datos.reduce((m, c) => Math.max(m, c.semanas.length), 0);
 
   const etiquetas = useMemo(() => {
     const conEtiquetas = datos.find((c) => c.etiquetas && c.etiquetas.length);
     return Array.from({ length: maxSemanas }, (_, i) =>
-      conEtiquetas?.etiquetas?.[i] || 'S' + (40 + i));
+      conEtiquetas?.etiquetas?.[i] || 'Semana ' + (40 + i));
   }, [datos, maxSemanas]);
+
+  const porSemana = useMemo(() => etiquetas.map((label, i) => {
+    let dest = 0;
+    let total = 0;
+    datos.forEach((c) => {
+      if (i >= c.semanas.length) return;
+      total += 1;
+      if (c.semanas[i] === 'Cubierta') dest += 1;
+    });
+    return { label, value: total ? Math.round((dest / total) * 100) : 0 };
+  }), [datos, etiquetas]);
+
+  const ultima = porSemana[porSemana.length - 1];
+  const anterior = porSemana[porSemana.length - 2];
+  const delta = ultima && anterior ? ultima.value - anterior.value : 0;
+  const obstruidasUltima = maxSemanas > 0
+    ? datos.filter((c) => c.semanas[maxSemanas - 1] && c.semanas[maxSemanas - 1] !== 'Cubierta').length
+    : 0;
 
   const porEstado = useMemo(() => ['Cubierta', 'Parcial', 'Obstruida'].map((label) => ({
     label,
     value: datos.reduce((s, c) => s + c.semanas.filter((x) => x === label).length, 0)
   })).filter((x) => x.value > 0), [datos]);
+
+  // Top 20 de operadores con más semanas sin visibilidad (parcial u obstruida).
+  const topOperadores = useMemo(() => {
+    const m = new Map<string, { label: string; value: number }>();
+    datos.forEach((c) => {
+      const sinVer = c.semanas.filter((x) => x !== 'Cubierta').length;
+      if (sinVer === 0) return;
+      const label = (c.operador || '').trim() || c.id_eco || 'Sin conductor';
+      const key = claveNombre(label) || c.id_eco;
+      const actual = m.get(key);
+      if (actual) actual.value += sinVer;
+      else m.set(key, { label, value: sinVer });
+    });
+    return Array.from(m.values())
+      .sort((a, b) => b.value - a.value || a.label.localeCompare(b.label))
+      .slice(0, 20);
+  }, [datos]);
 
   const peores = useMemo(() => datos.slice()
     .sort((a, b) => a.porcentaje - b.porcentaje || a.id_eco.localeCompare(b.id_eco))
@@ -396,13 +444,48 @@ export function DashboardCamaras({ puedeEditar = true }: { puedeEditar?: boolean
       <BotonCargaCSV tabla="Camaras" etiqueta="Subir CSV de cámaras" puedeEditar={puedeEditar} />
       <div className="kpis">
         <div className="kpi"><small>Unidades con cámara</small><b>{datos.length}</b></div>
-        <div className="kpi"><small>Con 100% de visibilidad</small><b>{completas}</b></div>
-        <div className="kpi warn"><small>Con semanas obstruidas</small><b>{conObstruccion}</b></div>
+        <div className="kpi"><small>% Visibilidad</small><b>{visibilidad}%</b>
+          <small style={{ color: 'var(--muted)' }}>{destapadas} de {totalSemanas} semanas destapadas</small></div>
+        <div className="kpi warn"><small>Semana</small><b>{obstruidasUltima}</b>
+          <small style={{ color: 'var(--muted)' }}>unidades sin visibilidad · {ultima?.label || 'sin semanas'}</small></div>
+        <div className="kpi danger"><small>Unidades con obstrucción</small><b>{conObstruccion}</b>
+          <small style={{ color: 'var(--muted)' }}>al menos una semana parcial u obstruida</small></div>
       </div>
 
       <div className="dash-two">
-        <div className="card"><h3>Visibilidad por semana</h3><PieChart titulo="Visibilidad por semana" items={porEstado} /></div>
+        <div className="card">
+          <h3>Tendencia de visibilidad por semana</h3>
+          <VisibilityTrend data={porSemana} />
+        </div>
+        <div className="card">
+          <h3>Comparación semanal</h3>
+          <div style={{ display: 'flex', alignItems: 'baseline', gap: 12, marginBottom: 6 }}>
+            <b style={{ fontSize: 38, letterSpacing: '-.03em' }}>{ultima?.value ?? 0}%</b>
+            <span className={delta >= 0 ? 'trend up' : 'trend down'}>
+              {delta >= 0 ? '▲' : '▼'} {Math.abs(delta)} pts
+            </span>
+          </div>
+          <small style={{ color: 'var(--muted)' }}>
+            {ultima?.label || 'Semana actual'} vs {anterior?.label || 'semana anterior'} ·
+            meta {visibilidad >= 90 ? 'alcanzada' : '90 %'}
+          </small>
+          <div style={{ marginTop: 16, display: 'grid', gap: 10 }}>
+            <div className="mini-row"><span>Destapadas</span><b>{destapadas}</b></div>
+            <div className="mini-row"><span>Obstruidas</span><b>{totalSemanas - destapadas}</b></div>
+            <div className="mini-row"><span>Total de semanas</span><b>{totalSemanas}</b></div>
+          </div>
+        </div>
+      </div>
+
+      <div className="dash-two" style={{ marginTop: 12 }}>
+        <div className="card"><h3>Estado de las semanas</h3>
+          <PieChart titulo="Estado de las semanas" items={porEstado} /></div>
         <div className="card"><h3>Menor visibilidad</h3><BarList items={peores} tono="red" /></div>
+      </div>
+
+      <div className="card" style={{ marginTop: 12 }}>
+        <h3>Top 20 operadores con más semanas sin visibilidad</h3>
+        <BarList items={topOperadores} tono="gold" />
       </div>
 
       <div className="tbl-wrap" style={{ marginTop: 12 }}>
@@ -410,7 +493,7 @@ export function DashboardCamaras({ puedeEditar = true }: { puedeEditar?: boolean
           <thead><tr>
             <th>Unidad</th><th>Conductor principal</th>
             {etiquetas.map((e) => <th key={e}>{e}</th>)}
-            <th>% visibilidad</th>
+            <th>% Visibilidad</th>
           </tr></thead>
           <tbody>{datos.map((c) => (
             <tr key={c.id}>
@@ -606,10 +689,32 @@ export function DashboardVelocidad({ puedeEditar = true }: { puedeEditar?: boole
   );
 }
 
+/**
+ * Una estadía es "no autorizada" cuando la tabla lo marca por conteo,
+ * porcentaje, total o texto de estado. La tabla real no siempre trae el
+ * conteo, por eso se revisan todas las señales disponibles.
+ */
+function esEstadiaNoAutorizada(e: Estadia) {
+  const estado = claveNombre(e.estado || '');
+  if (estado.includes('no autoriz') || estado.includes('no-autoriz') || estado.includes('noautoriz')) {
+    return true;
+  }
+  const noAut = Number(e.no_autorizadas);
+  if (Number.isFinite(noAut) && noAut > 0) return true;
+  const pctNo = Number(e.pct_no_autorizadas);
+  if (Number.isFinite(pctNo) && pctNo > 0.5) return true;
+  const pctSi = Number(e.pct_autorizadas);
+  if (Number.isFinite(pctSi) && pctSi < 99.5) return true;
+  const total = Number(e.total);
+  const aut = Number(e.autorizadas);
+  if (Number.isFinite(total) && Number.isFinite(aut) && total > aut) return true;
+  return false;
+}
+
 export function DashboardEstadias({ puedeEditar = true }: { puedeEditar?: boolean }) {
   const [datos, setDatos] = useState<Estadia[]>([]);
   const [incidencias, setIncidencias] = useState<Incidencia[]>([]);
-  const [f, setF] = useState<FiltrosDash>({ periodo: '90', region: 'Todas', comparativo: false });
+  const [f, setF] = useState<FiltrosDash>({ periodo: '365', region: 'Todas', comparativo: false });
   const [zona, setZona] = useState('todas');
   const [metros, setMetros] = useState('todas');
   const [estado, setEstado] = useState('todos');
@@ -717,16 +822,11 @@ export function DashboardEstadias({ puedeEditar = true }: { puedeEditar?: boolea
   const topNoAut = useMemo(() => {
     const est = new Map<string, { label: string; value: number }>();
     rows.forEach((e) => {
-      const noAut = Number(e.no_autorizadas);
-      const pctNo = Number(e.pct_no_autorizadas);
-      const pctSi = Number(e.pct_autorizadas);
-      const esNoAut = (Number.isFinite(noAut) && noAut > 0)
-        || (Number.isFinite(pctNo) && pctNo > 0)
-        || (Number.isFinite(pctSi) && pctSi < 100);
-      if (!esNoAut) return;
+      if (!esEstadiaNoAutorizada(e)) return;
       const label = (e.operador || '').trim();
       if (!operadorValido(label)) return;
       const key = claveNombre(label);
+      const noAut = Number(e.no_autorizadas);
       const cuenta = Number.isFinite(noAut) && noAut > 0 ? noAut : 1;
       const actual = est.get(key);
       if (actual) actual.value += cuenta;
@@ -746,6 +846,8 @@ export function DashboardEstadias({ puedeEditar = true }: { puedeEditar?: boolea
       else inc.set(key, { label, value: 1 });
     });
 
+    // Si una fuente no tiene operador identificable, se usa la otra. Se toma el
+    // mayor conteo por operador para no duplicar el mismo evento.
     const total = new Map(est);
     inc.forEach((valor, key) => {
       const actual = total.get(key);
@@ -919,21 +1021,209 @@ export function DashboardEstadias({ puedeEditar = true }: { puedeEditar?: boolea
   );
 }
 
-export function DashboardProveedor() {
+/** El operador contestó según el texto libre de la columna "¿OP CONTESTO?". */
+function operadorContesto(valor?: string) {
+  const t = claveNombre(valor || '');
+  return t === 'si' || t === '1' || t === 'true' || t === 'yes'
+    || t.startsWith('si ') || t.startsWith('contesto') || t === 'x';
+}
+
+export function DashboardSeguimiento({ puedeEditar = true }: { puedeEditar?: boolean }) {
+  const [incidencias, setIncidencias] = useState<Incidencia[]>([]);
+  const [seguimientos, setSeguimientos] = useState<Seguimiento[]>([]);
+  const [error, setError] = useState('');
+  const [f, setF] = useState<FiltrosIncidencias>({
+    periodo: '365', corredor: 'Todos', tipo: 'Todas', desde: '', hasta: ''
+  });
+
+  useEffect(() => {
+    let vivo = true;
+    const cargar = () => {
+      Promise.all([dataService.getIncidencias(), dataService.getSeguimientos()])
+        .then(([inc, seg]) => {
+          if (vivo) { setIncidencias([...inc]); setSeguimientos([...seg]); setError(''); }
+        })
+        .catch((e) => { if (vivo) setError(e instanceof Error ? e.message : String(e)); });
+    };
+    cargar();
+    window.addEventListener(DATOS_CAMBIADOS, cargar);
+    return () => {
+      vivo = false;
+      window.removeEventListener(DATOS_CAMBIADOS, cargar);
+    };
+  }, []);
+
+  const corredoresFiltro = useMemo(() => {
+    const m = new Map<string, string>();
+    incidencias.forEach((i) => {
+      const c = corredorDe(i);
+      if (c && !m.has(c.toLowerCase())) m.set(c.toLowerCase(), c);
+    });
+    return Array.from(m.values()).sort((a, b) => a.localeCompare(b));
+  }, [incidencias]);
+
+  const base = useMemo(() => incidencias.filter((i) =>
+    (f.corredor === 'Todos' || corredorDe(i) === f.corredor)
+    && (f.tipo === 'Todas' || tipoCanonico(i.tipo) === f.tipo)
+  ), [incidencias, f.corredor, f.tipo]);
+  const rows = useMemo(() => base.filter((i) => enFiltroIncidencia(i.fecha, f)), [base, f]);
+
+  const porIncidencia = useMemo(() => {
+    const m = new Map<string, Seguimiento[]>();
+    seguimientos.forEach((s) => {
+      const lista = m.get(s.id_incidencia);
+      if (lista) lista.push(s); else m.set(s.id_incidencia, [s]);
+    });
+    return m;
+  }, [seguimientos]);
+
+  const clasificados = useMemo(() => rows.map((i) => {
+    const segs = porIncidencia.get(i.id) || [];
+    const cerrada = i.estatus === 'cerrada' || segs.some((s) => s.tipo === 'cierre');
+    const contesto = operadorContesto(i.contesto) || segs.some((s) => s.contesto);
+    const conSeguimiento = segs.some((s) => s.tipo !== 'cierre');
+    const escalada = i.estatus === 'abierta' && !contesto && !conSeguimiento && !cerrada;
+    return { i, segs, cerrada, contesto, conSeguimiento, escalada };
+  }), [rows, porIncidencia]);
+
+  const total = clasificados.length;
+  const escaladas = clasificados.filter((c) => c.escalada);
+  const atendidas = total - escaladas.length;
+  const cerradas = clasificados.filter((c) => c.cerrada).length;
+  const abiertas = clasificados.filter((c) => c.i.estatus === 'abierta' && !c.cerrada).length;
+  const contestaron = clasificados.filter((c) => c.contesto).length;
+  const sinRespuesta = total - contestaron;
+
+  const atencion = [
+    { label: 'Atendidas', value: atendidas },
+    { label: 'Escaladas', value: escaladas.length }
+  ];
+  const respuesta = [
+    { label: 'Operador contestó', value: contestaron },
+    { label: 'Sin respuesta', value: sinRespuesta }
+  ];
+  const estatus = [
+    { label: 'Abiertas', value: abiertas },
+    { label: 'Cerradas', value: cerradas }
+  ];
+
+  const quienReporta = useMemo(() => {
+    const m = new Map<string, { label: string; value: number }>();
+    rows.forEach((i) => {
+      const label = (i.quien_detecta || '').trim() || 'No especificado';
+      const key = claveNombre(label);
+      const actual = m.get(key);
+      if (actual) actual.value += 1;
+      else m.set(key, { label, value: 1 });
+    });
+    return Array.from(m.values())
+      .sort((a, b) => b.value - a.value || a.label.localeCompare(b.label))
+      .slice(0, 10);
+  }, [rows]);
+
+  const quienAtiende = useMemo(() => {
+    const m = new Map<string, { label: string; value: number }>();
+    clasificados.forEach(({ segs }) => {
+      segs.forEach((s) => {
+        const label = (s.coordinador || '').trim() || 'No especificado';
+        const key = claveNombre(label);
+        const actual = m.get(key);
+        if (actual) actual.value += 1;
+        else m.set(key, { label, value: 1 });
+      });
+    });
+    return Array.from(m.values())
+      .sort((a, b) => b.value - a.value || a.label.localeCompare(b.label))
+      .slice(0, 10);
+  }, [clasificados]);
+
+  const escaladasCorredor = useMemo(() => {
+    const m = new Map<string, { label: string; value: number }>();
+    escaladas.forEach(({ i }) => {
+      const label = corredorDe(i) || 'Sin ubicación';
+      const key = claveNombre(label);
+      const actual = m.get(key);
+      if (actual) actual.value += 1;
+      else m.set(key, { label, value: 1 });
+    });
+    return Array.from(m.values())
+      .sort((a, b) => b.value - a.value || a.label.localeCompare(b.label))
+      .slice(0, 10);
+  }, [escaladas]);
+
   return (
     <>
+      <BotonCargaCSV tabla="Incidencias" etiqueta="Subir CSV de incidencias" puedeEditar={puedeEditar} />
+      <FiltrosIncidenciasUI
+        value={f}
+        onChange={setF}
+        corredores={corredoresFiltro}
+        tipos={TIPOS_INCIDENCIA}
+      />
+
       <div className="kpis">
-        <div className="kpi"><small>Calificación del mes</small><b>—</b></div>
-        <div className="kpi"><small>Meta</small><b>80</b></div>
-        <div className="kpi"><small>Parámetros</small><b>—</b></div>
+        <div className="kpi"><small>Incidencias del periodo</small><b>{total}</b></div>
+        <div className="kpi"><small>Atendidas</small><b>{atendidas}</b>
+          <small style={{ color: 'var(--muted)' }}>{total ? Math.round((atendidas / total) * 100) : 0}% del total</small></div>
+        <div className="kpi danger"><small>Área de escalamiento</small><b>{escaladas.length}</b>
+          <small style={{ color: 'var(--muted)' }}>abiertas, sin respuesta ni seguimiento</small></div>
+        <div className="kpi warn"><small>Sin respuesta del operador</small><b>{sinRespuesta}</b>
+          <small style={{ color: 'var(--muted)' }}>{contestaron} sí contestaron</small></div>
       </div>
-      <div className="empty" style={{ textAlign: 'left' }}>
-        <b>Dashboard Proveedor · sin tabla disponible</b>
-        <p style={{ marginTop: 10 }}>
-          La base de trabajo no incluye la evaluación del proveedor.
-          Cuando exista la tabla y se carguen los parámetros se habilitará este tablero.
-        </p>
+
+      <div style={{
+        display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(300px,1fr))',
+        gap: 12
+      }}>
+        <div className="card"><h3>Atención de incidencias</h3>
+          <PieChart titulo="Atención de incidencias" items={atencion} /></div>
+        <div className="card"><h3>Respuesta del operador</h3>
+          <PieChart titulo="Respuesta del operador" items={respuesta} /></div>
+        <div className="card"><h3>Estatus actual</h3>
+          <PieChart titulo="Estatus actual" items={estatus} /></div>
       </div>
+
+      <div className="dash-two" style={{ marginTop: 12 }}>
+        <div className="card"><h3>Quién reporta</h3>
+          <BarList items={quienReporta} /></div>
+        <div className="card"><h3>Quién atiende</h3>
+          <BarList items={quienAtiende} tono="gold" /></div>
+      </div>
+
+      <div className="dash-two" style={{ marginTop: 12 }}>
+        <div className="card"><h3>Escaladas por corredor</h3>
+          <BarList items={escaladasCorredor} tono="red" /></div>
+        <div className="card">
+          <h3>Últimas escaladas</h3>
+          <div className="seguimiento-lista">
+            {escaladas.slice(0, 8).map(({ i }) => (
+              <div key={i.id} className="seguimiento-item">
+                <div>
+                  <b>{i.operador || 'Sin operador'}</b>
+                  <small>{tipoCanonico(i.tipo)} · {i.unidad || 'sin unidad'}</small>
+                </div>
+                <div style={{ textAlign: 'right' }}>
+                  <small>{fechaCorta(i.fecha)}</small>
+                  <small>{corredorDe(i) || 'Sin ubicación'}</small>
+                </div>
+              </div>
+            ))}
+            {escaladas.length === 0 && (
+              <div className="empty">Sin incidencias escaladas en el periodo.</div>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {rows.length === 0 && (
+        <div className="empty" style={{ marginTop: 12 }}>
+          {error || 'Sin incidencias en el periodo seleccionado.'}
+        </div>
+      )}
     </>
   );
+}
+
+export function DashboardProveedor() {
+  return <DashboardSeguimiento />;
 }

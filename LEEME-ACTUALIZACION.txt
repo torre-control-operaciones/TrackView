@@ -2,9 +2,12 @@
 ========================================
 
 QUE CONTIENE
-- 29 archivos con estructura de carpetas correcta (app/, components/, lib/, supabase/).
+- 32 archivos con estructura de carpetas correcta (app/, components/, lib/, supabase/).
 - Solo se incluyen archivos nuevos o modificados; los demas ya estan en GitHub.
-- GUIA.md actualizada con Unidades, prestamos, Ficha 360 e incidencias.
+- Incluye archivos nuevos: components/FiltrosIncidencias.tsx, lib/geo.ts,
+  lib/vinculacion.ts.
+- GUIA.md actualizada con el calculo de cada dashboard, la carga sin duplicados
+  y la actualizacion automatica de graficas.
 
 COMO SUBIRLO A GITHUB (sin crear carpetas duplicadas)
 1. Descomprime este ZIP en una carpeta de tu computadora.
@@ -13,8 +16,9 @@ COMO SUBIRLO A GITHUB (sin crear carpetas duplicadas)
    repositorio (donde se ven app, components, lib, supabase).
    - NO entres a la carpeta "components" para subir "components".
    - NO subas package.json ni package-lock.json.
-4. En "Commit changes" escribe: Ajustes de seguimiento y unidades.
+4. En "Commit changes" escribe: Dashboards, seguimiento y diseno premium.
 5. Espera a que termine la accion "Desplegar a GitHub Pages".
+6. Abre la URL final con Ctrl+F5 para descartar el cache viejo.
 
 IMPORTANTE
 - Ya existen en el repositorio las carpetas duplicadas components/components y
@@ -36,47 +40,49 @@ La app usa datos de ejemplo en memoria. Usuarios: jose, yair, melortega, etc.
 Contrasena: 1234. Para volver a la base real, borra esa linea o el archivo.
 
 RESUMEN DE CAMBIOS
+- Dashboard Incidencias:
+  * Nuevos KPI del periodo: incidencias, percances criticos, percances con
+    costo y operadores involucrados.
+  * "Comparativo anual por mes" ya no usa fechas fijas: toma el ano mas
+    reciente del historial filtrado por corredor/tipo y lo compara mes por mes
+    contra el ano anterior. Los conteos salen de la base, no de una formula.
+  * Todos los graficos usan las mismas filas filtradas por periodo, corredor y
+    tipo; el top 10 ya respeta el periodo.
+- Dashboard Camaras:
+  * Nuevo KPI "% Visibilidad" = semanas destapadas / total de semanas x 100.
+  * "Semana" muestra las unidades sin visibilidad de la ultima semana.
+  * Nueva tendencia de visibilidad por semana, comparacion semanal con
+    diferencia en puntos y Top 20 de operadores con mas semanas sin visibilidad.
+  * La tabla mantiene el detalle por unidad y la columna "% Visibilidad".
 - Dashboard Estadias:
-  * Nuevo filtro de distancia al sitio (100 m, 250 m, 500 m, 1000 m, 2000 m
-    y mas de 2000 m). Filtra los KPI, el mapa y la lista de estadias cercanas.
-  * "Operadores que mas reinciden en paradas no autorizadas": se corrigio el
-    origen del dato. Ahora combina las estadias no autorizadas y las
-    incidencias de "Parada no autorizada"/"Desvio", sin duplicar operadores.
-- Prestamo de material (Bitacoras):
-  * Sin prestamos previos muestra operador, no. empleado, fecha del prestamo,
-    condiciones (Buena/Media/Mala), estatus y comentario.
-  * Con prestamo vigente muestra la leyenda para cancelar el prestamo o
-    realizar uno nuevo.
-  * Cancelar permite registrar la devolucion (fecha, condiciones, estatus
-    Entregado y boton "Registrar devolucion").
-  * Nuevo prestamo pide confirmar el estatus anterior (Entregado o Reposicion
-    con cargo al operador) y vuelve al formulario.
-  * "Seguimiento de Prestamos registrados" muestra los ultimos 3 movimientos.
-- Se corrigio el error PGRST108 "'NO' is not an embedded resource": las
-  consultas a la columna "NO. EMPLEADO" ahora usan el identificador entre
-  comillas, tambien en Scorecard, edicion de operador y prestamos.
-- Unidades:
-  * Icono de edicion en cada fila de tractos y remolques.
-  * Nuevo boton "Nueva unidad" con "Crear manualmente" y "Subir CSV".
-  * El CSV de Unidades solo agrega ECO nuevos y actualiza filas con cambios;
-    nunca duplica.
-- Bitacoras: se quito el recuadro permanente de "vincular incidencias"; la
-  vinculacion queda en el menu de Nuevo operador y desaparece al terminar.
-- Ficha 360:
-  * Muestra los campos adicionales que ya existen en "Operadores" (fecha de
-    ingreso, fecha de nacimiento, CURP, RFC, NSS, etc.).
-  * Se quito el indicador "Base".
-  * "Scorecard de 90 dias" ahora se llama "Scorecard de 30 dias".
-- Nueva incidencia:
-  * Se eliminaron No. de Siniestro y Ajustador.
-  * "Contesto?" ahora es una casilla: marcada = SI, en blanco = NO.
-  * "Quien detecta" ahora es "Quien reporta" con SIS, Sodisa, Operador y
-    Externo.
-  * Se elimino "Tipo de contacto".
-  * Unidad, Remolque 1 y Remolque 2 se capturan en la misma linea.
-- Corredores criticos: nueva lista "Incidencias activas" con todos los
-  operadores que tienen una incidencia sin cerrar. Al hacer clic se abre el
-  modal de cierre (causa raiz, accion correctiva y validacion), enlazado con
-  el boton "Cerrar incidencia" de la Ficha 360.
-- GUIA.md: documentados Unidades (alta manual, CSV y edicion), prestamos,
-  Ficha 360 e incidencias.
+  * "Operadores que mas reinciden en paradas no autorizadas" ya muestra datos:
+    combina las banderas de Estadias (No Autorizadas, % No Autorizadas,
+    % Autorizadas menor a 99.5, total mayor a autorizadas o estado con texto
+    "no autorizada") con las incidencias de parada no autorizada o desvio.
+  * Se conserva el filtro de distancia al sitio (100 m a mas de 2000 m) y el
+    periodo por defecto es de 365 dias.
+- Dashboard Seguimiento (reemplaza a Dashboard Proveedor):
+  * Atendidas vs. area de escalamiento. Una incidencia esta escalada cuando
+    sigue abierta, el operador no contesto y no tiene seguimiento ni cierre.
+  * Graficas de respuesta del operador, abiertas/cerradas, quien reporta,
+    quien atiende, escaladas por corredor y ultimas escaladas.
+  * Usa los mismos filtros de periodo, corredor y tipo que Incidencias.
+- Carga de CSV sin duplicados:
+  * Todas las tablas comparan una clave de negocio antes de insertar. Si la
+    fila ya existe, solo se actualizan las columnas con cambios.
+  * Las filas repetidas dentro del mismo archivo se ignoran.
+  * Incidencias: un CSV sin columna "estatus" no reabre incidencias cerradas.
+  * Unidades compara por ECO y Camaras por Unidad.
+- Actualizacion automatica:
+  * Al guardar una incidencia, un seguimiento, una unidad o al terminar una
+    carga CSV, los dashboards y listas vuelven a leer la tabla sin recargar la
+    pagina.
+- Diseno premium:
+  * Nueva barra lateral azul marino, lienzo neutro, tarjetas blancas con borde
+    y sombra sutil, tipografia Inter/Segoe UI, KPI con acento de color, chips,
+    tablas y formularios mas limpios.
+  * Se quitaron los corredores criticos de ejemplo y el anillo decorativo de
+    "Seguimientos del dia".
+- Se conservan las correcciones anteriores: PGRST108 con "NO. EMPLEADO",
+  prestamos de manivelas, alta manual y CSV de Unidades, Ficha 360, captura de
+  Nueva incidencia y lista de Incidencias activas.
