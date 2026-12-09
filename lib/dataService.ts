@@ -164,6 +164,7 @@ export interface DataService {
   guardarSeguimiento(s: NuevoSeguimiento): Promise<Seguimiento>;
   cerrarIncidencia(id: string, causa: string, accion: string, validacion: string, extra?: DatosCierreIncidencia): Promise<void>;
   marcarAtendida(id: string): Promise<void>;
+  actualizarEstatusFinalEscalamiento(id: string, estatus: string): Promise<void>;
   actualizarSiniestroIncidencia(id: string, datos: { no_siniestro?: string; ajustador?: string }): Promise<void>;
   vincularIncidencias(actualizaciones: VinculacionIncidencia[]): Promise<ResultadoVinculacion>;
   guardarFotoUnidad(id: string, dataUrl: string, tabla?: TablaUnidad): Promise<void>;
@@ -1085,6 +1086,13 @@ class DemoDataService implements DataService {
         : 0;
     }
   }
+  async actualizarEstatusFinalEscalamiento(id: string, estatus: string) {
+    const inc = demoIncidencias.find((x) => x.id === id);
+    if (!inc || !inc.area_escalamiento || !Number.isFinite(Date.parse(inc.escalada_en || ''))) {
+      throw new Error('La incidencia no tiene un escalamiento registrado.');
+    }
+    inc.estatus_final = estatus;
+  }
   async actualizarSiniestroIncidencia(id: string, datos: { no_siniestro?: string; ajustador?: string }) {
     const inc = demoIncidencias.find((x) => x.id === id);
     if (!inc) return;
@@ -1665,6 +1673,24 @@ class SupabaseDataService implements DataService {
     if (error) throw error;
   }
 
+  async actualizarEstatusFinalEscalamiento(id: string, estatus: string) {
+    const sb = this.inc();
+    const { data, error: lecturaError } = await sb
+      .from('Incidencias')
+      .select('area_escalamiento,escalada_en')
+      .eq('id', id)
+      .single();
+    if (lecturaError) throw lecturaError;
+    if (!data?.area_escalamiento || !Number.isFinite(Date.parse(String(data.escalada_en || '')))) {
+      throw new Error('La incidencia no tiene un escalamiento registrado.');
+    }
+    const { error } = await sb
+      .from('Incidencias')
+      .update({ estatus_final: estatus, actualizado_en: new Date().toISOString() } as never)
+      .eq('id', id);
+    if (error) throw error;
+  }
+
   async actualizarSiniestroIncidencia(id: string, datos: { no_siniestro?: string; ajustador?: string }) {
     const { data: authData } = await this.inc().auth.getUser();
     const payload: Record<string, unknown> = {
@@ -2009,6 +2035,7 @@ export const dataService: DataService = {
   guardarSeguimiento: (s) => mutar('Guardar seguimiento', 'seguimientos', () => impl.guardarSeguimiento(s)),
   cerrarIncidencia: (id, causa, accion, validacion, extra) => mutar('Cerrar incidencia', 'seguimientos', () => impl.cerrarIncidencia(id, causa, accion, validacion, extra)),
   marcarAtendida: (id) => mutar('Marcar atendida', 'Incidencias', () => impl.marcarAtendida(id)),
+  actualizarEstatusFinalEscalamiento: (id, estatus) => mutar('Actualizar estatus final', 'Incidencias', () => impl.actualizarEstatusFinalEscalamiento(id, estatus)),
   actualizarSiniestroIncidencia: (id, datos) => mutar('Actualizar siniestro', 'Incidencias', () => impl.actualizarSiniestroIncidencia(id, datos)),
   vincularIncidencias: (actualizaciones) => mutar('Vincular incidencias', 'Incidencias', () => impl.vincularIncidencias(actualizaciones)),
   guardarFotoUnidad: (id, dataUrl, tabla) => medir('Guardar foto', () => impl.guardarFotoUnidad(id, dataUrl, tabla)),

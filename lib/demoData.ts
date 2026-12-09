@@ -124,6 +124,7 @@ export const demoCamaras: Camara[] = demoUnidades.map((u, i) => {
     id_eco: u.id_eco,
     operador: demoOperadores[i % demoOperadores.length].nombre,
     semanas,
+    etiquetas: semanas.map((_, k) => 'S' + (42 + k)),
     porcentaje
   };
 });
