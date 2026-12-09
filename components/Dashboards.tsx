@@ -88,6 +88,11 @@ function claveNombre(nombre: string) {
     .trim();
 }
 
+function etiquetaSemana(valor: string, indice: number) {
+  const numero = (valor || '').match(/(?:semana\s*)?s?\s*(\d+)/i);
+  return numero ? 'S' + Number(numero[1]) : (valor || 'S' + (indice + 1));
+}
+
 /** Filtro por rango de velocidad del Dashboard · Velocidad. */
 function enRangoVelocidad(kmh: number, rango: string) {
   if (rango === 'todas') return true;
@@ -396,40 +401,48 @@ export function DashboardCamaras({ puedeEditar = true }: { puedeEditar?: boolean
     };
   }, []);
 
-  const totalSemanas = datos.reduce(
-    (s, c) => s + c.semanas.filter((x) => x !== 'Sin dato').length, 0
-  );
-  const destapadas = datos.reduce(
-    (s, c) => s + c.semanas.filter((x) => x === 'Cubierta').length, 0
-  );
-  const visibilidad = totalSemanas ? Math.round((destapadas / totalSemanas) * 100) : 0;
-  const maxSemanas = datos.reduce((m, c) => Math.max(m, c.semanas.length), 0);
+  const estadosPorCamara = useMemo(() => datos.map((camara) => {
+    const primera = Number((camara.etiquetas?.[0] || '').match(/\d+/)?.[0]) || 1;
+    return new Map(camara.semanas.map((estado, indice) => [
+      etiquetaSemana(camara.etiquetas?.[indice] || 'S' + (primera + indice), indice),
+      estado
+    ]));
+  }), [datos]);
 
   const etiquetas = useMemo(() => {
-    const conEtiquetas = datos.find((c) => c.etiquetas && c.etiquetas.length);
-    return Array.from({ length: maxSemanas }, (_, i) =>
-      conEtiquetas?.etiquetas?.[i] || 'S' + (40 + i));
-  }, [datos, maxSemanas]);
+    const unicas = new Set<string>();
+    estadosPorCamara.forEach((estados) => estados.forEach((_, semana) => unicas.add(semana)));
+    return Array.from(unicas).sort((a, b) =>
+      Number(a.slice(1)) - Number(b.slice(1)) || a.localeCompare(b));
+  }, [estadosPorCamara]);
 
-  const porSemana = useMemo(() => etiquetas.map((label, i) => {
+  const porSemana = useMemo(() => etiquetas.map((label) => {
     let dest = 0;
     let total = 0;
-    datos.forEach((c) => {
-      if (i >= c.semanas.length) return;
-      if (c.semanas[i] === 'Sin dato') return;
+    estadosPorCamara.forEach((estados) => {
+      const estado = estados.get(label);
+      if (!estado || estado === 'Sin dato') return;
       total += 1;
-      if (c.semanas[i] === 'Cubierta') dest += 1;
+      if (estado === 'Cubierta' || estado === 'Destapada') dest += 1;
     });
     return { label, value: total ? Math.round((dest / total) * 100) : 0, total };
-  }), [datos, etiquetas]);
+  }), [etiquetas, estadosPorCamara]);
+
+  const totalSemanas = estadosPorCamara.reduce(
+    (s, estados) => s + Array.from(estados.values()).filter((x) => x !== 'Sin dato').length, 0
+  );
+  const destapadas = estadosPorCamara.reduce(
+    (s, estados) => s + Array.from(estados.values())
+      .filter((x) => x === 'Cubierta' || x === 'Destapada').length, 0
+  );
+  const visibilidad = totalSemanas ? Math.round((destapadas / totalSemanas) * 100) : 0;
 
   const semanasConDatos = porSemana.filter((semana) => semana.total > 0);
   const ultima = semanasConDatos[semanasConDatos.length - 1];
   const anterior = semanasConDatos[semanasConDatos.length - 2];
   const delta = ultima && anterior ? ultima.value - anterior.value : 0;
-  const ultimaSemanaIndex = ultima ? etiquetas.indexOf(ultima.label) : -1;
-  const obstruidasUltima = ultimaSemanaIndex >= 0
-    ? datos.filter((c) => c.semanas[ultimaSemanaIndex] === 'Obstruida').length
+  const obstruidasUltima = ultima
+    ? estadosPorCamara.filter((estados) => estados.get(ultima.label) === 'Obstruida').length
     : 0;
 
   return (
@@ -798,45 +811,53 @@ export function DashboardEstadias({ puedeEditar = true }: { puedeEditar?: boolea
   // incidencias no se limita al periodo para que la reincidencia no desaparezca
   // cuando los eventos son anteriores a la ventana seleccionada.
   const topNoAut = useMemo(() => {
-    const est = new Map<string, { label: string; value: number }>();
-    base.forEach((e) => {
+    // Unifica el mismo evento entre tablas por operador, unidad, fecha y hora.
+    const eventos = new Map<string, { operador: string; label: string; value: number }>();
+    const agregarEvento = (
+      label: string, value: number, fuente: string, id: string,
+      unidad: string, fecha: string, hora: string
+    ) => {
+      const operadorKey = claveNombre(label);
+      if (!operadorValido(label) || (operador !== 'todos' && operadorKey !== operador)) return;
+      const dia = (fecha || '').slice(0, 10);
+      const unidadKey = claveNombre(unidad);
+      const horaKey = (hora || '').slice(0, 5);
+      const eventoKey = dia && unidadKey && horaKey
+        ? [operadorKey, unidadKey, dia, horaKey].join('|')
+        : fuente + ':' + id;
+      const actual = eventos.get(eventoKey);
+      if (actual) actual.value = Math.max(actual.value, value);
+      else eventos.set(eventoKey, { operador: operadorKey, label: label.trim(), value });
+    };
+
+    datos.forEach((e) => {
       if (!esEstadiaNoAutorizada(e)) return;
       const label = (e.operador || '').trim();
-      if (!operadorValido(label)) return;
-      const key = claveNombre(label);
       const noAut = Number(e.no_autorizadas);
       const cuenta = Number.isFinite(noAut) && noAut > 0 ? noAut : 1;
-      const actual = est.get(key);
-      if (actual) actual.value += cuenta;
-      else est.set(key, { label, value: cuenta });
+      agregarEvento(label, cuenta, 'estadia', e.id, e.unidad,
+        e.fecha_inicio || e.fecha || '', e.hora_inicio || e.hora || '');
     });
 
-    const inc = new Map<string, { label: string; value: number }>();
     incidencias.forEach((i) => {
       if (!esParadaNoAutorizada(i.tipo)) return;
-      if (operador !== 'todos' && claveNombre(i.operador || '') !== operador) return;
       const label = (i.operador || '').trim();
-      if (!operadorValido(label)) return;
-      const key = claveNombre(label);
-      const actual = inc.get(key);
-      if (actual) actual.value += 1;
-      else inc.set(key, { label, value: 1 });
+      const hora = i.hora || (i.fecha.match(/[T ](\d{2}:\d{2})/) || [])[1] || '';
+      agregarEvento(label, 1, 'incidencia', i.id, i.unidad, i.fecha, hora);
     });
 
-    // Se toma el mayor conteo por operador para no sumar dos veces el mismo evento.
-    const total = new Map(est);
-    inc.forEach((valor, key) => {
-      const actual = total.get(key);
-      if (!actual) total.set(key, valor);
-      else if (valor.value > actual.value) total.set(key, { label: actual.label, value: valor.value });
+    const total = new Map<string, { label: string; value: number }>();
+    eventos.forEach((evento) => {
+      const actual = total.get(evento.operador);
+      if (actual) actual.value += evento.value;
+      else total.set(evento.operador, { label: evento.label, value: evento.value });
     });
 
     const lista = Array.from(total.values())
       .sort((a, b) => b.value - a.value || a.label.localeCompare(b.label))
       .slice(0, 10);
-    const hayReincidencia = lista.some((x) => x.value > 1);
-    return hayReincidencia ? lista.filter((x) => x.value > 1) : lista;
-  }, [base, incidencias, operador]);
+    return lista.filter((x) => x.value > 1);
+  }, [datos, incidencias, operador]);
 
   const maxNoAut = topNoAut.reduce((m, x) => Math.max(m, x.value), 0);
 
@@ -954,12 +975,12 @@ export function DashboardEstadias({ puedeEditar = true }: { puedeEditar?: boolea
           <div className="card-head">
             <div>
               <h3>Operadores que más reinciden en paradas no autorizadas</h3>
-              <p className="card-hint">Histórico de incidencias + estadías marcadas como no autorizadas.</p>
+              <p className="card-hint">Histórico completo de incidencias y estadías no autorizadas.</p>
             </div>
             <span className="area-chip">{topNoAut.length} operador{topNoAut.length === 1 ? '' : 'es'}</span>
           </div>
           {topNoAut.length === 0 ? (
-            <div className="empty">Sin paradas no autorizadas registradas.</div>
+            <div className="empty">No hay operadores con más de una parada no autorizada en el histórico.</div>
           ) : (
             <div className="leader-list">
               {topNoAut.map((o, idx) => (
@@ -1069,7 +1090,7 @@ function tiempoAtencion(i: Incidencia, ahora: number): number | null {
   if (i.atendida_en && Number.isFinite(i.tiempo_atencion_ms)) {
     return Math.max(0, i.tiempo_atencion_ms as number);
   }
-  const ini = new Date(i.escalada_en || i.fecha || '').getTime();
+  const ini = new Date(i.escalada_en || '').getTime();
   if (!Number.isFinite(ini)) return null;
   const fin = i.atendida_en ? new Date(i.atendida_en).getTime() : ahora;
   if (!Number.isFinite(fin)) return null;
@@ -1108,7 +1129,8 @@ export function DashboardSeguimiento() {
   /** Solo las transferencias explícitas a un área cuentan como escaladas. */
   const escaladasTodas = useMemo(
     () => incidencias.filter((i) =>
-      Boolean(i.escalada_en)
+      i.estatus === 'cerrada'
+      && Number.isFinite(Date.parse(i.escalada_en || ''))
       && AREAS_ESCALADAS.includes(areaCanonica(i.area_escalamiento) as typeof AREAS_ESCALADAS[number])),
     [incidencias]
   );

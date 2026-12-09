@@ -48,6 +48,9 @@ export default function Ficha360View({ id, rol, coordinador, abrirFormInicial = 
   const [cerrarId, setCerrarId] = useState('');
   const [siniestroId, setSiniestroId] = useState('');
   const [siniestroForm, setSiniestroForm] = useState({ no_siniestro: '', ajustador: '', guardando: false });
+  const [estatusFinalEditId, setEstatusFinalEditId] = useState('');
+  const [estatusFinalEdit, setEstatusFinalEdit] = useState('');
+  const [guardandoEstatusFinal, setGuardandoEstatusFinal] = useState(false);
   const [areas, setAreas] = useState<string[]>([...AREAS_ESCALAMIENTO]);
   const [estatusFinales, setEstatusFinales] = useState<string[]>([...ESTATUS_FINAL_VALORES]);
   const [msg, setMsg] = useState('');
@@ -294,6 +297,25 @@ export default function Ficha360View({ id, rol, coordinador, abrirFormInicial = 
     }
   }
 
+  async function guardarEstatusFinalEscalamiento(id: string) {
+    if (!estatusFinalEdit) {
+      setMsg('Selecciona el estatus final.');
+      return;
+    }
+    setGuardandoEstatusFinal(true);
+    setMsg('');
+    try {
+      await dataService.actualizarEstatusFinalEscalamiento(id, estatusFinalEdit);
+      await cargar();
+      setEstatusFinalEditId('');
+      setMsg('Estatus final actualizado.');
+    } catch (error) {
+      setMsg(error instanceof Error ? error.message : 'No se pudo actualizar el estatus final.');
+    } finally {
+      setGuardandoEstatusFinal(false);
+    }
+  }
+
   return (
     <>
       <div className="card" style={{ marginBottom: 14 }}>
@@ -413,6 +435,8 @@ export default function Ficha360View({ id, rol, coordinador, abrirFormInicial = 
             const faltaSiniestro = !(inc.no_siniestro || '').trim();
             const faltaAjustador = !(inc.ajustador || '').trim();
             const faltanDatosSiniestro = requiereSiniestro(inc.tipo) && (faltaSiniestro || faltaAjustador);
+            const escalada = Boolean(inc.area_escalamiento)
+              && Number.isFinite(Date.parse(inc.escalada_en || ''));
             return (
               <div key={inc.id} style={{ borderLeft: '3px solid var(--accent)', paddingLeft: 12, paddingBottom: 2 }}>
                 <div style={{ fontSize: 12, color: 'var(--muted)', marginBottom: 4 }}>
@@ -428,6 +452,41 @@ export default function Ficha360View({ id, rol, coordinador, abrirFormInicial = 
                   <small style={{ color: 'var(--muted)' }}>Comentarios: </small>
                   <span>{(inc.comentarios || '').trim() || '—'}</span>
                 </div>
+
+                {escalada && (
+                  <div style={{ marginTop: 8, display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+                    <span className="area-chip">Escalada a {inc.area_escalamiento}</span>
+                    <span className="state-chip done">Estatus final: {inc.estatus_final || 'Pendiente'}</span>
+                    {permisos.puede_editar && (
+                      <button className="btn ghost sm" type="button" onClick={() => {
+                        setEstatusFinalEditId(estatusFinalEditId === inc.id ? '' : inc.id);
+                        setEstatusFinalEdit(inc.estatus_final || '');
+                        setMsg('');
+                      }}>
+                        Estatus final
+                      </button>
+                    )}
+                  </div>
+                )}
+
+                {escalada && permisos.puede_editar && estatusFinalEditId === inc.id && (
+                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', marginTop: 8 }}>
+                    <label className="field close-field" style={{ minWidth: 220 }}>
+                      <span>Estatus final</span>
+                      <select value={estatusFinalEdit} disabled={guardandoEstatusFinal}
+                        onChange={(e) => setEstatusFinalEdit(e.target.value)}>
+                        <option value="">Selecciona un estatus</option>
+                        {estatusFinales.map((e) => <option key={e} value={e}>{e}</option>)}
+                      </select>
+                    </label>
+                    <button className="btn primary sm" type="button" disabled={guardandoEstatusFinal}
+                      onClick={() => void guardarEstatusFinalEscalamiento(inc.id)}>
+                      {guardandoEstatusFinal ? 'Guardando…' : 'Guardar'}
+                    </button>
+                    <button className="btn ghost sm" type="button" disabled={guardandoEstatusFinal}
+                      onClick={() => setEstatusFinalEditId('')}>Cancelar</button>
+                  </div>
+                )}
 
                 {(inc.estatus === 'abierta' || faltanDatosSiniestro) && permisos.puede_editar && (
                   <div style={{ marginTop: 8, display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>

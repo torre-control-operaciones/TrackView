@@ -164,7 +164,7 @@ export function VisibilityTrend({
                 <text x={x(i)} y={y(d.value) - 8} textAnchor="middle" fontSize="7.5" fontWeight="700" fill="#16204A">
                   {d.value}%
                 </text>
-                <text x={x(i)} y={alto - 6} textAnchor="middle" fontSize="6.5" fill="#6B7497">
+                <text x={x(i)} y={alto - 6} textAnchor="middle" fontSize="5.5" fill="#6B7497">
                   {d.label}
                 </text>
               </>

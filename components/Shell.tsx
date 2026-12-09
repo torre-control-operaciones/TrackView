@@ -342,7 +342,7 @@ export default function Shell({ initialView = 'bitacoras' }: { initialView?: str
                 <span className="grow" />
                 {MODO_PRUEBA && <span className="chip on" title="Datos de ejemplo; no se escribe en la base real">Modo prueba</span>}
               </div>
-              <div id="view">
+              <div id="view" className={view.startsWith('d-') ? 'dashboard-view' : view === 'bitacoras' ? 'bitacoras-view' : ''}>
                 <Vista view={view} fichaId={fichaId} usuario={user} tipoUnidad={tipoUnidad}
                   abrirForm={abrirForm} onOpen={abrirFicha} onListo={() => go('bitacoras')} />
               </div>
