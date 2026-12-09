@@ -63,6 +63,9 @@ Las tablas operativas de KPI (`Camaras`, `Estadias`, `Unidades`, `Velocidades`) 
 | INC 07 | `inc_07_permisos_tablas.sql` | RLS de las tablas de Incidencias |
 | INC 08 | `inc_08_usuarios.sql` | Perfiles de los cuatro usuarios |
 | INC 09 | `inc_09_verificacion.sql` | Verificación de solo lectura |
+| INC 10 | `inc_10_secciones.sql` | Secciones visibles por perfil |
+| INC 11 | `inc_11_escalamiento.sql` | Áreas de escalamiento y catálogos de cierre |
+| INC 12 | `inc_12_tiempo_atencion.sql` | Duración persistente de atención y opciones finales normalizadas |
 
 Las tablas `"Operadores"`, `"Manivelas"` e `"Incidencias"` **ya existen** con tus datos; los pasos solo agregan las columnas internas que la app necesita. No se migran datos operativos.
 
