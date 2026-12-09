@@ -8,6 +8,7 @@ const AYUDA: Record<TablaCarga, string> = {
   Incidencias: 'CSV de incidencias',
   Estadias: 'CSV de estadías',
   Unidades: 'CSV de unidades',
+  Remolques: 'CSV de remolques',
   Camaras: 'CSV de cámaras',
   Velocidades: 'CSV de velocidades'
 };

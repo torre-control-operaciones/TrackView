@@ -279,18 +279,18 @@ export default function Shell({ initialView = 'bitacoras' }: { initialView?: str
             <div className="quick" aria-label="Acciones rápidas">
               {view === 'unidades' ? (
                 <>
-                  <button className={'main' + (tipoUnidad === 'T' ? ' on' : '')} id="qUnidad"
-                    aria-label="Unidades (tractos)" title="Unidades"
-                    onClick={() => setTipoUnidad(tipoUnidad === 'T' ? 'todas' : 'T')}>
+                  <button className={'q' + (tipoUnidad === 'T' ? ' on' : '')} id="qUnidad"
+                    aria-label="Unidades (tractos)" title="Tractos" aria-pressed={tipoUnidad === 'T'}
+                    onClick={() => setTipoUnidad('T')}>
                     <Icon name="i-truck" />
                   </button>
                   <button className={'q' + (tipoUnidad === 'R' ? ' on' : '')} id="qRemolque"
-                    aria-label="Remolques" title="Remolques"
-                    onClick={() => setTipoUnidad(tipoUnidad === 'R' ? 'todas' : 'R')}>
+                    aria-label="Remolques" title="Remolques" aria-pressed={tipoUnidad === 'R'}
+                    onClick={() => setTipoUnidad('R')}>
                     <Icon name="i-trailer" />
                   </button>
                   <div className="vlabel" id="vlabel">
-                    {tipoUnidad === 'R' ? 'Remolques' : tipoUnidad === 'T' ? 'Unidades' : v.l}
+                    {tipoUnidad === 'R' ? 'Remolques' : tipoUnidad === 'T' ? 'Tractos' : v.l}
                   </div>
                 </>
               ) : view.startsWith('d-') ? (
@@ -303,6 +303,8 @@ export default function Shell({ initialView = 'bitacoras' }: { initialView?: str
                   ))}
                   <div className="vlabel" id="vlabel">{v.l}</div>
                 </>
+              ) : view === 'bitacoras' ? (
+                <div className="vlabel" id="vlabel">{v.l}</div>
               ) : (
                 <>
                   {user.puede_editar && puedeVer('bitacoras') && (

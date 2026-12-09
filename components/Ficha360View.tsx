@@ -4,7 +4,9 @@ import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react
 import { PieChart } from './charts';
 import { getSupabase } from '@/lib/auth';
 import { DATOS_CAMBIADOS, dataService } from '@/lib/dataService';
-import { claveOperador, indexarOperadores, resolverOperadorIncidencia } from '@/lib/vinculacion';
+import { fechaHoraRegistrada } from '@/lib/format';
+import { AREAS_ESCALAMIENTO, ESTATUS_FINAL_VALORES } from '@/lib/types';
+import { claveOperador, indexarOperadores, limpiarNombreOperador, resolverOperadorIncidencia } from '@/lib/vinculacion';
 import type {
   Camara, Estadia, EventoVelocidad, Incidencia, Operador, Permisos,
   PrestamoMaterial, Rol, Seguimiento
@@ -24,12 +26,7 @@ function requiereSiniestro(tipo: string) {
 }
 
 function fechaHoraMX(valor: string) {
-  const d = new Date(valor);
-  if (Number.isNaN(d.getTime())) return valor || '—';
-  return d.toLocaleString('es-MX', {
-    day: '2-digit', month: '2-digit', year: 'numeric',
-    hour: '2-digit', minute: '2-digit'
-  });
+  return fechaHoraRegistrada(valor);
 }
 
 function remolquesDe(i: Incidencia) {
@@ -51,12 +48,27 @@ export default function Ficha360View({ id, rol, coordinador, abrirFormInicial = 
   const [cerrarId, setCerrarId] = useState('');
   const [siniestroId, setSiniestroId] = useState('');
   const [siniestroForm, setSiniestroForm] = useState({ no_siniestro: '', ajustador: '', guardando: false });
+  const [areas, setAreas] = useState<string[]>([...AREAS_ESCALAMIENTO]);
+  const [estatusFinales, setEstatusFinales] = useState<string[]>([...ESTATUS_FINAL_VALORES]);
   const [msg, setMsg] = useState('');
   const [form, setForm] = useState({
     canal: 'Llamada', contesto: true, version: '', paso: '1. Contacto inicial', cumple: true,
     validacion: 'coincide' as Seguimiento['validacion'], siguiente: '', responsable: '', limite: ''
   });
-  const [cierre, setCierre] = useState({ causa: '', accion: '', validacion: '' });
+  const [cierre, setCierre] = useState({
+    estatus: '', comentarios: '', area: '', estatusFinal: '',
+    noSiniestro: '', ajustador: '', costo: 'Sin costo', guardando: false
+  });
+
+  useEffect(() => {
+    Promise.all([
+      dataService.getOpcionesCatalogo('areas_escalamiento'),
+      dataService.getOpcionesCatalogo('estatus_final')
+    ]).then(([a, e]) => {
+      if (a.length) setAreas(a);
+      if (e.length) setEstatusFinales(e);
+    }).catch(() => { /* se conservan los valores por defecto */ });
+  }, []);
 
   useEffect(() => { setAbrirForm(abrirFormInicial); }, [abrirFormInicial]);
 
@@ -184,18 +196,73 @@ export default function Ficha360View({ id, rol, coordinador, abrirFormInicial = 
     }
   }
 
+  function iniciarCierre(inc: Incidencia) {
+    setCerrarId(inc.id);
+    setCierre({
+      estatus: '',
+      comentarios: '',
+      area: inc.area_escalamiento || '',
+      estatusFinal: inc.estatus_final || '',
+      noSiniestro: inc.no_siniestro || '',
+      ajustador: inc.ajustador || '',
+      costo: inc.genera_costo || 'Sin costo',
+      guardando: false
+    });
+    setMsg('');
+  }
+
   async function cerrar() {
-    if (!cierre.causa.trim() || !cierre.accion.trim() || !cierre.validacion.trim()) {
-      setMsg('Para cerrar se requieren causa raíz, acción correctiva y validación del coordinador.');
-      return;
+    const inc = incidencias.find((i) => i.id === cerrarId);
+    if (!inc) return;
+    const conSiniestro = requiereSiniestro(inc.tipo);
+
+    if (conSiniestro) {
+      if (!cierre.noSiniestro.trim() || !cierre.ajustador.trim()) {
+        setMsg('Para cerrar captura el No. de Siniestro, el Ajustador y el tipo de costo.');
+        return;
+      }
+    } else {
+      if (!cierre.estatus.trim() || !cierre.comentarios.trim()) {
+        setMsg('Para cerrar captura el estatus final y los comentarios adicionales.');
+        return;
+      }
+      if (cierre.area && !cierre.estatusFinal) {
+        setMsg('Selecciona el estatus final del escalamiento.');
+        return;
+      }
     }
+
+    setCierre((c) => ({ ...c, guardando: true }));
     try {
-      await dataService.cerrarIncidencia(cerrarId, cierre.causa, cierre.accion, cierre.validacion);
+      if (conSiniestro) {
+        await dataService.cerrarIncidencia(cerrarId, '', '', '', {
+          no_siniestro: cierre.noSiniestro.trim(),
+          ajustador: cierre.ajustador.trim(),
+          genera_costo: cierre.costo || 'Sin costo'
+        });
+      } else {
+        await dataService.cerrarIncidencia(
+          cerrarId,
+          cierre.estatus.trim(),
+          cierre.comentarios.trim(),
+          '',
+          {
+            area_escalamiento: cierre.area || undefined,
+            estatus_final: cierre.area ? cierre.estatusFinal || undefined : undefined
+          }
+        );
+      }
       await cargar();
       setCerrarId('');
-      setCierre({ causa: '', accion: '', validacion: '' });
-      setMsg('Incidencia cerrada con validación del coordinador.');
+      setCierre({
+        estatus: '', comentarios: '', area: '', estatusFinal: '',
+        noSiniestro: '', ajustador: '', costo: 'Sin costo', guardando: false
+      });
+      setMsg(conSiniestro
+        ? 'Incidencia cerrada con los datos del siniestro.'
+        : 'Incidencia cerrada con estatus final y escalamiento.');
     } catch (error) {
+      setCierre((c) => ({ ...c, guardando: false }));
       setMsg(error instanceof Error ? error.message : 'No se pudo cerrar la incidencia.');
     }
   }
@@ -234,7 +301,9 @@ export default function Ficha360View({ id, rol, coordinador, abrirFormInicial = 
           <div style={{ minWidth: 0 }}>
             <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'center' }}>
               <div style={{ flex: 1, minWidth: 220 }}>
-                <h3 style={{ fontSize: 18, color: 'var(--navy)' }}>{op.nombre}</h3>
+                <h3 style={{ fontSize: 18, color: 'var(--navy)' }}>
+                  {limpiarNombreOperador(op.nombre) || op.nombre}
+                </h3>
                 <div style={{ fontSize: 12, color: 'var(--muted)' }}>ID {op.id}</div>
               </div>
             </div>
@@ -363,7 +432,7 @@ export default function Ficha360View({ id, rol, coordinador, abrirFormInicial = 
                 {(inc.estatus === 'abierta' || faltanDatosSiniestro) && permisos.puede_editar && (
                   <div style={{ marginTop: 8, display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
                     {inc.estatus === 'abierta' && (
-                      <button className="btn ghost" type="button" onClick={() => setCerrarId(inc.id)}>
+                      <button className="btn ghost" type="button" onClick={() => iniciarCierre(inc)}>
                         Cerrar incidencia
                       </button>
                     )}
@@ -380,15 +449,66 @@ export default function Ficha360View({ id, rol, coordinador, abrirFormInicial = 
 
                 {inc.estatus === 'abierta' && cerrarId === inc.id && (
                   <div style={{ display: 'grid', gap: 8, marginTop: 8, maxWidth: 520 }}>
-                    <label className="field"><input placeholder="Causa raíz" value={cierre.causa}
-                      onChange={(e) => setCierre({ ...cierre, causa: e.target.value })} /></label>
-                    <label className="field"><input placeholder="Acción correctiva" value={cierre.accion}
-                      onChange={(e) => setCierre({ ...cierre, accion: e.target.value })} /></label>
-                    <label className="field"><input placeholder="Validación del coordinador" value={cierre.validacion}
-                      onChange={(e) => setCierre({ ...cierre, validacion: e.target.value })} /></label>
+                    {requiereSiniestro(inc.tipo) ? (
+                      <>
+                        <label className="field close-field">
+                          <span>No. de Siniestro</span>
+                          <input value={cierre.noSiniestro} disabled={cierre.guardando}
+                            onChange={(e) => setCierre({ ...cierre, noSiniestro: e.target.value })} />
+                        </label>
+                        <label className="field close-field">
+                          <span>Ajustador</span>
+                          <input value={cierre.ajustador} disabled={cierre.guardando}
+                            onChange={(e) => setCierre({ ...cierre, ajustador: e.target.value })} />
+                        </label>
+                        <label className="field close-field">
+                          <span>Generó costo</span>
+                          <select value={cierre.costo} disabled={cierre.guardando}
+                            onChange={(e) => setCierre({ ...cierre, costo: e.target.value })}>
+                            <option value="Sin costo">Sin costo</option>
+                            <option value="Con costo">Con costo</option>
+                          </select>
+                        </label>
+                      </>
+                    ) : (
+                      <>
+                        <label className="field close-field">
+                          <span>Estatus final</span>
+                          <input value={cierre.estatus} disabled={cierre.guardando}
+                            onChange={(e) => setCierre({ ...cierre, estatus: e.target.value })} />
+                        </label>
+                        <label className="field close-field">
+                          <span>Comentarios adicionales</span>
+                          <input value={cierre.comentarios} disabled={cierre.guardando}
+                            onChange={(e) => setCierre({ ...cierre, comentarios: e.target.value })} />
+                        </label>
+                        <label className="field close-field">
+                          <span>Área de escalamiento</span>
+                          <select value={cierre.area} disabled={cierre.guardando}
+                            onChange={(e) => setCierre({ ...cierre, area: e.target.value, estatusFinal: '' })}>
+                            <option value="">Sin escalamiento</option>
+                            {areas.map((a) => <option key={a} value={a}>{a}</option>)}
+                          </select>
+                        </label>
+                        {cierre.area && (
+                          <label className="field close-field">
+                            <span>Estatus final del escalamiento</span>
+                            <select value={cierre.estatusFinal} disabled={cierre.guardando}
+                              onChange={(e) => setCierre({ ...cierre, estatusFinal: e.target.value })}>
+                              <option value="">Selecciona un estatus</option>
+                              {estatusFinales.map((e) => <option key={e} value={e}>{e}</option>)}
+                            </select>
+                            <small>Se habilita porque la incidencia se transfiere a {cierre.area}.</small>
+                          </label>
+                        )}
+                      </>
+                    )}
                     <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-                      <button className="btn primary" type="button" onClick={cerrar}>Confirmar cierre</button>
-                      <button className="btn ghost" type="button" onClick={() => setCerrarId('')}>Cancelar</button>
+                      <button className="btn primary" type="button" onClick={cerrar} disabled={cierre.guardando}>
+                        {cierre.guardando ? 'Guardando...' : 'Confirmar cierre'}
+                      </button>
+                      <button className="btn ghost" type="button" disabled={cierre.guardando}
+                        onClick={() => setCerrarId('')}>Cancelar</button>
                       <small style={{ color: 'var(--muted)' }}>{msg}</small>
                     </div>
                   </div>

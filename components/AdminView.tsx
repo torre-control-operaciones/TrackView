@@ -3,8 +3,12 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Icon } from './Icons';
 import { dataService } from '@/lib/dataService';
+import type { CatalogoOpciones } from '@/lib/dataService';
 import { crearCuentaAuth, DOMINIO_INTERNO, supabaseConfigurado, type AuthUser } from '@/lib/auth';
-import { SECCIONES, TODAS_LAS_SECCIONES, type Perfil, type Rol, type TipoIncidencia } from '@/lib/types';
+import {
+  SECCIONES, SEVERIDADES, TODAS_LAS_SECCIONES,
+  type Perfil, type Rol, type SeveridadIncidencia, type TipoIncidencia
+} from '@/lib/types';
 
 const ROLES: { value: Rol; label: string }[] = [
   { value: 'coordinador', label: 'Coordinador de Seguridad' },
@@ -73,7 +77,13 @@ export default function AdminView({ usuario }: { usuario: AuthUser }) {
   const [drafts, setDrafts] = useState<Record<string, Draft>>({});
   const [nuevo, setNuevo] = useState<(Draft & { id: string })>({ ...nuevoBorrador(), id: '' });
   const [tipos, setTipos] = useState<TipoIncidencia[]>([]);
-  const [tipoNuevo, setTipoNuevo] = useState({ codigo: '', descripcion: '', critica: false });
+  const [tipoNuevo, setTipoNuevo] = useState<{
+    codigo: string; descripcion: string; severidad: SeveridadIncidencia;
+  }>({ codigo: '', descripcion: '', severidad: 'medio' });
+  const [areas, setAreas] = useState<string[]>([]);
+  const [estatusFinales, setEstatusFinales] = useState<string[]>([]);
+  const [nuevaArea, setNuevaArea] = useState('');
+  const [nuevoEstatus, setNuevoEstatus] = useState('');
   const [msg, setMsg] = useState('');
   const [error, setError] = useState('');
   const [ocupado, setOcupado] = useState(false);
@@ -83,13 +93,17 @@ export default function AdminView({ usuario }: { usuario: AuthUser }) {
 
   const cargar = useCallback(async () => {
     try {
-      const [ps, ts] = await Promise.all([
+      const [ps, ts, as, es] = await Promise.all([
         dataService.getPerfiles(),
-        dataService.getTiposIncidencia()
+        dataService.getTiposIncidencia(),
+        dataService.getOpcionesCatalogo('areas_escalamiento'),
+        dataService.getOpcionesCatalogo('estatus_final')
       ]);
       setPerfiles(ps);
       setDrafts(Object.fromEntries(ps.map((p) => [p.id, borrador(p)])));
       setTipos(ts);
+      setAreas(as);
+      setEstatusFinales(es);
       setError('');
     } catch (e) {
       setError(e instanceof Error ? e.message : 'No se pudieron leer los usuarios.');
@@ -253,13 +267,63 @@ export default function AdminView({ usuario }: { usuario: AuthUser }) {
       await dataService.guardarTipoIncidencia({
         codigo: tipoNuevo.codigo.trim().toLowerCase().replace(/\s+/g, '_'),
         descripcion: tipoNuevo.descripcion.trim(),
-        critica: tipoNuevo.critica
+        critica: tipoNuevo.severidad === 'critico',
+        severidad: tipoNuevo.severidad
       });
-      setTipoNuevo({ codigo: '', descripcion: '', critica: false });
+      setTipoNuevo({ codigo: '', descripcion: '', severidad: 'medio' });
       setMsg('Tipo agregado al formulario.');
       await cargar();
     } catch (err) {
       setMsg(err instanceof Error ? err.message : 'No se pudo agregar el tipo.');
+    } finally {
+      setOcupado(false);
+    }
+  }
+
+  async function guardarOpcion(catalogo: CatalogoOpciones, valor: string, original: string) {
+    const limpio = valor.trim();
+    if (!limpio || limpio === original) return;
+    setOcupado(true);
+    setMsg('');
+    try {
+      await dataService.guardarOpcionCatalogo(catalogo, limpio, original);
+      setMsg('Catálogo actualizado.');
+      await cargar();
+    } catch (e) {
+      setMsg(e instanceof Error ? e.message : 'No se pudo actualizar el catálogo.');
+    } finally {
+      setOcupado(false);
+    }
+  }
+
+  async function agregarOpcion(catalogo: CatalogoOpciones, valor: string) {
+    const limpio = valor.trim();
+    if (!limpio) return;
+    setOcupado(true);
+    setMsg('');
+    try {
+      await dataService.guardarOpcionCatalogo(catalogo, limpio);
+      if (catalogo === 'areas_escalamiento') setNuevaArea('');
+      else setNuevoEstatus('');
+      setMsg('Opción agregada.');
+      await cargar();
+    } catch (e) {
+      setMsg(e instanceof Error ? e.message : 'No se pudo agregar la opción.');
+    } finally {
+      setOcupado(false);
+    }
+  }
+
+  async function eliminarOpcion(catalogo: CatalogoOpciones, valor: string) {
+    if (!window.confirm('¿Quitar «' + valor + '» de la lista?')) return;
+    setOcupado(true);
+    setMsg('');
+    try {
+      await dataService.eliminarOpcionCatalogo(catalogo, valor);
+      setMsg('Opción eliminada.');
+      await cargar();
+    } catch (e) {
+      setMsg(e instanceof Error ? e.message : 'No se pudo eliminar la opción.');
     } finally {
       setOcupado(false);
     }
@@ -460,7 +524,7 @@ export default function AdminView({ usuario }: { usuario: AuthUser }) {
         </p>
         <div className="tbl-wrap">
           <table className="tbl">
-            <thead><tr><th>Código</th><th>Descripción</th><th>Crítica</th><th></th></tr></thead>
+            <thead><tr><th>Código</th><th>Descripción</th><th>Severidad</th><th></th></tr></thead>
             <tbody>
               {tipos.map((t, i) => (
                 <tr key={t.codigo}>
@@ -468,8 +532,20 @@ export default function AdminView({ usuario }: { usuario: AuthUser }) {
                   <td><input className="field" style={{ width: 240, height: 30 }} value={t.descripcion}
                     onChange={(e) => setTipos((prev) => prev.map((x, k) => k === i ? { ...x, descripcion: e.target.value } : x))} /></td>
                   <td>
-                    <input type="checkbox" checked={t.critica}
-                      onChange={(e) => setTipos((prev) => prev.map((x, k) => k === i ? { ...x, critica: e.target.checked } : x))} />
+                    <div className="sev-cell">
+                      <span className={'sev-badge sev-' + t.severidad}>
+                        {SEVERIDADES.find((s) => s.value === t.severidad)?.label || t.severidad}
+                      </span>
+                      <select className="field" style={{ width: 130, height: 30 }} value={t.severidad}
+                        onChange={(e) => {
+                          const severidad = e.target.value as SeveridadIncidencia;
+                          setTipos((prev) => prev.map((x, k) => k === i
+                            ? { ...x, severidad, critica: severidad === 'critico' }
+                            : x));
+                        }}>
+                        {SEVERIDADES.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
+                      </select>
+                    </div>
                   </td>
                   <td>
                     <div style={{ display: 'flex', gap: 6 }}>
@@ -490,13 +566,67 @@ export default function AdminView({ usuario }: { usuario: AuthUser }) {
             <input value={tipoNuevo.codigo} onChange={(e) => setTipoNuevo({ ...tipoNuevo, codigo: e.target.value })} /></label>
           <label className="field" style={{ minWidth: 220 }}><span>Descripción</span>
             <input value={tipoNuevo.descripcion} onChange={(e) => setTipoNuevo({ ...tipoNuevo, descripcion: e.target.value })} /></label>
-          <label style={{ display: 'flex', gap: 6, alignItems: 'center', fontSize: 12 }}>
-            <input type="checkbox" checked={tipoNuevo.critica}
-              onChange={(e) => setTipoNuevo({ ...tipoNuevo, critica: e.target.checked })} />
-            Crítica
-          </label>
+          <label className="field" style={{ minWidth: 140 }}><span>Severidad</span>
+            <select value={tipoNuevo.severidad}
+              onChange={(e) => setTipoNuevo({ ...tipoNuevo, severidad: e.target.value as SeveridadIncidencia })}>
+              {SEVERIDADES.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
+            </select></label>
           <button type="submit" className="btn primary" disabled={ocupado}><Icon name="i-plus" />Agregar</button>
         </form>
+      </div>
+
+      <div className="card" style={{ marginTop: 14 }}>
+        <h3>Formularios · catálogos de cierre</h3>
+        <p style={{ fontSize: 12, color: 'var(--muted)', marginBottom: 10 }}>
+          Estas listas alimentan el cierre de incidencias en Bitácoras, la Ficha 360 y las incidencias activas.
+          Puedes renombrar una opción editando el texto y saliendo del campo.
+        </p>
+        <div className="dash-two">
+          <div>
+            <b className="catalog-title">Áreas de escalamiento</b>
+            <div className="catalog-list">
+              {areas.map((a) => (
+                <div key={a} className="catalog-row">
+                  <input className="field" defaultValue={a} disabled={ocupado}
+                    onBlur={(e) => void guardarOpcion('areas_escalamiento', e.target.value, a)}
+                    onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} />
+                  <button type="button" className="btn ghost sm" disabled={ocupado}
+                    onClick={() => void eliminarOpcion('areas_escalamiento', a)}>Quitar</button>
+                </div>
+              ))}
+              {areas.length === 0 && <div className="empty">Sin áreas configuradas.</div>}
+            </div>
+            <div className="catalog-add">
+              <input className="field" placeholder="Nueva área" value={nuevaArea} disabled={ocupado}
+                onChange={(e) => setNuevaArea(e.target.value)}
+                onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void agregarOpcion('areas_escalamiento', nuevaArea); } }} />
+              <button type="button" className="btn primary sm" disabled={ocupado || !nuevaArea.trim()}
+                onClick={() => void agregarOpcion('areas_escalamiento', nuevaArea)}>Agregar</button>
+            </div>
+          </div>
+          <div>
+            <b className="catalog-title">Estatus final del escalamiento</b>
+            <div className="catalog-list">
+              {estatusFinales.map((v) => (
+                <div key={v} className="catalog-row">
+                  <input className="field" defaultValue={v} disabled={ocupado}
+                    onBlur={(e) => void guardarOpcion('estatus_final', e.target.value, v)}
+                    onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} />
+                  <button type="button" className="btn ghost sm" disabled={ocupado}
+                    onClick={() => void eliminarOpcion('estatus_final', v)}>Quitar</button>
+                </div>
+              ))}
+              {estatusFinales.length === 0 && <div className="empty">Sin estatus configurados.</div>}
+            </div>
+            <div className="catalog-add">
+              <input className="field" placeholder="Nuevo estatus" value={nuevoEstatus} disabled={ocupado}
+                onChange={(e) => setNuevoEstatus(e.target.value)}
+                onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void agregarOpcion('estatus_final', nuevoEstatus); } }} />
+              <button type="button" className="btn primary sm" disabled={ocupado || !nuevoEstatus.trim()}
+                onClick={() => void agregarOpcion('estatus_final', nuevoEstatus)}>Agregar</button>
+            </div>
+          </div>
+        </div>
       </div>
     </>
   );

@@ -4,8 +4,10 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, ty
 import { Icon } from './Icons';
 import UnidadCombobox from './UnidadCombobox';
 import { DATOS_CAMBIADOS, dataService, leerFilasCSV } from '@/lib/dataService';
+import { fechaHoraRegistrada } from '@/lib/format';
 import { coordDeUbicacion } from '@/lib/geo';
 import { claveOperador, limpiarNombreOperador, normalizarNumeroEmpleado, vinculacionesPendientes } from '@/lib/vinculacion';
+import { REPORTA_VALORES } from '@/lib/types';
 import type { EstatusPrestamo, Operador, Permisos, PrestamoMaterial, Semaforo, TipoIncidencia, Unidad } from '@/lib/types';
 
 type Orden = 'nombre' | 'incidencias' | 'abiertas' | 'puntaje';
@@ -99,15 +101,13 @@ function ahoraLocal() {
   };
 }
 
-/** Fecha y hora legibles de la última incidencia registrada. */
+/**
+ * Fecha y hora exactas de la última incidencia.
+ * Las fechas del sistema se construyen en UTC, así que se leen igual para no
+ * desplazar la hora que está guardada en la base de datos.
+ */
 function fechaHoraMX(valor: string): string {
-  if (!valor) return '—';
-  const d = new Date(valor);
-  if (Number.isNaN(d.getTime())) return valor;
-  return d.toLocaleString('es-MX', {
-    day: '2-digit', month: '2-digit', year: 'numeric',
-    hour: '2-digit', minute: '2-digit'
-  });
+  return fechaHoraRegistrada(valor);
 }
 
 function inicialIncidencia(): IncidenciaForm {
@@ -213,6 +213,7 @@ export default function BitacorasView({ onOpen, permisos }: {
 }) {
   const [rows, setRows] = useState<Operador[]>([]);
   const [unidades, setUnidades] = useState<Unidad[]>([]);
+  const [remolques, setRemolques] = useState<Unidad[]>([]);
   const [q, setQ] = useState('');
   const [sem, setSem] = useState<Semaforo | 'todos'>('todos');
   const [orden, setOrden] = useState<Orden>('incidencias');
@@ -254,10 +255,15 @@ export default function BitacorasView({ onOpen, permisos }: {
   const menuOperadorRef = useRef<HTMLDivElement | null>(null);
 
   const cargar = useCallback(async (vivo: () => boolean = () => true) => {
-    const [ops, uns] = await Promise.all([dataService.getOperadores(), dataService.getUnidades()]);
+    const [ops, uns, rems] = await Promise.all([
+      dataService.getOperadores(),
+      dataService.getUnidades(),
+      dataService.getRemolques().catch(() => [] as Unidad[])
+    ]);
     if (vivo()) {
       setRows([...ops]);
       setUnidades([...uns]);
+      setRemolques([...rems]);
     }
   }, []);
 
@@ -317,15 +323,30 @@ export default function BitacorasView({ onOpen, permisos }: {
     .filter((u) => /^T/i.test((u.id_eco || '').trim()))
     .sort((a, b) => a.id_eco.localeCompare(b.id_eco)), [unidades]);
 
-  const unidadesR = useMemo(() => unidades
-    .filter((u) => /^R/i.test((u.id_eco || '').trim()))
-    .sort((a, b) => a.id_eco.localeCompare(b.id_eco)), [unidades]);
+  /** Remolques reales de la base; si la tabla no existe se usan los ECO R de Unidades. */
+  const unidadesR = useMemo(() => {
+    const mapa = new Map<string, Unidad>();
+    remolques.forEach((u) => {
+      const eco = (u.id_eco || '').trim();
+      if (eco) mapa.set(eco.toUpperCase(), u);
+    });
+    unidades
+      .filter((u) => /^R/i.test((u.id_eco || '').trim()))
+      .forEach((u) => {
+        const eco = (u.id_eco || '').trim();
+        if (eco && !mapa.has(eco.toUpperCase())) mapa.set(eco.toUpperCase(), u);
+      });
+    return Array.from(mapa.values())
+      .sort((a, b) => (a.id_eco || '').localeCompare(b.id_eco || ''));
+  }, [remolques, unidades]);
 
   const activos = rows.length;
   const verdes = rows.filter((r) => r.semaforo === 'verde').length;
   const amarillos = rows.filter((r) => r.semaforo === 'amarillo').length;
   const rojo = rows.filter((r) => r.semaforo === 'rojo').length;
   const conceptos = tipos.length ? tipos.map((t) => t.descripcion) : CONCEPTOS;
+  const esSisSodisa = incForm.quien_detecta === 'SIS' || incForm.quien_detecta === 'Sodisa';
+  const totalAbiertas = rows.reduce((n, r) => n + (r.abiertas || 0), 0);
 
   function abrirOperador() {
     setOpForm({ nombre: '', numero: '', error: '', guardando: false });
@@ -775,7 +796,8 @@ export default function BitacorasView({ onOpen, permisos }: {
         coordenadas: incForm.coordenadas.trim(),
         lat,
         lng,
-        contesto: incForm.contesto ? 'SI' : 'NO',
+        // ¿Contestó? solo aplica cuando reportan SIS o Sodisa.
+        contesto: esSisSodisa ? (incForm.contesto ? 'SI' : 'NO') : undefined,
         quien_detecta: incForm.quien_detecta || undefined,
         comentarios: incForm.comentarios.trim(),
         corredor: incForm.ubicacion.trim(),
@@ -793,63 +815,83 @@ export default function BitacorasView({ onOpen, permisos }: {
 
   return (
     <>
-      <div className="kpis">
-        <div className="kpi"><small>Operadores activos</small><b>{activos}</b></div>
-        <div className="kpi"><small>Operadores en verde</small><b>{verdes}</b></div>
-        <div className="kpi warn"><small>Operadores en amarillo</small><b>{amarillos}</b></div>
-        <div className="kpi danger"><small>Operadores en rojo</small><b>{rojo}</b></div>
+      <div className="kpis bitacoras-kpis">
+        <div className="kpi">
+          <small>Operadores activos</small><b>{activos}</b>
+          <small>{totalAbiertas} incidencia(s) abierta(s)</small>
+        </div>
+        <div className="kpi ok">
+          <small>Operadores en verde</small><b>{verdes}</b>
+          <small>Sin incidencias recientes</small>
+        </div>
+        <div className="kpi warn">
+          <small>Operadores en amarillo</small><b>{amarillos}</b>
+          <small>Requieren seguimiento</small>
+        </div>
+        <div className="kpi danger">
+          <small>Operadores en rojo</small><b>{rojo}</b>
+          <small>Atención inmediata</small>
+        </div>
       </div>
 
-      <div style={{ display: 'flex', gap: 10, marginBottom: 14, flexWrap: 'wrap' }}>
-        <label className="field" style={{ flex: 1, minWidth: 200 }}>
-          <Icon name="i-search" />
-          <input placeholder="Buscar operador, ID o unidad" value={q} onChange={(e) => setQ(e.target.value)} />
-        </label>
-        <span className={'chip' + (sem === 'todos' ? ' on' : '')} onClick={() => setSem('todos')}>Todos</span>
-        <span className={'chip' + (sem === 'rojo' ? ' on' : '')} onClick={() => setSem('rojo')}>Rojo</span>
-        <span className={'chip' + (sem === 'amarillo' ? ' on' : '')} onClick={() => setSem('amarillo')}>Amarillo</span>
-        <span className={'chip' + (sem === 'verde' ? ' on' : '')} onClick={() => setSem('verde')}>Verde</span>
-        <label className="field" style={{ minWidth: 170 }}>
-          Orden
-          <select value={orden} onChange={(e) => setOrden(e.target.value as Orden)}
-            style={{ border: 'none', background: 'none', outline: 'none', flex: 1 }}>
-            <option value="incidencias">Incidencias</option>
-            <option value="abiertas">Abiertas</option>
-            <option value="puntaje">Puntaje</option>
-            <option value="nombre">Nombre</option>
-          </select>
-        </label>
-        {permisos.puede_editar && (
-        <div ref={menuOperadorRef} style={{ position: 'relative' }}>
-          <button type="button" className="btn primary" onClick={() => setMenuOperador((v) => !v)} disabled={subiendo}>
-            <Icon name="i-plus" />{subiendo ? 'Subiendo CSV…' : 'Nuevo operador'}
-          </button>
-          {menuOperador && (
-            <div role="menu" style={{
-              position: 'absolute', right: 0, top: 'calc(100% + 6px)', zIndex: 40,
-              background: 'var(--panel)', border: '1px solid var(--line)', borderRadius: 12,
-              boxShadow: '0 12px 30px rgba(0,0,0,.18)', minWidth: 200, padding: 6,
-              display: 'grid', gap: 4
-            }}>
-              <button type="button" className="btn ghost" style={{ justifyContent: 'flex-start' }}
-                onClick={() => { setMenuOperador(false); abrirOperador(); }}>
-                Crear
-              </button>
-              <button type="button" className="btn ghost" style={{ justifyContent: 'flex-start' }}
-                onClick={() => { setMenuOperador(false); archivoOperadores.current?.click(); }}>
-                Subir CSV
-              </button>
-              <button type="button" className="btn ghost" style={{ justifyContent: 'flex-start' }}
-                onClick={() => { setMenuOperador(false); void vincularIncidenciasExistentes(true); }}
-                disabled={vinculando}>
-                {vinculando ? 'Vinculando…' : 'Vincular incidencias'}
-              </button>
-            </div>
+      <div className="card bitacoras-toolbar">
+        <div className="bt-toolbar-row">
+          <label className="field bt-search">
+            <Icon name="i-search" />
+            <input placeholder="Buscar operador, ID o unidad" value={q} onChange={(e) => setQ(e.target.value)} />
+          </label>
+          <div className="bt-chips">
+            {(['todos', 'rojo', 'amarillo', 'verde'] as const).map((s) => (
+              <span key={s} className={'chip' + (sem === s ? ' on' : '')} onClick={() => setSem(s)}>
+                {s === 'todos' ? 'Todos' : s[0].toUpperCase() + s.slice(1)}
+              </span>
+            ))}
+          </div>
+          <label className="field bt-order">
+            <span>Orden</span>
+            <select value={orden} onChange={(e) => setOrden(e.target.value as Orden)}>
+              <option value="incidencias">Incidencias</option>
+              <option value="abiertas">Abiertas</option>
+              <option value="puntaje">Puntaje</option>
+              <option value="nombre">Nombre</option>
+            </select>
+          </label>
+          {permisos.puede_editar && (
+          <div ref={menuOperadorRef} style={{ position: 'relative' }}>
+            <button type="button" className="btn primary" onClick={() => setMenuOperador((v) => !v)} disabled={subiendo}>
+              <Icon name="i-plus" />{subiendo ? 'Subiendo CSV…' : 'Nuevo operador'}
+            </button>
+            {menuOperador && (
+              <div role="menu" style={{
+                position: 'absolute', right: 0, top: 'calc(100% + 6px)', zIndex: 40,
+                background: 'var(--panel)', border: '1px solid var(--line)', borderRadius: 12,
+                boxShadow: '0 12px 30px rgba(0,0,0,.18)', minWidth: 200, padding: 6,
+                display: 'grid', gap: 4
+              }}>
+                <button type="button" className="btn ghost" style={{ justifyContent: 'flex-start' }}
+                  onClick={() => { setMenuOperador(false); abrirOperador(); }}>
+                  Crear
+                </button>
+                <button type="button" className="btn ghost" style={{ justifyContent: 'flex-start' }}
+                  onClick={() => { setMenuOperador(false); archivoOperadores.current?.click(); }}>
+                  Subir CSV
+                </button>
+                <button type="button" className="btn ghost" style={{ justifyContent: 'flex-start' }}
+                  onClick={() => { setMenuOperador(false); void vincularIncidenciasExistentes(true); }}
+                  disabled={vinculando}>
+                  {vinculando ? 'Vinculando…' : 'Vincular incidencias'}
+                </button>
+              </div>
+            )}
+            <input ref={archivoOperadores} type="file" accept=".csv,text/csv"
+              style={{ display: 'none' }} onChange={importarOperadores} />
+          </div>
           )}
-          <input ref={archivoOperadores} type="file" accept=".csv,text/csv"
-            style={{ display: 'none' }} onChange={importarOperadores} />
         </div>
-        )}
+        <div className="bt-toolbar-meta">
+          <span><b>{filtradas.length}</b> de <b>{rows.length}</b> operadores visibles</span>
+          <span>Semáforo calculado con incidencias del mes y abiertas</span>
+        </div>
       </div>
 
       {resultadoImport && (
@@ -877,9 +919,10 @@ export default function BitacorasView({ onOpen, permisos }: {
             [r.contacto, r.parentesco].filter(Boolean).join(' · '),
             r.material ? 'Material: ' + r.material : ''
           ].filter(Boolean).join(' · ');
+          const nombreVisible = limpiarNombreOperador(r.nombre) || r.nombre || 'Sin nombre';
           return (
-            <article key={r.id} className="operator-card" role="button" tabIndex={0}
-              aria-label={'Abrir ficha 360 de ' + r.nombre}
+            <article key={r.id} className={'operator-card is-' + r.semaforo} role="button" tabIndex={0}
+              aria-label={'Abrir ficha 360 de ' + nombreVisible}
               onClick={() => onOpen(r.id)}
               onKeyDown={(e) => {
                 if (e.target !== e.currentTarget) return;
@@ -891,10 +934,10 @@ export default function BitacorasView({ onOpen, permisos }: {
               <header className="operator-card__header">
                 <div className="operator-card__identity">
                   <div className="operator-card__avatar" aria-hidden="true">
-                    <span>{inicialesDe(r.nombre)}</span>
+                    <span>{inicialesDe(nombreVisible)}</span>
                   </div>
                   <div className="operator-card__title-group">
-                    <h3 className="operator-card__name">{r.nombre}</h3>
+                    <h3 className="operator-card__name">{nombreVisible}</h3>
                     <p className="operator-card__subtitle" title="Última unidad reportada">
                       {r.unidad ? 'Última unidad: ' + r.unidad : 'Sin unidad reportada'}
                     </p>
@@ -903,33 +946,38 @@ export default function BitacorasView({ onOpen, permisos }: {
                 {badgeSem(r.semaforo)}
               </header>
 
+              <section className="operator-card__stats" aria-label="Indicadores del operador">
+                <div><b>{r.incidenciasMes}</b><small>Inc. mes</small></div>
+                <div><b>{r.abiertas}</b><small>Abiertas</small></div>
+                <div><b>{r.puntaje}</b><small>Puntaje</small></div>
+              </section>
+
               <section className="operator-card__contact" aria-label="Resumen actual del operador">
                 <p className="operator-card__contact-line">
-                  Inc. mes: {r.incidenciasMes}
+                  <span>ID {r.id}</span>
+                  <span className="operator-card__dot">·</span>
+                  <span>Última: {fechaHoraMX(r.ultimaIncidencia)}</span>
                 </p>
-                <p className="operator-card__contact-line">
-                  ID {r.id} · Última: {fechaHoraMX(r.ultimaIncidencia)}
-                </p>
-                <p className="operator-card__contact-line">{contacto || '—'}</p>
+                <p className="operator-card__contact-line">{contacto || 'Sin datos de contacto'}</p>
               </section>
 
               <footer className="operator-card__actions">
                 {permisos.puede_editar && (
                   <>
                     <button type="button" className="operator-card__action is-alert"
-                      aria-label={'Nueva incidencia para ' + r.nombre}
+                      aria-label={'Nueva incidencia para ' + nombreVisible}
                       title="Registrar incidencia"
                       onClick={(e) => { e.stopPropagation(); abrirIncidencia(r); }}>
                       <Icon name="i-alert" />
                     </button>
                     <button type="button" className="operator-card__action"
-                      aria-label={'Préstamo de material para ' + r.nombre}
+                      aria-label={'Préstamo de material para ' + nombreVisible}
                       title="Préstamo de material"
                       onClick={(e) => { e.stopPropagation(); void abrirPrestamo(r); }}>
                       <Icon name="i-wrench" />
                     </button>
                     <button type="button" className="operator-card__action"
-                      aria-label={'Editar datos de ' + r.nombre}
+                      aria-label={'Editar datos de ' + nombreVisible}
                       title="Editar datos del operador"
                       onClick={(e) => { e.stopPropagation(); abrirEdicion(r); }}>
                       <Icon name="i-edit" />
@@ -979,7 +1027,7 @@ export default function BitacorasView({ onOpen, permisos }: {
             <div className="modal-head">
               <div>
                 <h3>Editar operador</h3>
-                <p>{modal.operador.nombre} · Numero de empleado {modal.operador.id}</p>
+                <p>{limpiarNombreOperador(modal.operador.nombre) || modal.operador.nombre} · Numero de empleado {modal.operador.id}</p>
               </div>
               <button type="button" className="modal-close" aria-label="Cerrar" onClick={cerrar}>×</button>
             </div>
@@ -1021,7 +1069,7 @@ export default function BitacorasView({ onOpen, permisos }: {
             <div className="modal-head">
               <div>
                 <h3>Préstamo de material</h3>
-                <p>{modal.operador.nombre} · Numero de empleado {modal.operador.id}</p>
+                <p>{limpiarNombreOperador(modal.operador.nombre) || modal.operador.nombre} · Numero de empleado {modal.operador.id}</p>
               </div>
               <button type="button" className="modal-close" aria-label="Cerrar" onClick={cerrar}>×</button>
             </div>
@@ -1035,7 +1083,7 @@ export default function BitacorasView({ onOpen, permisos }: {
                 <>
                   <div className="modal-field">
                     <label>Operador</label>
-                    <input value={modal.operador.nombre} readOnly />
+                    <input value={limpiarNombreOperador(modal.operador.nombre) || modal.operador.nombre} readOnly />
                   </div>
                   <div className="modal-field">
                     <label>No. Empleado</label>
@@ -1065,7 +1113,7 @@ export default function BitacorasView({ onOpen, permisos }: {
                 <>
                   <div className="modal-field">
                     <label>Operador</label>
-                    <input value={modal.operador.nombre} readOnly />
+                    <input value={limpiarNombreOperador(modal.operador.nombre) || modal.operador.nombre} readOnly />
                   </div>
                   <div className="modal-field">
                     <label>No. Empleado</label>
@@ -1142,7 +1190,7 @@ export default function BitacorasView({ onOpen, permisos }: {
                 <>
                   <div className="modal-field">
                     <label>Operador</label>
-                    <input value={modal.operador.nombre} readOnly />
+                    <input value={limpiarNombreOperador(modal.operador.nombre) || modal.operador.nombre} readOnly />
                   </div>
                   <div className="modal-field">
                     <label>No. Empleado</label>
@@ -1263,7 +1311,7 @@ export default function BitacorasView({ onOpen, permisos }: {
             <div className="modal-head">
               <div>
                 <h3>Nueva incidencia</h3>
-                <p>{modal.operador.nombre} · Numero de empleado {modal.operador.id}</p>
+                <p>{limpiarNombreOperador(modal.operador.nombre) || modal.operador.nombre} · Numero de empleado {modal.operador.id}</p>
               </div>
               <button type="button" className="modal-close" aria-label="Cerrar" onClick={cerrar}>×</button>
             </div>
@@ -1335,24 +1383,32 @@ export default function BitacorasView({ onOpen, permisos }: {
                   onChange={(e) => setIncForm((f) => ({ ...f, coordenadas: e.target.value, error: '' }))} />
               </div>
               <div className="modal-field">
-                <label htmlFor="incContesto">¿Contestó?</label>
-                <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 13, height: 42 }}>
-                  <input id="incContesto" type="checkbox" checked={incForm.contesto}
-                    onChange={(e) => setIncForm((f) => ({ ...f, contesto: e.target.checked, error: '' }))} />
-                  Marcado = SI · en blanco = NO
-                </label>
-              </div>
-              <div className="modal-field">
-                <label htmlFor="incDetecta">Quien reporta</label>
+                <label htmlFor="incDetecta">Quién reporta</label>
                 <select id="incDetecta" value={incForm.quien_detecta}
-                  onChange={(e) => setIncForm((f) => ({ ...f, quien_detecta: e.target.value, error: '' }))}>
+                  onChange={(e) => {
+                    const quien = e.target.value;
+                    setIncForm((f) => ({
+                      ...f,
+                      quien_detecta: quien,
+                      contesto: quien === 'SIS' || quien === 'Sodisa' ? f.contesto : false,
+                      error: ''
+                    }));
+                  }}>
                   <option value="">Sin dato</option>
-                  <option value="SIS">SIS</option>
-                  <option value="Sodisa">Sodisa</option>
-                  <option value="Operador">Operador</option>
-                  <option value="Externo">Externo</option>
+                  {REPORTA_VALORES.map((v) => <option key={v} value={v}>{v}</option>)}
                 </select>
+                <small style={{ color: 'var(--muted)' }}>SIS y Sodisa habilitan ¿Contestó?</small>
               </div>
+              {esSisSodisa && (
+                <div className="modal-field">
+                  <label htmlFor="incContesto">¿Contestó?</label>
+                  <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 13, height: 42 }}>
+                    <input id="incContesto" type="checkbox" checked={incForm.contesto}
+                      onChange={(e) => setIncForm((f) => ({ ...f, contesto: e.target.checked, error: '' }))} />
+                    Marcado = SI · en blanco = NO
+                  </label>
+                </div>
+              )}
 
               <div className="modal-field modal-full">
                 <label htmlFor="incComentarios">Comentarios</label>
