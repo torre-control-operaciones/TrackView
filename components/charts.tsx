@@ -146,7 +146,7 @@ export function VisibilityTrend({
           <g key={g}>
             <line x1={pad.left} x2={pad.left + w} y1={y(g)} y2={y(g)}
               stroke="#E4E8F2" strokeWidth={1} />
-            <text x={pad.left - 2} y={y(g) + 3} textAnchor="end" fontSize="8" fill="#6B7497">{g}</text>
+            <text x={pad.left - 2} y={y(g) + 3} textAnchor="end" fontSize="7" fill="#6B7497">{g}</text>
           </g>
         ))}
         <line x1={pad.left} x2={pad.left + w} y1={y(meta)} y2={y(meta)}
@@ -161,10 +161,10 @@ export function VisibilityTrend({
             </circle>
             {(data.length <= 10 || i % 2 === 0 || i === data.length - 1) && (
               <>
-                <text x={x(i)} y={y(d.value) - 8} textAnchor="middle" fontSize="9" fontWeight="700" fill="#16204A">
+                <text x={x(i)} y={y(d.value) - 8} textAnchor="middle" fontSize="7.5" fontWeight="700" fill="#16204A">
                   {d.value}%
                 </text>
-                <text x={x(i)} y={alto - 6} textAnchor="middle" fontSize="9" fill="#6B7497">
+                <text x={x(i)} y={alto - 6} textAnchor="middle" fontSize="6.5" fill="#6B7497">
                   {d.label}
                 </text>
               </>

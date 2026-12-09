@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import { Icon } from './Icons';
 import { DATOS_CAMBIADOS, dataService } from '@/lib/dataService';
+import type { TablaUnidad } from '@/lib/dataService';
 import type { DatosUnidad, Rol, Unidad } from '@/lib/types';
 
 /** Acepta enlaces directos y convierte los enlaces de Google Drive en una imagen visible. */
@@ -43,10 +44,33 @@ async function comprimir(file: File): Promise<string> {
 /** Tipo real de la unidad: usa T.P cuando existe y, si no, el prefijo del ECO. */
 function tipoUnidad(u: Unidad): 'T' | 'R' {
   const t = (u.tipo || '').trim().toLowerCase();
-  if (t.includes('remolq') || t === 'r' || t === 'remolque') return 'R';
+  if (t.includes('remolq') || t === 'r') return 'R';
   if (t.includes('tract') || t === 't') return 'T';
   return /^R/i.test((u.id_eco || '').trim()) ? 'R' : 'T';
 }
+
+/** Estatus operativo: Inactiva agrupa pérdida total, corralón e inactiva. */
+function esInactiva(u: Unidad) {
+  const t = (u.estatus || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase();
+  return t.includes('inactiv') || t.includes('perdida total') || t.includes('corralon');
+}
+
+function estadoVisible(u: Unidad): 'Activa' | 'Inactiva' {
+  return esInactiva(u) ? 'Inactiva' : 'Activa';
+}
+
+function tablaDe(u: Unidad): TablaUnidad {
+  return tipoUnidad(u) === 'R' ? 'Remolques' : 'Unidades';
+}
+
+function claveEco(valor: string) {
+  return (valor || '').trim().toUpperCase();
+}
+
+type UnidadLista = Unidad & { origen: TablaUnidad };
 
 type FormUnidad = DatosUnidad & { error: string; guardando: boolean };
 type CampoUnidad = Exclude<keyof FormUnidad, 'error' | 'guardando'>;
@@ -64,9 +88,10 @@ export default function UnidadesView({ rol, usuario, puedeEditar = false, tipoFi
   tipoFiltro?: 'todas' | 'T' | 'R';
 }) {
   const [unidades, setUnidades] = useState<Unidad[]>([]);
+  const [remolques, setRemolques] = useState<Unidad[]>([]);
   const [q, setQ] = useState('');
-  const [estatus, setEstatus] = useState('Todos');
-  const [sel, setSel] = useState<Unidad | null>(null);
+  const [estatus, setEstatus] = useState<'Todos' | 'Activa' | 'Inactiva'>('Todos');
+  const [sel, setSel] = useState<UnidadLista | null>(null);
   const [msg, setMsg] = useState('');
   const [error, setError] = useState('');
   const [menu, setMenu] = useState(false);
@@ -78,12 +103,17 @@ export default function UnidadesView({ rol, usuario, puedeEditar = false, tipoFi
   const archivoRef = useRef<HTMLInputElement | null>(null);
 
   const cargar = useCallback(async (vivo: () => boolean = () => true) => {
-    try {
-      const d = await dataService.getUnidades();
-      if (vivo()) { setUnidades(d); setError(''); }
-    } catch (e) {
-      if (vivo()) setError(e instanceof Error ? e.message : String(e));
-    }
+    const resultados = await Promise.allSettled([
+      dataService.getUnidades(),
+      dataService.getRemolques()
+    ]);
+    if (!vivo()) return;
+    const errores: string[] = [];
+    if (resultados[0].status === 'fulfilled') setUnidades(resultados[0].value);
+    else errores.push(resultados[0].reason instanceof Error ? resultados[0].reason.message : String(resultados[0].reason));
+    if (resultados[1].status === 'fulfilled') setRemolques(resultados[1].value);
+    else errores.push(resultados[1].reason instanceof Error ? resultados[1].reason.message : String(resultados[1].reason));
+    setError(errores.join(' · '));
   }, []);
 
   useEffect(() => {
@@ -106,25 +136,47 @@ export default function UnidadesView({ rol, usuario, puedeEditar = false, tipoFi
     return () => document.removeEventListener('mousedown', fuera);
   }, [menu]);
 
-  const filtradas = useMemo(() => unidades.filter((u) => {
+  /** Une tractos y remolques sin duplicar por ECO. */
+  const todas = useMemo(() => {
+    const mapa = new Map<string, UnidadLista>();
+    unidades.forEach((u) => {
+      const k = claveEco(u.id_eco) || 'U-' + u.id_eco;
+      if (!mapa.has(k)) mapa.set(k, { ...u, origen: tablaDe(u) });
+    });
+    remolques.forEach((u) => {
+      const k = claveEco(u.id_eco) || 'R-' + u.id_eco;
+      const actual = mapa.get(k);
+      if (!actual) mapa.set(k, { ...u, tipo: u.tipo || 'Remolque', origen: 'Remolques' });
+      else mapa.set(k, { ...u, origen: 'Remolques', tipo: u.tipo || 'Remolque' });
+    });
+    return Array.from(mapa.values()).sort((a, b) =>
+      (a.id_eco || '').localeCompare(b.id_eco || '', 'es', { numeric: true }));
+  }, [unidades, remolques]);
+
+  const filtradas = useMemo(() => todas.filter((u) => {
     const texto = q.trim().toLowerCase();
-    const okTexto = !texto || [u.id_eco, u.placas, u.marca, u.modelo, u.proveedor, u.tipo].some((v) => (v || '').toLowerCase().includes(texto));
-    const okEstatus = estatus === 'Todos' || u.estatus === estatus;
+    const okTexto = !texto || [u.id_eco, u.placas, u.marca, u.modelo, u.proveedor, u.tipo]
+      .some((v) => (v || '').toLowerCase().includes(texto));
+    const okEstatus = estatus === 'Todos' || estadoVisible(u) === estatus;
     const okTipo = tipoFiltro === 'todas' || tipoUnidad(u) === tipoFiltro;
     return okTexto && okEstatus && okTipo;
-  }), [unidades, q, estatus, tipoFiltro]);
+  }), [todas, q, estatus, tipoFiltro]);
 
-  const tractos = unidades.filter((u) => tipoUnidad(u) === 'T').length;
-  const remolques = unidades.filter((u) => tipoUnidad(u) === 'R').length;
+  const tractos = todas.filter((u) => tipoUnidad(u) === 'T').length;
+  const totalRemolques = todas.filter((u) => tipoUnidad(u) === 'R').length;
+  const inactivas = todas.filter(esInactiva).length;
 
   async function subir(e: ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     if (!file || !sel) return;
     try {
       const data = await comprimir(file);
-      await dataService.guardarFotoUnidad(sel.id_eco, data);
+      await dataService.guardarFotoUnidad(sel.id_eco, data, sel.origen);
       setSel({ ...sel, foto: data });
-      setUnidades((prev) => prev.map((u) => u.id_eco === sel.id_eco ? { ...u, foto: data } : u));
+      const actualizar = (lista: Unidad[]) => lista.map((u) =>
+        claveEco(u.id_eco) === claveEco(sel.id_eco) ? { ...u, foto: data } : u);
+      if (sel.origen === 'Remolques') setRemolques(actualizar);
+      else setUnidades(actualizar);
       setMsg('Foto guardada (comprimida a 150 KB o menos).');
     } catch (error) {
       setMsg(error instanceof Error ? error.message : 'No se pudo guardar la foto.');
@@ -167,6 +219,10 @@ export default function UnidadesView({ rol, usuario, puedeEditar = false, tipoFi
       return;
     }
     setForm((f) => ({ ...f, error: '', guardando: true }));
+    const tipoTexto = form.tipo.trim() || 'Tracto';
+    const destino: TablaUnidad = /remolq/i.test(tipoTexto) || /^R[\s-]/i.test(form.id_eco.trim())
+      ? 'Remolques'
+      : 'Unidades';
     try {
       await dataService.guardarUnidad({
         id_eco: form.id_eco.trim(),
@@ -177,10 +233,10 @@ export default function UnidadesView({ rol, usuario, puedeEditar = false, tipoFi
         n_motor: form.n_motor.trim(),
         placas: form.placas.trim(),
         poliza: form.poliza.trim(),
-        tipo: form.tipo.trim(),
+        tipo: tipoTexto,
         estatus: form.estatus.trim(),
         documentos: form.documentos.trim()
-      });
+      }, destino);
       await cargar();
       setModal(null);
       setMsg(modal?.editando ? 'Unidad actualizada.' : 'Unidad agregada.');
@@ -198,9 +254,10 @@ export default function UnidadesView({ rol, usuario, puedeEditar = false, tipoFi
     if (!archivo) return;
     setSubiendo(true);
     setCsvMsg('Leyendo ' + archivo.name + '…');
+    const destino: TablaUnidad = tipoFiltro === 'R' ? 'Remolques' : 'Unidades';
     try {
       const texto = await archivo.text();
-      const r = await dataService.importarCarga('Unidades', texto);
+      const r = await dataService.importarCarga(destino, texto);
       await cargar();
       setCsvMsg(
         (r.insertados || 0) + ' nueva(s)' +
@@ -216,29 +273,35 @@ export default function UnidadesView({ rol, usuario, puedeEditar = false, tipoFi
     }
   }
 
+  const etiquetaTipo = tipoFiltro === 'R' ? 'Remolques' : tipoFiltro === 'T' ? 'Tractos' : 'Unidades y remolques';
+
   return (
     <>
       <div className="kpis">
-        <div className="kpi"><small>Unidades registradas</small><b>{unidades.length}</b></div>
-        <div className="kpi"><small>Unidades (tractos)</small><b>{tractos}</b></div>
-        <div className="kpi"><small>Remolques</small><b>{remolques}</b></div>
-        <div className="kpi"><small>En taller</small><b>{unidades.filter((u) => u.estatus === 'En taller').length}</b></div>
+        <div className="kpi"><small>{etiquetaTipo}</small><b>{filtradas.length}</b>
+          <small style={{ color: 'var(--muted)' }}>según los filtros activos</small></div>
+        <div className="kpi"><small>Tractos</small><b>{tractos}</b>
+          <small style={{ color: 'var(--muted)' }}>tabla Unidades</small></div>
+        <div className="kpi"><small>Remolques</small><b>{totalRemolques}</b>
+          <small style={{ color: 'var(--muted)' }}>tabla Remolques</small></div>
+        <div className="kpi danger"><small>Inactivas</small><b>{inactivas}</b>
+          <small style={{ color: 'var(--muted)' }}>inactiva, pérdida total y corralón</small></div>
       </div>
 
-      {(error || unidades.length === 0) && (
+      {error && (
         <div className="demo-note" style={{ marginBottom: 12 }}>
-          Diagnóstico · usuario: {usuario?.email || 'sin sesión'} · id: {usuario?.id || '—'} · unidades cargadas: {unidades.length}
-          {error ? ` · error: ${error}` : ''}
+          Diagnóstico · usuario: {usuario?.email || 'sin sesión'} · {error}
         </div>
       )}
 
-      <div style={{ display: 'flex', gap: 10, marginBottom: 14, flexWrap: 'wrap' }}>
+      <div className="unidades-toolbar">
         <label className="field" style={{ flex: 1, minWidth: 220 }}>
           <Icon name="i-search" />
           <input placeholder="Buscar ECO, placas, marca o modelo" value={q} onChange={(e) => setQ(e.target.value)} />
         </label>
-        {['Todos', 'Activa', 'En taller'].map((s) => (
-          <span key={s} className={'chip' + (estatus === s ? ' on' : '')} style={{ cursor: 'pointer' }} onClick={() => setEstatus(s)}>{s}</span>
+        {(['Todos', 'Activa', 'Inactiva'] as const).map((s) => (
+          <span key={s} className={'chip' + (estatus === s ? ' on' : '')} style={{ cursor: 'pointer' }}
+            onClick={() => setEstatus(s)}>{s}</span>
         ))}
         {puedeEditar && (
           <div ref={menuRef} style={{ position: 'relative' }}>
@@ -258,7 +321,7 @@ export default function UnidadesView({ rol, usuario, puedeEditar = false, tipoFi
                 </button>
                 <button type="button" className="btn ghost" style={{ justifyContent: 'flex-start' }}
                   onClick={() => { setMenu(false); archivoRef.current?.click(); }}>
-                  Subir CSV
+                  Subir CSV {tipoFiltro === 'R' ? 'de remolques' : 'de unidades'}
                 </button>
               </div>
             )}
@@ -289,7 +352,7 @@ export default function UnidadesView({ rol, usuario, puedeEditar = false, tipoFi
                   <td>{u.id_eco}</td><td>{u.proveedor}</td><td>{u.marca}</td><td>{u.modelo}</td>
                   <td>{u.placas}</td>
                   <td>{u.tipo || (tipoUnidad(u) === 'R' ? 'Remolque' : 'Tracto')}</td>
-                  <td><span className={u.estatus === 'Activa' ? 'badge g' : 'badge a'}>{u.estatus}</span></td>
+                  <td><span className={esInactiva(u) ? 'badge r' : 'badge g'}>{estadoVisible(u)}</span></td>
                   <td>
                     {u.documentos
                       ? <a href={u.documentos} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()}>Ver</a>
@@ -313,7 +376,10 @@ export default function UnidadesView({ rol, usuario, puedeEditar = false, tipoFi
       ) : (
         <div className="card">
           <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, marginBottom: 12, flexWrap: 'wrap' }}>
-            <h3 style={{ fontSize: 18, color: 'var(--navy)' }}>Unidad {sel.id_eco}</h3>
+            <div>
+              <h3 style={{ fontSize: 18, color: 'var(--navy)' }}>Unidad {sel.id_eco}</h3>
+              <p className="card-hint">{sel.origen === 'Remolques' ? 'Remolque' : 'Tracto'} · {estadoVisible(sel)}</p>
+            </div>
             <div style={{ display: 'flex', gap: 8 }}>
               {puedeEditar && (
                 <button className="btn ghost" onClick={() => abrirEdicion(sel)}>
@@ -382,7 +448,14 @@ export default function UnidadesView({ rol, usuario, puedeEditar = false, tipoFi
               </div>
               <div className="modal-field">
                 <label htmlFor="uniTipo">T.P</label>
-                <input id="uniTipo" value={form.tipo} onChange={(e) => campo('tipo', e.target.value)} />
+                <select id="uniTipo" value={/remolq/i.test(form.tipo) ? 'Remolque' : 'Tracto'}
+                  onChange={(e) => campo('tipo', e.target.value)}>
+                  <option value="Tracto">Tracto</option>
+                  <option value="Remolque">Remolque</option>
+                </select>
+                <small style={{ color: 'var(--muted)' }}>
+                  Se guarda en {/remolq/i.test(form.tipo) ? 'Remolques' : 'Unidades'}.
+                </small>
               </div>
               <div className="modal-field">
                 <label htmlFor="uniProveedor">Proveedor</label>
@@ -392,8 +465,9 @@ export default function UnidadesView({ rol, usuario, puedeEditar = false, tipoFi
                 <label htmlFor="uniEstatus">Estatus</label>
                 <select id="uniEstatus" value={form.estatus} onChange={(e) => campo('estatus', e.target.value)}>
                   <option value="Activa">Activa</option>
-                  <option value="En taller">En taller</option>
                   <option value="Inactiva">Inactiva</option>
+                  <option value="Pérdida total">Pérdida total</option>
+                  <option value="Corralón">Corralón</option>
                 </select>
               </div>
               <div className="modal-field">

@@ -9,6 +9,7 @@ import MapaCalor, { type PuntoMapa } from './MapaCalor';
 import { coordDeUbicacion } from '@/lib/geo';
 import { DATOS_CAMBIADOS, dataService } from '@/lib/dataService';
 import type { Camara, Estadia, EventoVelocidad, Incidencia, Seguimiento } from '@/lib/types';
+import { AREAS_ESCALADAS, AREAS_ESCALAMIENTO, REPORTA_VALORES } from '@/lib/types';
 
 function enPeriodo(fecha: string, f: FiltrosDash) {
   const dia = (fecha || '').slice(0, 10);
@@ -302,42 +303,63 @@ export function DashboardIncidencias({ puedeEditar = true }: { puedeEditar?: boo
         corredores={corredoresFiltro}
         tipos={TIPOS_INCIDENCIA}
       />
+
       <div className="kpis">
-        <div className="kpi"><small>Incidencias del periodo</small><b>{resumen.total}</b></div>
+        <div className="kpi"><small>Incidencias del periodo</small><b>{resumen.total}</b>
+          <small style={{ color: 'var(--muted)' }}>registros únicos del filtro actual</small></div>
         <div className="kpi warn"><small>Percances críticos</small><b>{resumen.criticas}</b>
           <small style={{ color: 'var(--muted)' }}>robo, volcadura y percances</small></div>
         <div className="kpi"><small>Percances con costo</small><b>{resumen.conCosto}</b>
-          <small style={{ color: 'var(--muted)' }}>de {resumen.total} percances</small></div>
-        <div className="kpi"><small>Operadores involucrados</small><b>{resumen.operadores}</b></div>
+          <small style={{ color: 'var(--muted)' }}>de {resumen.total} percances del periodo</small></div>
+        <div className="kpi"><small>Operadores involucrados</small><b>{resumen.operadores}</b>
+          <small style={{ color: 'var(--muted)' }}>nombres únicos normalizados</small></div>
       </div>
-      <div style={{
-        display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(280px,1fr))',
-        gap: 12, marginBottom: 0
-      }}>
-        <div className="card"><h3>Incidencias por tipo</h3><BarList items={porTipo} /></div>
-        <div className="card"><h3>Comparativo anual por mes</h3>
+
+      <div className="dash-grid-3">
+        <div className="card">
+          <div className="card-head"><div><h3>Incidencias por tipo</h3>
+            <p className="card-hint">Conteo exacto del periodo filtrado.</p></div></div>
+          <BarList items={porTipo} />
+        </div>
+        <div className="card">
+          <div className="card-head"><div><h3>Comparativo anual por mes</h3>
+            <p className="card-hint">Histórico por corredor y tipo, sin filtro de periodo.</p></div></div>
           <MonthlyCompare data={comparativo.meses} />
           <small style={{ color: 'var(--muted)' }}>
             Azul {comparativo.anioA} · dorado {comparativo.anioB}
           </small>
         </div>
-        <div className="card"><h3>Percances con costo y sin costo</h3>
+        <div className="card">
+          <div className="card-head"><div><h3>Costo del percance</h3>
+            <p className="card-hint">Con costo vs. sin costo en el periodo.</p></div></div>
           <PieChart titulo="Percances con costo y sin costo" items={costo} />
         </div>
       </div>
 
       <div className="dash-map-grid" style={{ marginTop: 12 }}>
-        <div className="card"><h3>Mapa de calor geográfico</h3>
-          <MapaCalor puntos={puntos} /></div>
-        <div className="card"><h3>Incidencias críticas por corredor</h3>
-          <BarList items={barrasCorredores} tono="red" /></div>
+        <div className="card">
+          <div className="card-head"><div><h3>Mapa de calor geográfico</h3>
+            <p className="card-hint">Ubicación real o aproximada de cada incidencia.</p></div></div>
+          <MapaCalor puntos={puntos} />
+        </div>
+        <div className="card">
+          <div className="card-head"><div><h3>Incidencias críticas por corredor</h3>
+            <p className="card-hint">Robo, volcadura y percance agrupados por corredor.</p></div></div>
+          <BarList items={barrasCorredores} tono="red" />
+        </div>
       </div>
 
       <div className="dash-two" style={{ marginTop: 12 }}>
-        <div className="card"><h3>Día de la semana por bloque horario</h3>
-          <WeekHourHeat datos={rows.map((i) => ({ fecha: i.fecha, hora: i.hora }))} /></div>
-        <div className="card"><h3>10 operadores con más incidencias</h3>
-          <BarList items={top} tono="gold" /></div>
+        <div className="card">
+          <div className="card-head"><div><h3>Día y bloque horario</h3>
+            <p className="card-hint">Concentración semanal de las incidencias filtradas.</p></div></div>
+          <WeekHourHeat datos={rows.map((i) => ({ fecha: i.fecha, hora: i.hora }))} />
+        </div>
+        <div className="card">
+          <div className="card-head"><div><h3>Operadores con más incidencias</h3>
+            <p className="card-hint">Top 10 del periodo filtrado.</p></div></div>
+          <BarList items={top} tono="gold" />
+        </div>
       </div>
     </>
   );
@@ -353,12 +375,6 @@ function horaCorta(iso: string) {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return '';
   return d.toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' });
-}
-
-function tonoEstado(estado: string) {
-  if (estado === 'Parcial') return 'a';
-  if (estado === 'Obstruida') return 'r';
-  return 'g';
 }
 
 export function DashboardCamaras({ puedeEditar = true }: { puedeEditar?: boolean }) {
@@ -380,18 +396,19 @@ export function DashboardCamaras({ puedeEditar = true }: { puedeEditar?: boolean
     };
   }, []);
 
-  const totalSemanas = datos.reduce((s, c) => s + c.semanas.length, 0);
+  const totalSemanas = datos.reduce(
+    (s, c) => s + c.semanas.filter((x) => x !== 'Sin dato').length, 0
+  );
   const destapadas = datos.reduce(
     (s, c) => s + c.semanas.filter((x) => x === 'Cubierta').length, 0
   );
   const visibilidad = totalSemanas ? Math.round((destapadas / totalSemanas) * 100) : 0;
-  const conObstruccion = datos.filter((c) => c.semanas.some((x) => x !== 'Cubierta')).length;
   const maxSemanas = datos.reduce((m, c) => Math.max(m, c.semanas.length), 0);
 
   const etiquetas = useMemo(() => {
     const conEtiquetas = datos.find((c) => c.etiquetas && c.etiquetas.length);
     return Array.from({ length: maxSemanas }, (_, i) =>
-      conEtiquetas?.etiquetas?.[i] || 'Semana ' + (40 + i));
+      conEtiquetas?.etiquetas?.[i] || 'S' + (40 + i));
   }, [datos, maxSemanas]);
 
   const porSemana = useMemo(() => etiquetas.map((label, i) => {
@@ -399,63 +416,43 @@ export function DashboardCamaras({ puedeEditar = true }: { puedeEditar?: boolean
     let total = 0;
     datos.forEach((c) => {
       if (i >= c.semanas.length) return;
+      if (c.semanas[i] === 'Sin dato') return;
       total += 1;
       if (c.semanas[i] === 'Cubierta') dest += 1;
     });
-    return { label, value: total ? Math.round((dest / total) * 100) : 0 };
+    return { label, value: total ? Math.round((dest / total) * 100) : 0, total };
   }), [datos, etiquetas]);
 
-  const ultima = porSemana[porSemana.length - 1];
-  const anterior = porSemana[porSemana.length - 2];
+  const semanasConDatos = porSemana.filter((semana) => semana.total > 0);
+  const ultima = semanasConDatos[semanasConDatos.length - 1];
+  const anterior = semanasConDatos[semanasConDatos.length - 2];
   const delta = ultima && anterior ? ultima.value - anterior.value : 0;
-  const obstruidasUltima = maxSemanas > 0
-    ? datos.filter((c) => c.semanas[maxSemanas - 1] && c.semanas[maxSemanas - 1] !== 'Cubierta').length
+  const ultimaSemanaIndex = ultima ? etiquetas.indexOf(ultima.label) : -1;
+  const obstruidasUltima = ultimaSemanaIndex >= 0
+    ? datos.filter((c) => c.semanas[ultimaSemanaIndex] === 'Obstruida').length
     : 0;
-
-  const porEstado = useMemo(() => ['Cubierta', 'Parcial', 'Obstruida'].map((label) => ({
-    label,
-    value: datos.reduce((s, c) => s + c.semanas.filter((x) => x === label).length, 0)
-  })).filter((x) => x.value > 0), [datos]);
-
-  // Top 20 de operadores con más semanas sin visibilidad (parcial u obstruida).
-  const topOperadores = useMemo(() => {
-    const m = new Map<string, { label: string; value: number }>();
-    datos.forEach((c) => {
-      const sinVer = c.semanas.filter((x) => x !== 'Cubierta').length;
-      if (sinVer === 0) return;
-      const label = (c.operador || '').trim() || c.id_eco || 'Sin conductor';
-      const key = claveNombre(label) || c.id_eco;
-      const actual = m.get(key);
-      if (actual) actual.value += sinVer;
-      else m.set(key, { label, value: sinVer });
-    });
-    return Array.from(m.values())
-      .sort((a, b) => b.value - a.value || a.label.localeCompare(b.label))
-      .slice(0, 20);
-  }, [datos]);
-
-  const peores = useMemo(() => datos.slice()
-    .sort((a, b) => a.porcentaje - b.porcentaje || a.id_eco.localeCompare(b.id_eco))
-    .slice(0, 10)
-    .map((c) => ({ label: (c.id_eco || c.id) + ' · ' + c.porcentaje + '%', value: c.porcentaje })), [datos]);
 
   return (
     <>
       <BotonCargaCSV tabla="Camaras" etiqueta="Subir CSV de cámaras" puedeEditar={puedeEditar} />
+      {error && <div className="empty" style={{ color: 'var(--red)' }}>{error}</div>}
+      {!error && datos.length === 0 && (
+        <div className="empty">Sin cámaras cargadas. Usa Subir CSV de cámaras.</div>
+      )}
       <div className="kpis">
         <div className="kpi"><small>Unidades con cámara</small><b>{datos.length}</b></div>
         <div className="kpi"><small>% Visibilidad</small><b>{visibilidad}%</b>
           <small style={{ color: 'var(--muted)' }}>{destapadas} de {totalSemanas} semanas destapadas</small></div>
-        <div className="kpi warn"><small>Semana</small><b>{obstruidasUltima}</b>
-          <small style={{ color: 'var(--muted)' }}>unidades sin visibilidad · {ultima?.label || 'sin semanas'}</small></div>
-        <div className="kpi danger"><small>Unidades con obstrucción</small><b>{conObstruccion}</b>
-          <small style={{ color: 'var(--muted)' }}>al menos una semana parcial u obstruida</small></div>
+        <div className="kpi warn"><small>Semana actual</small><b>{ultima?.label || '—'}</b>
+          <small style={{ color: 'var(--muted)' }}>última semana con datos</small></div>
+        <div className="kpi danger"><small>Unidades con obstrucción</small><b>{obstruidasUltima}</b>
+          <small style={{ color: 'var(--muted)' }}>sin visibilidad en {ultima?.label || 'la semana actual'}</small></div>
       </div>
 
       <div className="dash-two">
         <div className="card">
           <h3>Tendencia de visibilidad por semana</h3>
-          <VisibilityTrend data={porSemana} />
+          <VisibilityTrend data={porSemana.filter((semana) => semana.total > 0)} />
         </div>
         <div className="card">
           <h3>Comparación semanal</h3>
@@ -477,44 +474,6 @@ export function DashboardCamaras({ puedeEditar = true }: { puedeEditar?: boolean
         </div>
       </div>
 
-      <div className="dash-two" style={{ marginTop: 12 }}>
-        <div className="card"><h3>Estado de las semanas</h3>
-          <PieChart titulo="Estado de las semanas" items={porEstado} /></div>
-        <div className="card"><h3>Menor visibilidad</h3><BarList items={peores} tono="red" /></div>
-      </div>
-
-      <div className="card" style={{ marginTop: 12 }}>
-        <h3>Top 20 operadores con más semanas sin visibilidad</h3>
-        <BarList items={topOperadores} tono="gold" />
-      </div>
-
-      <div className="tbl-wrap" style={{ marginTop: 12 }}>
-        <table className="tbl">
-          <thead><tr>
-            <th>Unidad</th><th>Conductor principal</th>
-            {etiquetas.map((e) => <th key={e}>{e}</th>)}
-            <th>% Visibilidad</th>
-          </tr></thead>
-          <tbody>{datos.map((c) => (
-            <tr key={c.id}>
-              <td>{c.id_eco || '—'}</td>
-              <td>{c.operador || '—'}</td>
-              {etiquetas.map((e, i) => {
-                const estado = c.semanas[i];
-                return (
-                  <td key={e}>
-                    {estado ? <span className={'badge ' + tonoEstado(estado)}>{estado}</span> : '—'}
-                  </td>
-                );
-              })}
-              <td><b>{c.porcentaje}%</b></td>
-            </tr>
-          ))}</tbody>
-        </table>
-        {datos.length === 0 && (
-          <div className="empty">{error || 'Sin cámaras cargadas. Usa Subir CSV de cámaras.'}</div>
-        )}
-      </div>
     </>
   );
 }
@@ -642,48 +601,67 @@ export function DashboardVelocidad({ puedeEditar = true }: { puedeEditar?: boole
       </div>
 
       <div className="kpis">
-        <div className="kpi"><small>Eventos reportados</small><b>{rows.length}</b></div>
-        <div className="kpi danger"><small>Velocidad máxima</small><b>{maxima ? maxima + ' km/h' : '—'}</b></div>
-        <div className="kpi warn"><small>Velocidad promedio</small><b>{promedio ? promedio + ' km/h' : '—'}</b></div>
-        <div className="kpi"><small>Operadores con eventos</small><b>{operadores}</b></div>
+        <div className="kpi"><small>Eventos reportados</small><b>{rows.length}</b>
+          <small style={{ color: 'var(--muted)' }}>filtro actual de periodo y velocidad</small></div>
+        <div className="kpi danger"><small>Velocidad máxima</small><b>{maxima ? maxima + ' km/h' : '—'}</b>
+          <small style={{ color: 'var(--muted)' }}>pico registrado en el filtro</small></div>
+        <div className="kpi warn"><small>Velocidad promedio</small><b>{promedio ? promedio + ' km/h' : '—'}</b>
+          <small style={{ color: 'var(--muted)' }}>promedio de los eventos mostrados</small></div>
+        <div className="kpi"><small>Operadores con eventos</small><b>{operadores}</b>
+          <small style={{ color: 'var(--muted)' }}>nombres únicos normalizados</small></div>
       </div>
 
       <div className="dash-map-grid">
         <div className="card">
-          <h3>Mapa de eventos de velocidad</h3>
+          <div className="card-head"><div><h3>Mapa de eventos de velocidad</h3>
+            <p className="card-hint">Rojo = 120 km/h o más.</p></div></div>
           <MapaCalor puntos={puntos} />
-          <small style={{ color: 'var(--muted)' }}>Rojo = 120 km/h o más.</small>
         </div>
-        <div className="card"><h3>10 operadores que más reinciden</h3><BarList items={topOperadores} tono="gold" /></div>
+        <div className="card">
+          <div className="card-head"><div><h3>Operadores con más eventos</h3>
+            <p className="card-hint">Top 10 por reincidencia en el filtro.</p></div></div>
+          <BarList items={topOperadores} tono="gold" />
+        </div>
       </div>
 
       <div className="dash-two" style={{ marginTop: 12 }}>
-        <div className="card"><h3>10 mayores excesos de velocidad</h3><BarList items={topExcesos} tono="red" /></div>
-        <div className="card"><h3>Día de la semana por bloque horario</h3>
-          <WeekHourHeat datos={rows.map((e) => ({ fecha: e.fecha }))} /></div>
+        <div className="card">
+          <div className="card-head"><div><h3>Mayores excesos de velocidad</h3>
+            <p className="card-hint">Velocidad máxima alcanzada por operador.</p></div></div>
+          <BarList items={topExcesos} tono="red" />
+        </div>
+        <div className="card">
+          <div className="card-head"><div><h3>Día y bloque horario</h3>
+            <p className="card-hint">Cuándo se concentran los eventos.</p></div></div>
+          <WeekHourHeat datos={rows.map((e) => ({ fecha: e.fecha }))} />
+        </div>
       </div>
 
-      <div className="tbl-wrap" style={{ marginTop: 12 }}>
-        <table className="tbl">
-          <thead><tr>
-            <th>Fecha</th><th>Hora</th><th>Operador</th><th>Unidad</th>
-            <th>Velocidad</th><th>Latitud</th><th>Longitud</th>
-          </tr></thead>
-          <tbody>{rows.slice(0, 200).map((e) => (
-            <tr key={e.id}>
-              <td>{e.fecha ? fechaCorta(e.fecha) : '—'}</td>
-              <td>{e.fecha ? horaCorta(e.fecha) : '—'}</td>
-              <td>{e.operador || '—'}</td>
-              <td>{e.unidad || '—'}</td>
-              <td><b>{e.velocidad_max || '—'}</b></td>
-              <td>{e.lat || '—'}</td>
-              <td>{e.lng || '—'}</td>
-            </tr>
-          ))}</tbody>
-        </table>
-        {rows.length === 0 && (
-          <div className="empty">{error || 'Sin eventos cargados. Usa Subir CSV de velocidades.'}</div>
-        )}
+      <div className="card table-card" style={{ marginTop: 12 }}>
+        <div className="card-head"><div><h3>Detalle de eventos</h3>
+          <p className="card-hint">{rows.length} evento{rows.length === 1 ? '' : 's'} · se muestran hasta 200</p></div></div>
+        <div className="tbl-wrap">
+          <table className="tbl">
+            <thead><tr>
+              <th>Fecha</th><th>Hora</th><th>Operador</th><th>Unidad</th>
+              <th>Velocidad</th><th>Latitud</th><th>Longitud</th>
+            </tr></thead>
+            <tbody>{rows.slice(0, 200).map((e) => (
+              <tr key={e.id}>
+                <td>{e.fecha ? fechaCorta(e.fecha) : '—'}</td>
+                <td>{e.fecha ? horaCorta(e.fecha) : '—'}</td>
+                <td>{e.operador || '—'}</td>
+                <td>{e.unidad || '—'}</td>
+                <td><b>{e.velocidad_max || '—'}</b></td>
+                <td>{e.lat || '—'}</td>
+                <td>{e.lng || '—'}</td>
+              </tr>
+            ))}</tbody>
+          </table>
+          {rows.length === 0 && (
+            <div className="empty">{error || 'Sin eventos cargados. Usa Subir CSV de velocidades.'}</div>
+          )}
+        </div>
       </div>
     </>
   );
@@ -815,13 +793,13 @@ export function DashboardEstadias({ puedeEditar = true }: { puedeEditar?: boolea
   const totalRiesgo = filas.filter(({ distancia }) => distancia !== null && distancia < 500).length;
 
   // Operadores que más reinciden en paradas no autorizadas.
-  // Se cruzan las dos fuentes disponibles: autorizaciones de Estadías y
-  // incidencias "Parada no autorizada"/"Desvío". Si una fuente no trae el dato,
-  // la otra sigue mostrando resultados. Se toma el mayor conteo por operador
-  // para no sumar dos veces el mismo evento.
+  // Se cruzan las dos fuentes disponibles: autorizaciones de Estadías y el
+  // histórico de incidencias "Parada no autorizada"/"Desvío". El histórico de
+  // incidencias no se limita al periodo para que la reincidencia no desaparezca
+  // cuando los eventos son anteriores a la ventana seleccionada.
   const topNoAut = useMemo(() => {
     const est = new Map<string, { label: string; value: number }>();
-    rows.forEach((e) => {
+    base.forEach((e) => {
       if (!esEstadiaNoAutorizada(e)) return;
       const label = (e.operador || '').trim();
       if (!operadorValido(label)) return;
@@ -836,7 +814,6 @@ export function DashboardEstadias({ puedeEditar = true }: { puedeEditar?: boolea
     const inc = new Map<string, { label: string; value: number }>();
     incidencias.forEach((i) => {
       if (!esParadaNoAutorizada(i.tipo)) return;
-      if (!enPeriodo(i.fecha, f)) return;
       if (operador !== 'todos' && claveNombre(i.operador || '') !== operador) return;
       const label = (i.operador || '').trim();
       if (!operadorValido(label)) return;
@@ -846,8 +823,7 @@ export function DashboardEstadias({ puedeEditar = true }: { puedeEditar?: boolea
       else inc.set(key, { label, value: 1 });
     });
 
-    // Si una fuente no tiene operador identificable, se usa la otra. Se toma el
-    // mayor conteo por operador para no duplicar el mismo evento.
+    // Se toma el mayor conteo por operador para no sumar dos veces el mismo evento.
     const total = new Map(est);
     inc.forEach((valor, key) => {
       const actual = total.get(key);
@@ -855,10 +831,14 @@ export function DashboardEstadias({ puedeEditar = true }: { puedeEditar?: boolea
       else if (valor.value > actual.value) total.set(key, { label: actual.label, value: valor.value });
     });
 
-    return Array.from(total.values())
+    const lista = Array.from(total.values())
       .sort((a, b) => b.value - a.value || a.label.localeCompare(b.label))
       .slice(0, 10);
-  }, [rows, incidencias, f, operador]);
+    const hayReincidencia = lista.some((x) => x.value > 1);
+    return hayReincidencia ? lista.filter((x) => x.value > 1) : lista;
+  }, [base, incidencias, operador]);
+
+  const maxNoAut = topNoAut.reduce((m, x) => Math.max(m, x.value), 0);
 
   // 10 operadores con la duración más alta; se toma el tiempo máximo por operador.
   const topDuracion = useMemo(() => {
@@ -971,8 +951,41 @@ export function DashboardEstadias({ puedeEditar = true }: { puedeEditar?: boolea
           </small>
         </div>
         <div className="card">
-          <h3>Operadores que más reinciden en paradas no autorizadas</h3>
-          <BarList items={topNoAut} tono="red" />
+          <div className="card-head">
+            <div>
+              <h3>Operadores que más reinciden en paradas no autorizadas</h3>
+              <p className="card-hint">Histórico de incidencias + estadías marcadas como no autorizadas.</p>
+            </div>
+            <span className="area-chip">{topNoAut.length} operador{topNoAut.length === 1 ? '' : 'es'}</span>
+          </div>
+          {topNoAut.length === 0 ? (
+            <div className="empty">Sin paradas no autorizadas registradas.</div>
+          ) : (
+            <div className="leader-list">
+              {topNoAut.map((o, idx) => (
+                <div className="leader-row" key={claveNombre(o.label) || o.label}>
+                  <span className={'leader-rank' + (idx < 3 ? ' top' : '')}>{idx + 1}</span>
+                  <div className="leader-main">
+                    <div className="leader-top">
+                      <b>{o.label}</b>
+                      <span className="leader-value">{o.value}
+                        <small> parada{o.value === 1 ? '' : 's'}</small>
+                      </span>
+                    </div>
+                    <div className="leader-bar">
+                      <span style={{ width: Math.max(6, (o.value / (maxNoAut || 1)) * 100) + '%' }} />
+                    </div>
+                  </div>
+                  {o.value > 1 && <span className="area-badge pending">Reincidente</span>}
+                </div>
+              ))}
+            </div>
+          )}
+          {topNoAut.length > 0 && !topNoAut.some((x) => x.value > 1) && (
+            <small style={{ color: 'var(--muted)', display: 'block', marginTop: 8 }}>
+              Aún no hay operadores con más de una parada registrada.
+            </small>
+          )}
         </div>
       </div>
 
@@ -1028,197 +1041,266 @@ function operadorContesto(valor?: string) {
     || t.startsWith('si ') || t.startsWith('contesto') || t === 'x';
 }
 
-export function DashboardSeguimiento({ puedeEditar = true }: { puedeEditar?: boolean }) {
+function areaCanonica(valor?: string) {
+  const v = claveNombre(valor || '');
+  if (!v) return '';
+  return AREAS_ESCALAMIENTO.find((a) => claveNombre(a) === v) || '';
+}
+
+function reportaCanonica(valor?: string) {
+  const v = claveNombre(valor || '').replace(/^REPORTA\s+/, '');
+  if (!v) return '';
+  return REPORTA_VALORES.find((r) => claveNombre(r) === v) || '';
+}
+
+function formatoDuracion(ms: number | null) {
+  if (ms === null || !Number.isFinite(ms)) return '—';
+  const min = Math.max(0, Math.round(ms / 60000));
+  if (min < 60) return min + ' min';
+  const h = Math.floor(min / 60);
+  const m = min % 60;
+  if (h < 24) return h + ' h' + (m ? ' ' + m + ' min' : '');
+  const d = Math.floor(h / 24);
+  return d + ' d' + (h % 24 ? ' ' + (h % 24) + ' h' : '');
+}
+
+/** Tiempo de atención: desde la transferencia hasta que el área la atendió. */
+function tiempoAtencion(i: Incidencia, ahora: number): number | null {
+  if (i.atendida_en && Number.isFinite(i.tiempo_atencion_ms)) {
+    return Math.max(0, i.tiempo_atencion_ms as number);
+  }
+  const ini = new Date(i.escalada_en || i.fecha || '').getTime();
+  if (!Number.isFinite(ini)) return null;
+  const fin = i.atendida_en ? new Date(i.atendida_en).getTime() : ahora;
+  if (!Number.isFinite(fin)) return null;
+  return Math.max(0, fin - ini);
+}
+
+export function DashboardSeguimiento() {
   const [incidencias, setIncidencias] = useState<Incidencia[]>([]);
-  const [seguimientos, setSeguimientos] = useState<Seguimiento[]>([]);
   const [error, setError] = useState('');
-  const [f, setF] = useState<FiltrosIncidencias>({
-    periodo: '365', corredor: 'Todos', tipo: 'Todas', desde: '', hasta: ''
-  });
+  const [marcando, setMarcando] = useState('');
+  const [ahora, setAhora] = useState(() => Date.now());
 
   useEffect(() => {
     let vivo = true;
     const cargar = () => {
-      Promise.all([dataService.getIncidencias(), dataService.getSeguimientos()])
-        .then(([inc, seg]) => {
-          if (vivo) { setIncidencias([...inc]); setSeguimientos([...seg]); setError(''); }
+      dataService.getIncidencias()
+        .then((inc) => {
+          if (vivo) { setIncidencias([...inc]); setError(''); }
         })
         .catch((e) => { if (vivo) setError(e instanceof Error ? e.message : String(e)); });
     };
     cargar();
+    const reloj = window.setInterval(() => setAhora(Date.now()), 30000);
+    const refresco = window.setInterval(cargar, 30000);
     window.addEventListener(DATOS_CAMBIADOS, cargar);
     return () => {
       vivo = false;
+      window.clearInterval(reloj);
+      window.clearInterval(refresco);
       window.removeEventListener(DATOS_CAMBIADOS, cargar);
     };
   }, []);
 
-  const corredoresFiltro = useMemo(() => {
-    const m = new Map<string, string>();
-    incidencias.forEach((i) => {
-      const c = corredorDe(i);
-      if (c && !m.has(c.toLowerCase())) m.set(c.toLowerCase(), c);
+  const total = incidencias.length;
+
+  /** Solo las transferencias explícitas a un área cuentan como escaladas. */
+  const escaladasTodas = useMemo(
+    () => incidencias.filter((i) =>
+      Boolean(i.escalada_en)
+      && AREAS_ESCALADAS.includes(areaCanonica(i.area_escalamiento) as typeof AREAS_ESCALADAS[number])),
+    [incidencias]
+  );
+  const escaladas = escaladasTodas;
+  const atendidas = escaladas.filter((i) => Boolean(i.atendida_en));
+  const pendientes = escaladas.length - atendidas.length;
+
+  const promedioAtencion = useMemo(() => {
+    const tiempos = escaladas
+      .filter((i) => Boolean(i.atendida_en))
+      .map((i) => tiempoAtencion(i, ahora))
+      .filter((t): t is number => t !== null);
+    if (!tiempos.length) return null;
+    return tiempos.reduce((s, t) => s + t, 0) / tiempos.length;
+  }, [escaladas, ahora]);
+
+  const porArea = useMemo(() => {
+    const conteo = new Map<string, number>();
+    escaladasTodas.forEach((i) => {
+      const area = areaCanonica(i.area_escalamiento);
+      if (area) conteo.set(area, (conteo.get(area) || 0) + 1);
     });
-    return Array.from(m.values()).sort((a, b) => a.localeCompare(b));
-  }, [incidencias]);
+    return AREAS_ESCALADAS
+      .map((area) => ({ label: area, value: conteo.get(area) || 0 }))
+  }, [escaladasTodas]);
 
-  const base = useMemo(() => incidencias.filter((i) =>
-    (f.corredor === 'Todos' || corredorDe(i) === f.corredor)
-    && (f.tipo === 'Todas' || tipoCanonico(i.tipo) === f.tipo)
-  ), [incidencias, f.corredor, f.tipo]);
-  const rows = useMemo(() => base.filter((i) => enFiltroIncidencia(i.fecha, f)), [base, f]);
-
-  const porIncidencia = useMemo(() => {
-    const m = new Map<string, Seguimiento[]>();
-    seguimientos.forEach((s) => {
-      const lista = m.get(s.id_incidencia);
-      if (lista) lista.push(s); else m.set(s.id_incidencia, [s]);
-    });
-    return m;
-  }, [seguimientos]);
-
-  const clasificados = useMemo(() => rows.map((i) => {
-    const segs = porIncidencia.get(i.id) || [];
-    const cerrada = i.estatus === 'cerrada' || segs.some((s) => s.tipo === 'cierre');
-    const contesto = operadorContesto(i.contesto) || segs.some((s) => s.contesto);
-    const conSeguimiento = segs.some((s) => s.tipo !== 'cierre');
-    const escalada = i.estatus === 'abierta' && !contesto && !conSeguimiento && !cerrada;
-    return { i, segs, cerrada, contesto, conSeguimiento, escalada };
-  }), [rows, porIncidencia]);
-
-  const total = clasificados.length;
-  const escaladas = clasificados.filter((c) => c.escalada);
-  const atendidas = total - escaladas.length;
-  const cerradas = clasificados.filter((c) => c.cerrada).length;
-  const abiertas = clasificados.filter((c) => c.i.estatus === 'abierta' && !c.cerrada).length;
-  const contestaron = clasificados.filter((c) => c.contesto).length;
-  const sinRespuesta = total - contestaron;
-
-  const atencion = [
-    { label: 'Atendidas', value: atendidas },
-    { label: 'Escaladas', value: escaladas.length }
-  ];
-  const respuesta = [
-    { label: 'Operador contestó', value: contestaron },
-    { label: 'Sin respuesta', value: sinRespuesta }
-  ];
-  const estatus = [
-    { label: 'Abiertas', value: abiertas },
-    { label: 'Cerradas', value: cerradas }
-  ];
+  const atencionAreas = useMemo(() => {
+    return AREAS_ESCALADAS.map((area) => {
+      const items = escaladasTodas.filter((i) => areaCanonica(i.area_escalamiento) === area);
+      const listas = items.filter((i) => Boolean(i.atendida_en));
+      const abiertas = items.length - listas.length;
+      const tiempos = listas
+        .map((i) => tiempoAtencion(i, ahora))
+        .filter((t): t is number => t !== null);
+      const promedio = tiempos.length ? tiempos.reduce((s, t) => s + t, 0) / tiempos.length : null;
+      const pendienteMs = abiertas
+        ? items.filter((i) => !i.atendida_en)
+          .map((i) => tiempoAtencion(i, ahora))
+          .filter((t): t is number => t !== null)
+          .reduce((max, t) => Math.max(max, t), 0)
+        : null;
+      return {
+        area,
+        total: items.length,
+        atendidas: listas.length,
+        pendientes: abiertas,
+        promedio,
+        pendienteMs,
+        avance: items.length ? Math.round((listas.length / items.length) * 100) : 0
+      };
+    }).filter((a) => a.total > 0).sort((a, b) => b.total - a.total || a.area.localeCompare(b.area));
+  }, [escaladasTodas, ahora]);
 
   const quienReporta = useMemo(() => {
-    const m = new Map<string, { label: string; value: number }>();
-    rows.forEach((i) => {
-      const label = (i.quien_detecta || '').trim() || 'No especificado';
-      const key = claveNombre(label);
-      const actual = m.get(key);
-      if (actual) actual.value += 1;
-      else m.set(key, { label, value: 1 });
+    const conteo = new Map<string, number>();
+    incidencias.forEach((i) => {
+      const reporta = reportaCanonica(i.quien_detecta);
+      if (reporta) conteo.set(reporta, (conteo.get(reporta) || 0) + 1);
     });
-    return Array.from(m.values())
-      .sort((a, b) => b.value - a.value || a.label.localeCompare(b.label))
-      .slice(0, 10);
-  }, [rows]);
+    return REPORTA_VALORES
+      .map((label) => ({ label, value: conteo.get(label) || 0 }))
+      .filter((x) => x.value > 0)
+      .sort((a, b) => b.value - a.value);
+  }, [incidencias]);
 
-  const quienAtiende = useMemo(() => {
-    const m = new Map<string, { label: string; value: number }>();
-    clasificados.forEach(({ segs }) => {
-      segs.forEach((s) => {
-        const label = (s.coordinador || '').trim() || 'No especificado';
-        const key = claveNombre(label);
-        const actual = m.get(key);
-        if (actual) actual.value += 1;
-        else m.set(key, { label, value: 1 });
-      });
-    });
-    return Array.from(m.values())
-      .sort((a, b) => b.value - a.value || a.label.localeCompare(b.label))
-      .slice(0, 10);
-  }, [clasificados]);
+  const ultimasEscaladas = useMemo(() => escaladasTodas
+    .filter((i) => ['Mantenimiento', 'Operaciones'].includes(areaCanonica(i.area_escalamiento)))
+    .slice()
+    .sort((a, b) => new Date(b.escalada_en || 0).getTime() - new Date(a.escalada_en || 0).getTime()),
+  [escaladasTodas]);
 
-  const escaladasCorredor = useMemo(() => {
-    const m = new Map<string, { label: string; value: number }>();
-    escaladas.forEach(({ i }) => {
-      const label = corredorDe(i) || 'Sin ubicación';
-      const key = claveNombre(label);
-      const actual = m.get(key);
-      if (actual) actual.value += 1;
-      else m.set(key, { label, value: 1 });
-    });
-    return Array.from(m.values())
-      .sort((a, b) => b.value - a.value || a.label.localeCompare(b.label))
-      .slice(0, 10);
-  }, [escaladas]);
+  async function marcarAtendida(id: string) {
+    if (marcando) return;
+    setMarcando(id);
+    setError('');
+    try {
+      await dataService.marcarAtendida(id);
+      const sello = new Date().toISOString();
+      setIncidencias((prev) => prev.map((i) => i.id === id ? { ...i, atendida_en: sello } : i));
+      setAhora(Date.now());
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'No se pudo marcar como atendida.');
+    } finally {
+      setMarcando('');
+    }
+  }
 
   return (
     <>
-      <BotonCargaCSV tabla="Incidencias" etiqueta="Subir CSV de incidencias" puedeEditar={puedeEditar} />
-      <FiltrosIncidenciasUI
-        value={f}
-        onChange={setF}
-        corredores={corredoresFiltro}
-        tipos={TIPOS_INCIDENCIA}
-      />
+      {error && <div className="empty" style={{ color: 'var(--red)' }}>{error}</div>}
 
       <div className="kpis">
-        <div className="kpi"><small>Incidencias del periodo</small><b>{total}</b></div>
-        <div className="kpi"><small>Atendidas</small><b>{atendidas}</b>
-          <small style={{ color: 'var(--muted)' }}>{total ? Math.round((atendidas / total) * 100) : 0}% del total</small></div>
-        <div className="kpi danger"><small>Área de escalamiento</small><b>{escaladas.length}</b>
-          <small style={{ color: 'var(--muted)' }}>abiertas, sin respuesta ni seguimiento</small></div>
-        <div className="kpi warn"><small>Sin respuesta del operador</small><b>{sinRespuesta}</b>
-          <small style={{ color: 'var(--muted)' }}>{contestaron} sí contestaron</small></div>
+        <div className="kpi"><small>Incidencias registradas</small><b>{total}</b>
+          <small style={{ color: 'var(--muted)' }}>histórico completo · actualización automática</small></div>
+        <div className="kpi danger"><small>Escaladas</small><b>{escaladas.length}</b>
+          <small style={{ color: 'var(--muted)' }}>transferidas a Mantenimiento, Operaciones, Capacitadores o Gestor</small></div>
+        <div className="kpi warn"><small>En atención</small><b>{pendientes}</b>
+          <small style={{ color: 'var(--muted)' }}>{atendidas.length} ya atendidas por el área</small></div>
+        <div className="kpi"><small>Tiempo medio de atención</small><b>{formatoDuracion(promedioAtencion)}</b>
+          <small style={{ color: 'var(--muted)' }}>desde la transferencia hasta la atención</small></div>
       </div>
 
-      <div style={{
-        display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(300px,1fr))',
-        gap: 12
-      }}>
-        <div className="card"><h3>Atención de incidencias</h3>
-          <PieChart titulo="Atención de incidencias" items={atencion} /></div>
-        <div className="card"><h3>Respuesta del operador</h3>
-          <PieChart titulo="Respuesta del operador" items={respuesta} /></div>
-        <div className="card"><h3>Estatus actual</h3>
-          <PieChart titulo="Estatus actual" items={estatus} /></div>
-      </div>
-
-      <div className="dash-two" style={{ marginTop: 12 }}>
-        <div className="card"><h3>Quién reporta</h3>
-          <BarList items={quienReporta} /></div>
-        <div className="card"><h3>Quién atiende</h3>
-          <BarList items={quienAtiende} tono="gold" /></div>
-      </div>
-
-      <div className="dash-two" style={{ marginTop: 12 }}>
-        <div className="card"><h3>Escaladas por corredor</h3>
-          <BarList items={escaladasCorredor} tono="red" /></div>
+      <div className="dash-two">
         <div className="card">
-          <h3>Últimas escaladas</h3>
-          <div className="seguimiento-lista">
-            {escaladas.slice(0, 8).map(({ i }) => (
+          <h3>Incidencias escaladas por área</h3>
+          <BarList items={porArea} tono="red" />
+        </div>
+        <div className="card">
+          <h3>Quién reporta</h3>
+          <p className="card-hint">Origen del reporte registrado en la incidencia.</p>
+          <BarList items={quienReporta} />
+        </div>
+      </div>
+
+      <div className="card" style={{ marginTop: 12 }}>
+        <div className="card-head">
+          <div>
+            <h3>Atención por área</h3>
+            <p className="card-hint">Volumen, pendientes y tiempo de atención registrado.</p>
+          </div>
+          <span className="live-pill"><span className="live-dot" /> En vivo</span>
+        </div>
+        {atencionAreas.length === 0 ? (
+          <div className="empty">Sin incidencias escaladas a un área.</div>
+        ) : (
+          <div className="area-grid">
+            {atencionAreas.map((a) => (
+              <div key={a.area} className="area-card">
+                <div className="area-card__top">
+                  <b>{a.area}</b>
+                  <span className={'area-badge ' + (a.pendientes ? 'pending' : 'ok')}>
+                    {a.pendientes ? a.pendientes + ' pendiente' + (a.pendientes === 1 ? '' : 's') : 'Atendida'}
+                  </span>
+                </div>
+                <div className="area-card__metric">
+                  <strong>{a.total}</strong>
+                  <small>incidencia{a.total === 1 ? '' : 's'} escalada{a.total === 1 ? '' : 's'}</small>
+                </div>
+                <div className="area-card__timer">
+                  <span className="area-timer-label">⏱ {a.pendientes ? 'Pendiente' : 'Promedio'}</span>
+                  <b>{formatoDuracion(a.pendientes ? a.pendienteMs : a.promedio)}</b>
+                </div>
+                <div className="area-card__bar"><span style={{ width: a.avance + '%' }} /></div>
+                <small className="area-card__foot">{a.atendidas} atendidas · {a.pendientes} pendientes</small>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      <div className="card" style={{ marginTop: 12 }}>
+        <div className="card-head">
+          <div>
+            <h3>Quién atiende · Últimas escaladas</h3>
+            <p className="card-hint">Mantenimiento y Operaciones · el tiempo se detiene al marcar atendida.</p>
+          </div>
+        </div>
+        <div className="seguimiento-lista">
+          {ultimasEscaladas.slice(0, 10).map((i) => {
+            const area = areaCanonica(i.area_escalamiento);
+            const ms = tiempoAtencion(i, ahora);
+            return (
               <div key={i.id} className="seguimiento-item">
                 <div>
                   <b>{i.operador || 'Sin operador'}</b>
-                  <small>{tipoCanonico(i.tipo)} · {i.unidad || 'sin unidad'}</small>
+                  <small>{tipoCanonico(i.tipo)} · {i.unidad || 'sin unidad'} · {fechaCorta(i.fecha)}</small>
                 </div>
-                <div style={{ textAlign: 'right' }}>
-                  <small>{fechaCorta(i.fecha)}</small>
-                  <small>{corredorDe(i) || 'Sin ubicación'}</small>
+                <div className="seguimiento-item__meta">
+                  <span className="area-chip">{area}</span>
+                  <span className={'timer-chip ' + (i.atendida_en ? 'done' : 'running')}>
+                    ⏱ {formatoDuracion(ms)}
+                  </span>
+                  {i.atendida_en ? (
+                    <span className="state-chip done">Atendida</span>
+                  ) : (
+                    <button type="button" className="btn ghost sm" disabled={marcando === i.id}
+                      onClick={() => void marcarAtendida(i.id)}>
+                      {marcando === i.id ? 'Guardando…' : 'Marcar atendida'}
+                    </button>
+                  )}
                 </div>
               </div>
-            ))}
-            {escaladas.length === 0 && (
-              <div className="empty">Sin incidencias escaladas en el periodo.</div>
-            )}
-          </div>
+            );
+          })}
+          {ultimasEscaladas.length === 0 && (
+            <div className="empty">Sin incidencias escaladas. Las escaladas se registran al cerrar la incidencia con un área de escalamiento.</div>
+          )}
         </div>
       </div>
 
-      {rows.length === 0 && (
-        <div className="empty" style={{ marginTop: 12 }}>
-          {error || 'Sin incidencias en el periodo seleccionado.'}
-        </div>
+      {incidencias.length === 0 && (
+        <div className="empty" style={{ marginTop: 12 }}>Sin incidencias registradas.</div>
       )}
     </>
   );
