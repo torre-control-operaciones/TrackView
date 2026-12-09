@@ -2,6 +2,36 @@ export type Rol = 'coordinador' | 'gerencia' | 'jefe' | 'desarrollador' | 'super
 export type Semaforo = 'verde' | 'amarillo' | 'rojo';
 export type EstatusIncidencia = 'abierta' | 'cerrada' | 'cancelada';
 
+/** Severidad editable desde Usuarios y permisos · Formularios. */
+export type SeveridadIncidencia = 'bajo' | 'medio' | 'critico';
+
+export const SEVERIDADES: { value: SeveridadIncidencia; label: string }[] = [
+  { value: 'critico', label: 'Crítico' },
+  { value: 'medio', label: 'Medio' },
+  { value: 'bajo', label: 'Bajo' }
+];
+
+/** Valores válidos de "Quién reporta" en Dashboard · Seguimiento. */
+export const REPORTA_VALORES = [
+  'SIS', 'Sodisa', 'Operador', 'Externo', 'Mantenimiento', 'Operaciones',
+  'Capacitadores', 'Gestor'
+] as const;
+
+/** Áreas a las que se puede transferir una incidencia desde el cierre. */
+export const AREAS_ESCALAMIENTO = [
+  'Mantenimiento', 'Operaciones', 'Capacitadores', 'Gestor', 'Seguridad'
+] as const;
+
+/** Áreas que cuentan como incidencia escalada en el tablero. */
+export const AREAS_ESCALADAS = [
+  'Mantenimiento', 'Operaciones', 'Capacitadores', 'Gestor'
+] as const;
+
+export const ESTATUS_FINAL_VALORES = [
+  'Robo frustrado', 'Robo recuperado', 'Robo parcial', 'Infracción',
+  'Corralón', 'Dádiva', 'Sin relevancia'
+] as const;
+
 /** Permisos efectivos del usuario, guardados en public.perfiles. */
 export interface Permisos {
   puede_editar: boolean;
@@ -149,6 +179,16 @@ export interface Incidencia {
   responsabilidad?: string;
   genera_costo?: string;
   creado_por?: string;
+  /** Área a la que se transfirió la incidencia (null = no escalada). */
+  area_escalamiento?: string;
+  /** Momento en que se transfirió al área. */
+  escalada_en?: string;
+  /** Momento en que el área la tomó/atendió. */
+  atendida_en?: string;
+  /** Tiempo transcurrido entre el escalamiento y la atención, en milisegundos. */
+  tiempo_atencion_ms?: number;
+  /** Resultado final opcional después del escalamiento. */
+  estatus_final?: string;
 }
 
 export interface Seguimiento {
@@ -171,6 +211,8 @@ export interface Seguimiento {
   causa_raiz?: string;
   accion_correctiva?: string;
   validacion_supervisor?: string;
+  area_escalamiento?: string;
+  estatus_final?: string;
 }
 
 export type NuevoSeguimiento = Omit<Seguimiento, 'id' | 'creado_por' | 'creado_en'>;
@@ -221,11 +263,13 @@ export interface Estadia {
   distancia_m?: number;
 }
 
-/** Fila del catálogo public.cat_tipos_incidencia */
+/** Fila de la tabla public.cat_tipos_incidencia */
 export interface TipoIncidencia {
   codigo: string;
   descripcion: string;
+  /** Compatibilidad: verdadero cuando la severidad es crítica. */
   critica: boolean;
+  severidad: SeveridadIncidencia;
 }
 
 export interface Camara {
