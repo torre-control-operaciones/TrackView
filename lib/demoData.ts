@@ -1,6 +1,7 @@
 import type {
   Camara, EventoVelocidad, Incidencia, Operador, ParametroProveedor, Seguimiento, Unidad
 } from './types';
+import { AREAS_ESCALAMIENTO, REPORTA_VALORES } from './types';
 
 /* Datos de demostración deterministas. NO son datos reales. */
 
@@ -77,6 +78,12 @@ export const demoIncidencias: Incidencia[] = Array.from({ length: 150 }, (_, i) 
   const dia = new Date(2025, 11 + (i % 12), 1 + (i % 27), 1 + (i % 22));
   const tipo = TIPOS[i % TIPOS.length];
   const critica = ['Robo consumado', 'Volcadura', 'Percance'].includes(tipo);
+  const escalada = i % 5 === 0;
+  const area = AREAS_ESCALAMIENTO[i % AREAS_ESCALAMIENTO.length];
+  const escaladaEn = escalada ? new Date(dia.getTime() + 36e5).toISOString() : undefined;
+  const atendidaEn = escalada && i % 10 === 0
+    ? new Date(dia.getTime() + (5 + (i % 30)) * 36e5).toISOString()
+    : undefined;
   return {
     id: 'INC-' + String(i + 1).padStart(4, '0'),
     id_externo: 'EXT-' + String(i + 1).padStart(4, '0'),
@@ -92,11 +99,15 @@ export const demoIncidencias: Incidencia[] = Array.from({ length: 150 }, (_, i) 
     estatus: critica && i % 4 === 0 ? 'abierta' : 'cerrada',
     tipo_contacto: i % 2 ? 'Llamada' : 'WhatsApp',
     contesto: i % 3 === 0 ? 'Sí' : 'No',
-    quien_detecta: ['Proveedor', 'Casa de seguridad', 'Operador', 'Supervisor', 'Cliente'][i % 5],
+    quien_detecta: REPORTA_VALORES[i % REPORTA_VALORES.length],
     ubicacion: CORREDORES[i % CORREDORES.length],
     causa_raiz: critica ? 'Parada no autorizada en zona de alto riesgo' : '',
     accion_correctiva: critica ? 'Reencuadre y seguimiento telefónico' : '',
-    validacion_supervisor: critica ? 'Coincide con reporte de la casa de seguridad' : ''
+    validacion_supervisor: critica ? 'Coincide con reporte de la casa de seguridad' : '',
+    area_escalamiento: escalada ? area : undefined,
+    escalada_en: escaladaEn,
+    atendida_en: atendidaEn,
+    estatus_final: escalada ? 'Sin relevancia' : undefined
   };
 });
 

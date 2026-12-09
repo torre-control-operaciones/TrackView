@@ -6,7 +6,7 @@ import {
   demoCamaras, demoIncidencias, demoOperadores, demoSeguimientos, demoUnidades,
   demoVelocidades
 } from './demoData';
-import { TODAS_LAS_SECCIONES } from './types';
+import { AREAS_ESCALAMIENTO, ESTATUS_FINAL_VALORES, TODAS_LAS_SECCIONES } from './types';
 import type {
   Camara, DatosUnidad, Estadia, EstatusPrestamo, EventoVelocidad, Incidencia, NuevoSeguimiento,
   Operador, Perfil, PrestamoMaterial, Rol, Scorecard90, Seguimiento, Semaforo,
@@ -38,7 +38,7 @@ export interface ResultadoImportacion {
 }
 
 /** Tablas que se pueden cargar directo desde la app con un CSV. */
-export type TablaCarga = 'Incidencias' | 'Estadias' | 'Unidades' | 'Camaras' | 'Velocidades';
+export type TablaCarga = 'Incidencias' | 'Estadias' | 'Unidades' | 'Remolques' | 'Camaras' | 'Velocidades';
 export type TablaImportable = TablaCarga;
 
 const SEMANAS_CAMARAS = Array.from({ length: 9 }, (_, i) => 'Visibilidad S' + (40 + i));
@@ -48,8 +48,9 @@ const COLUMNAS_IMP: Record<TablaCarga, string[]> = {
   Incidencias: [
     'OPERADOR', 'NO. EMPLEADO', 'FECHA', 'HORA', 'INCIDENCIA', 'UNIDAD',
     'REMOLQUE 1', 'REMOLQUE 2', 'UBICACION', 'COORDENADAS', 'TIPO DE CONTACTO',
-    '¿OP CONTESTO?', 'COMENTARIOS', 'NO. DE SINIESTRO', 'AJUSTADOR',
-    'RESPONSABILIDAD', 'CARGO A CUENTA DE', 'estatus'
+    '¿OP CONTESTO?', 'QUIEN DETECTA', 'COMENTARIOS', 'NO. DE SINIESTRO', 'AJUSTADOR',
+    'RESPONSABILIDAD', 'CARGO A CUENTA DE', 'estatus',
+    'area_escalamiento', 'escalada_en', 'atendida_en', 'estatus_final'
   ],
   Estadias: [
     'Unidad', 'Operador', 'Estado', 'Latitud', 'Longitud',
@@ -57,6 +58,10 @@ const COLUMNAS_IMP: Record<TablaCarga, string[]> = {
     'Duracion (h:mm)', 'Duracion (min)', '% Autorizadas', '% No Autorizadas'
   ],
   Unidades: [
+    'ECO', 'PROVEEDOR', 'MARCA', 'MODELO', 'PLACAS', 'POLIZA',
+    'No. DE SERIE', 'No. MOTOR', 'T.P', 'Estatus', 'URL IMAGEN', 'URL DOCUMENTOS'
+  ],
+  Remolques: [
     'ECO', 'PROVEEDOR', 'MARCA', 'MODELO', 'PLACAS', 'POLIZA',
     'No. DE SERIE', 'No. MOTOR', 'T.P', 'Estatus', 'URL IMAGEN', 'URL DOCUMENTOS'
   ],
@@ -119,10 +124,31 @@ export interface DatosPerfil {
   puede_administrar: boolean;
 }
 
+/** Datos opcionales que se guardan al cerrar una incidencia. */
+export interface DatosCierreIncidencia {
+  area_escalamiento?: string;
+  estatus_final?: string;
+  no_siniestro?: string;
+  ajustador?: string;
+  genera_costo?: string;
+}
+
+/** Catálogos editables desde Usuarios y permisos. */
+export type CatalogoOpciones = 'areas_escalamiento' | 'estatus_final';
+
+export function opcionesCatalogoPorDefecto(catalogo: CatalogoOpciones): string[] {
+  return catalogo === 'areas_escalamiento'
+    ? [...AREAS_ESCALAMIENTO]
+    : [...ESTATUS_FINAL_VALORES];
+}
+
+export type TablaUnidad = 'Unidades' | 'Remolques';
+
 export interface DataService {
   getPerfiles(): Promise<Perfil[]>;
   getOperadores(): Promise<Operador[]>;
   getUnidades(): Promise<Unidad[]>;
+  getRemolques(): Promise<Unidad[]>;
   getIncidencias(desde?: string, hasta?: string): Promise<Incidencia[]>;
   getSeguimientos(idIncidencia?: string): Promise<Seguimiento[]>;
   getEstadias(): Promise<Estadia[]>;
@@ -136,13 +162,17 @@ export interface DataService {
   crearPrestamo(datos: DatosPrestamo): Promise<void>;
   crearIncidencia(datos: DatosNuevaIncidencia): Promise<Incidencia>;
   guardarSeguimiento(s: NuevoSeguimiento): Promise<Seguimiento>;
-  cerrarIncidencia(id: string, causa: string, accion: string, validacion: string): Promise<void>;
+  cerrarIncidencia(id: string, causa: string, accion: string, validacion: string, extra?: DatosCierreIncidencia): Promise<void>;
+  marcarAtendida(id: string): Promise<void>;
   actualizarSiniestroIncidencia(id: string, datos: { no_siniestro?: string; ajustador?: string }): Promise<void>;
   vincularIncidencias(actualizaciones: VinculacionIncidencia[]): Promise<ResultadoVinculacion>;
-  guardarFotoUnidad(id: string, dataUrl: string): Promise<void>;
-  guardarUnidad(datos: DatosUnidad): Promise<void>;
+  guardarFotoUnidad(id: string, dataUrl: string, tabla?: TablaUnidad): Promise<void>;
+  guardarUnidad(datos: DatosUnidad, tabla?: TablaUnidad): Promise<void>;
   guardarTipoIncidencia(tipo: TipoIncidencia, original?: string): Promise<void>;
   eliminarTipoIncidencia(codigo: string): Promise<void>;
+  getOpcionesCatalogo(catalogo: CatalogoOpciones): Promise<string[]>;
+  guardarOpcionCatalogo(catalogo: CatalogoOpciones, valor: string, original?: string): Promise<void>;
+  eliminarOpcionCatalogo(catalogo: CatalogoOpciones, valor: string): Promise<void>;
   crearPerfil(datos: DatosPerfil & { id: string }): Promise<void>;
   actualizarPerfil(id: string, datos: Partial<DatosPerfil>): Promise<void>;
   eliminarPerfil(id: string): Promise<void>;
@@ -268,8 +298,11 @@ function claveColumna(s: string) {
 const ALIAS_COLUMNAS: Record<string, string> = {
   '¿contesto?': '¿OP CONTESTO?',
   'op contesto': '¿OP CONTESTO?',
-  'quien detecta': 'COMENTARIOS',
-  'reportante': 'COMENTARIOS',
+  'op. contesto': '¿OP CONTESTO?',
+  'quien detecta': 'QUIEN DETECTA',
+  'quien reporta': 'QUIEN DETECTA',
+  'reporta': 'QUIEN DETECTA',
+  'reportante': 'QUIEN DETECTA',
   'genera costo': 'CARGO A CUENTA DE',
   'id eco': 'ECO',
   'no empleado': 'NO. EMPLEADO',
@@ -318,6 +351,7 @@ const CLAVES_IMPORTACION: Record<TablaCarga, string[]> = {
   ],
   Estadias: ['Unidad', 'Operador', 'Fecha Inicio', 'Hora Inicio', 'Fecha Fin', 'Hora Fin'],
   Unidades: ['ECO'],
+  Remolques: ['ECO'],
   Camaras: ['Unidad'],
   Velocidades: ['Fecha', 'Hora', 'Operador', 'Unidad', 'Velocidad', 'Latitud', 'Longitud']
 };
@@ -457,6 +491,8 @@ function firma(s: string): string {
 function fechaIncidencia(fecha: unknown, hora: unknown): string {
   const s = String(fecha ?? '').trim();
   const h = String(hora ?? '').trim();
+  const fechaIsoTextual = /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}/.test(s)
+    && Number.isFinite(new Date(s).getTime());
   let d: Date | null = null;
   if (/^\d{5}(\.\d+)?$/.test(s)) {
     d = new Date(Date.UTC(1899, 11, 30) + Math.floor(Number(s)) * 86400000);
@@ -464,11 +500,20 @@ function fechaIncidencia(fecha: unknown, hora: unknown): string {
     const [dd, mm, yy] = s.split('/').map(Number);
     d = new Date(Date.UTC(yy, mm - 1, dd));
   } else {
-    const t = new Date(s);
-    if (!Number.isNaN(t.getTime())) d = t;
+    const sinZona = s.match(/^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.(\d+))?)?$/);
+    if (sinZona) {
+      d = new Date(Date.UTC(
+        Number(sinZona[1]), Number(sinZona[2]) - 1, Number(sinZona[3]),
+        Number(sinZona[4]), Number(sinZona[5]), Number(sinZona[6] || 0)
+      ));
+    } else {
+      const t = new Date(s);
+      if (!Number.isNaN(t.getTime())) d = t;
+    }
   }
   if (!d) d = new Date();
-  if (/^\d+(\.\d+)?$/.test(h)) {
+  const fechaYaTieneHora = /[T ]\d{1,2}:\d{2}/.test(s);
+  if (!fechaYaTieneHora && /^\d+(\.\d+)?$/.test(h)) {
     const n = Number(h);
     if (n > 0 && n < 1) d = new Date(d.getTime() + n * 86400000);
     else if (n >= 1) {
@@ -476,9 +521,13 @@ function fechaIncidencia(fecha: unknown, hora: unknown): string {
       const mm = n % 100;
       if (hh < 24 && mm < 60) d = new Date(d.getTime() + hh * 3600000 + mm * 60000);
     }
-  } else if (/^\d{1,2}:\d{2}/.test(h)) {
+  } else if (!fechaYaTieneHora && /^\d{1,2}:\d{2}/.test(h)) {
     const [hh, mm, ss] = h.split(':').map(Number);
     d = new Date(d.getTime() + (hh || 0) * 3600000 + (mm || 0) * 60000 + (ss || 0) * 1000);
+  }
+  if (fechaIsoTextual) {
+    const iso = s.replace(' ', 'T');
+    return /(?:Z|[+-]\d{2}:?\d{2})$/i.test(iso) ? iso : iso + 'Z';
   }
   return d.toISOString();
 }
@@ -521,7 +570,7 @@ function aIncidencia(f: Fila, indice = 0): Incidencia {
     lng: numeroValido(partes[1]) ?? 0,
     tipo_contacto: campo(f, 'TIPO DE CONTACTO', 'tipo_contacto'),
     contesto: campo(f, '¿OP CONTESTO?', '¿CONTESTO?', 'contesto'),
-    quien_detecta: campo(f, 'REPORTANTE', 'QUIEN DETECTA', 'quien_detecta'),
+    quien_detecta: campo(f, 'REPORTANTE', 'REPORTA SIS', 'QUIEN DETECTA', 'QUIEN REPORTA', 'REPORTA', 'quien_detecta'),
     comentarios: campo(f, 'COMENTARIOS', 'comentarios'),
     no_siniestro: campo(f, 'NO. DE SINIESTRO', 'no_siniestro'),
     ajustador: campo(f, 'AJUSTADOR', 'ajustador'),
@@ -533,16 +582,22 @@ function aIncidencia(f: Fila, indice = 0): Incidencia {
     causa_raiz: campo(f, 'causa_raiz'),
     accion_correctiva: campo(f, 'accion_correctiva'),
     validacion_supervisor: campo(f, 'validacion_supervisor'),
+    area_escalamiento: campo(f, 'area_escalamiento', 'ÁREA DE ESCALAMIENTO', 'AREA DE ESCALAMIENTO'),
+    escalada_en: campo(f, 'escalada_en'),
+    atendida_en: campo(f, 'atendida_en'),
+    tiempo_atencion_ms: numeroValido(campo(f, 'tiempo_atencion_ms')) ?? undefined,
+    estatus_final: campo(f, 'estatus_final', 'ESTATUS FINAL'),
     creado_por: campo(f, 'creado_por')
   };
 }
 
-function aUnidad(f: Fila): Unidad {
+function aUnidad(f: Fila, conservarEstatus = false): Unidad {
   const estatusRaw = campo(f, 'Estatus', 'ESTATUS', 'estatus');
-  const est = estatusRaw.toLowerCase();
+  const est = claveColumna(estatusRaw);
   const estatus = !estatusRaw ? 'Sin estatus'
-    : est.includes('inac') || est.includes('baja') ? 'Inactiva'
-      : est.includes('taller') || est.includes('corral') ? 'En taller'
+    : est.includes('inac') || est.includes('perdida') || est.includes('corral')
+      ? 'Inactiva'
+      : est.includes('taller') ? 'En taller'
         : estatusRaw;
   return {
     id_eco: campo(f, 'ECO', 'ID ECO', 'id_eco'),
@@ -554,7 +609,7 @@ function aUnidad(f: Fila): Unidad {
     placas: campo(f, 'PLACAS', 'placas'),
     poliza: campo(f, 'POLIZA', 'poliza'),
     tipo: campo(f, 'T.P', 'TIPO', 'tipo'),
-    estatus,
+    estatus: conservarEstatus ? estatusRaw || 'Sin estatus' : estatus,
     foto: campo(f, 'URL IMAGEN', 'URL_IMAGEN', 'url_imagen', 'foto', 'imagen'),
     documentos: campo(f, 'URL DOCUMENTOS', 'URL_DOCUMENTOS', 'url_documentos', 'documentos')
   };
@@ -671,19 +726,21 @@ function aEstadia(f: Fila, indice = 0): Estadia {
   };
 }
 
-function estadoSemana(valor: string): 'Cubierta' | 'Parcial' | 'Obstruida' {
-  const v = claveColumna(valor);
-  if (!v) return 'Cubierta';
+/**
+ * Estado semanal de una cámara. Solo "Destapada" (o sinónimos de visible)
+ * cuenta como semana visible; "Obstruida", "En taller / Corralón",
+ * "Necesita revisión", "Sin dato" y cualquier valor desconocido no lo son.
+ */
+function estadoSemana(valor: string): 'Cubierta' | 'Obstruida' | 'Sin dato' {
+  const v = claveColumna(valor).replace(/\s+/g, ' ').trim();
+  if (!v) return 'Sin dato';
   const n = Number(v.replace('%', '').replace(',', '.'));
   if (Number.isFinite(n) && /^-?\d+(\.\d+)?%?$/.test(v)) {
-    if (n <= 0) return 'Obstruida';
-    if (n < 100) return 'Parcial';
-    return 'Cubierta';
+    return n > 0 ? 'Cubierta' : 'Obstruida';
   }
-  if (['no', '0', 'false', 'obstruida', 'tapada', 'sin visibilidad', 'n', 'x', 'n/a', 'na', '-']
-    .includes(v)) return 'Obstruida';
-  if (v.includes('parcial') || v.includes('intermitente') || v.includes('partial')) return 'Parcial';
-  return 'Cubierta';
+  if (v === 'si' || v === 'sí' || v === 'true' || v === 'ok' || v === 'x-ok') return 'Cubierta';
+  if (/^(destapad|descubiert|visible|cubiert|con visibilidad|buena|funciona)/.test(v)) return 'Cubierta';
+  return 'Obstruida';
 }
 
 function aCamara(f: Fila): Camara {
@@ -839,8 +896,15 @@ function demoPerfiles(): Perfil[] {
 
 let perfilesDemo: Perfil[] = demoPerfiles();
 let tiposDemo: TipoIncidencia[] = TIPOS_FORMULARIO.map((t, i) => ({
-  codigo: 'tipo_' + (i + 1), descripcion: t, critica: /robo|volcadura|percance/i.test(t)
+  codigo: 'tipo_' + (i + 1),
+  descripcion: t,
+  critica: /robo|volcadura|percance/i.test(t),
+  severidad: /robo|volcadura|percance/i.test(t) ? 'critico' : i % 2 === 0 ? 'medio' : 'bajo'
 }));
+const opcionesDemo: Record<CatalogoOpciones, string[]> = {
+  areas_escalamiento: opcionesCatalogoPorDefecto('areas_escalamiento'),
+  estatus_final: opcionesCatalogoPorDefecto('estatus_final')
+};
 
 const demoPrestamos: PrestamoMaterial[] = demoOperadores.slice(0, 3).map((o, i) => ({
   id: 'PREST-' + (i + 1),
@@ -902,6 +966,10 @@ class DemoDataService implements DataService {
   async getPerfiles() { return perfilesDemo.map((p) => ({ ...p })); }
   async getOperadores() { return demoOperadores; }
   async getUnidades() { return demoUnidades; }
+  async getRemolques() {
+    return demoUnidades.filter((u) =>
+      /remolq/i.test(u.tipo || '') || /^R[\s-]/i.test((u.id_eco || '').trim()));
+  }
   async getIncidencias(desde?: string, hasta?: string) {
     const lista = sinDuplicados(demoIncidencias, claveUnicaIncidencia);
     if (!desde && !hasta) return lista;
@@ -973,21 +1041,49 @@ class DemoDataService implements DataService {
     demoSeguimientos.unshift(guardado);
     return guardado;
   }
-  async cerrarIncidencia(id: string, causa: string, accion: string, validacion: string) {
+  async cerrarIncidencia(
+    id: string,
+    causa: string,
+    accion: string,
+    validacion: string,
+    extra: DatosCierreIncidencia = {}
+  ) {
     const inc = demoIncidencias.find((x) => x.id === id);
     if (!inc) return;
     inc.causa_raiz = causa;
     inc.accion_correctiva = accion;
     inc.validacion_supervisor = validacion;
     inc.estatus = 'cerrada';
+    if (extra.area_escalamiento) {
+      inc.area_escalamiento = extra.area_escalamiento;
+      inc.escalada_en = new Date().toISOString();
+      inc.atendida_en = '';
+    }
+    if (extra.estatus_final) inc.estatus_final = extra.estatus_final;
+    if (extra.no_siniestro) inc.no_siniestro = extra.no_siniestro;
+    if (extra.ajustador) inc.ajustador = extra.ajustador;
+    if (extra.genera_costo) inc.genera_costo = extra.genera_costo;
     demoSeguimientos.unshift({
       id: 'SEG-CIERRE-' + id, id_incidencia: id, fecha_hora: new Date().toISOString(),
       coordinador: 'Demo', canal: 'Cierre', contesto: true, version_operador: '',
       paso_protocolo: 'Cierre de incidencia', cumple: true, validacion: 'coincide',
       siguiente_paso: accion, responsable: 'Demo', fecha_limite: new Date().toISOString(),
       creado_por: 'demo', creado_en: new Date().toISOString(), tipo: 'cierre',
-      causa_raiz: causa, accion_correctiva: accion, validacion_supervisor: validacion
+      causa_raiz: causa, accion_correctiva: accion, validacion_supervisor: validacion,
+      area_escalamiento: extra.area_escalamiento,
+      estatus_final: extra.estatus_final
     });
+  }
+  async marcarAtendida(id: string) {
+    const inc = demoIncidencias.find((x) => x.id === id);
+    if (inc) {
+      const atendida = new Date();
+      const escalada = Date.parse(inc.escalada_en || '');
+      inc.atendida_en = atendida.toISOString();
+      inc.tiempo_atencion_ms = Number.isFinite(escalada)
+        ? Math.max(0, atendida.getTime() - escalada)
+        : 0;
+    }
   }
   async actualizarSiniestroIncidencia(id: string, datos: { no_siniestro?: string; ajustador?: string }) {
     const inc = demoIncidencias.find((x) => x.id === id);
@@ -1029,6 +1125,22 @@ class DemoDataService implements DataService {
   async eliminarTipoIncidencia(codigo: string) {
     tiposDemo = tiposDemo.filter((t) => t.codigo !== codigo);
   }
+  async getOpcionesCatalogo(catalogo: CatalogoOpciones) {
+    return [...opcionesDemo[catalogo]];
+  }
+  async guardarOpcionCatalogo(catalogo: CatalogoOpciones, valor: string, original?: string) {
+    const limpio = valor.trim();
+    if (!limpio) return;
+    const lista = opcionesDemo[catalogo];
+    const previo = (original || limpio).trim();
+    const i = lista.findIndex((v) => v.toLowerCase() === previo.toLowerCase());
+    if (i >= 0) lista[i] = limpio;
+    else if (!lista.some((v) => v.toLowerCase() === limpio.toLowerCase())) lista.push(limpio);
+  }
+  async eliminarOpcionCatalogo(catalogo: CatalogoOpciones, valor: string) {
+    const objetivo = valor.trim().toLowerCase();
+    opcionesDemo[catalogo] = opcionesDemo[catalogo].filter((v) => v.toLowerCase() !== objetivo);
+  }
   async crearPerfil(datos: DatosPerfil & { id: string }) {
     const i = perfilesDemo.findIndex((p) => p.id === datos.id);
     if (i >= 0) perfilesDemo[i] = { ...perfilesDemo[i], ...datos, id: datos.id };
@@ -1050,6 +1162,11 @@ class DemoDataService implements DataService {
       { nombre: 'Manivelas', filas: demoPrestamos.map((x) => ({ ...x })) },
       { nombre: 'seguimientos', filas: demoSeguimientos.map((x) => ({ ...x })) },
       { nombre: 'cat_tipos_incidencia', filas: tiposDemo.map((x) => ({ ...x })) },
+      {
+        nombre: 'cat_opciones',
+        filas: (Object.keys(opcionesDemo) as CatalogoOpciones[]).flatMap((catalogo) =>
+          opcionesDemo[catalogo].map((valor) => ({ catalogo, valor })))
+      },
       { nombre: 'Camaras', filas: demoCamaras.map((x) => ({ ...x })) },
       { nombre: 'Velocidades', filas: demoVelocidades.map((x) => ({ ...x })) }
     ];
@@ -1105,6 +1222,7 @@ const PROYECTO_TABLA: Record<string, 'kpi' | 'inc'> = {
   Camaras: 'kpi',
   Estadias: 'kpi',
   Unidades: 'kpi',
+  Remolques: 'kpi',
   Velocidades: 'kpi',
   Operadores: 'inc',
   Manivelas: 'inc',
@@ -1204,7 +1322,7 @@ class SupabaseDataService implements DataService {
         abiertas,
         puntaje,
         semaforo,
-        ultimaIncidencia: ultima ? new Date(ultima).toISOString() : '',
+        ultimaIncidencia: reciente?.fecha || '',
         material: materialPor.get(claveOperador(o.id)) || o.material || 'Al corriente'
       };
     });
@@ -1212,7 +1330,7 @@ class SupabaseDataService implements DataService {
 
   async getUnidades() {
     const filas = await this.paginar('Unidades');
-    const unidades = filas.map(aUnidad);
+    const unidades = filas.map((f) => aUnidad(f));
     await Promise.all(unidades.map(async (u) => {
       if (u.foto && !/^https?:|^data:/.test(u.foto)) {
         try {
@@ -1222,6 +1340,20 @@ class SupabaseDataService implements DataService {
       }
     }));
     return unidades;
+  }
+
+  async getRemolques() {
+    const filas = await this.paginar('Remolques');
+    const remolques = filas.map((f) => aUnidad(f, true));
+    await Promise.all(remolques.map(async (u) => {
+      if (u.foto && !/^https?:|^data:/.test(u.foto)) {
+        try {
+          const { data } = await this.kpi().storage.from('fotos-unidades').createSignedUrl(u.foto, 3600);
+          if (data?.signedUrl) u.foto = data.signedUrl;
+        } catch { /* sin foto visible */ }
+      }
+    }));
+    return sinDuplicados(remolques, (u) => claveColumna(u.id_eco));
   }
 
   async getIncidencias(desde?: string, hasta?: string) {
@@ -1268,16 +1400,34 @@ class SupabaseDataService implements DataService {
   }
 
   async getTiposIncidencia() {
-    const { data, error } = await this.inc()
+    const sb = this.inc();
+    let data: Fila[] | null = null;
+    let error: unknown = null;
+    const conSeveridad = await sb
       .from('cat_tipos_incidencia')
-      .select('codigo,descripcion,critica')
+      .select('codigo,descripcion,critica,severidad')
       .order('descripcion');
-    if (error) return [];
-    return (data || []).map((t) => ({
-      codigo: String(t.codigo ?? ''),
-      descripcion: String(t.descripcion ?? ''),
-      critica: t.critica === true
-    })) as TipoIncidencia[];
+    data = (conSeveridad.data || null) as unknown as Fila[] | null;
+    error = conSeveridad.error;
+    if (error || !data) {
+      const base = await sb
+        .from('cat_tipos_incidencia')
+        .select('codigo,descripcion,critica')
+        .order('descripcion');
+      if (base.error) return [];
+      data = (base.data || []) as unknown as Fila[];
+    }
+    return data.map((t) => {
+      const sev = claveColumna(campo(t, 'severidad'));
+      const severidad: TipoIncidencia['severidad'] =
+        sev === 'bajo' || sev === 'medio' || sev === 'critico' ? sev : (t.critica ? 'critico' : 'medio');
+      return {
+        codigo: String(t.codigo ?? ''),
+        descripcion: String(t.descripcion ?? ''),
+        critica: severidad === 'critico' || t.critica === true,
+        severidad
+      } as TipoIncidencia;
+    });
   }
 
   async getScorecard(idOperador: string) {
@@ -1430,7 +1580,13 @@ class SupabaseDataService implements DataService {
     return data as unknown as Seguimiento;
   }
 
-  async cerrarIncidencia(id: string, causa: string, accion: string, validacion: string) {
+  async cerrarIncidencia(
+    id: string,
+    causa: string,
+    accion: string,
+    validacion: string,
+    extra: DatosCierreIncidencia = {}
+  ) {
     const sb = this.inc();
     const { data: authData } = await sb.auth.getUser();
     const actor = authData.user?.id || null;
@@ -1439,21 +1595,30 @@ class SupabaseDataService implements DataService {
       const { data: perfil } = await sb.from('perfiles').select('nombre').eq('id', actor).maybeSingle();
       if (perfil?.nombre) coordinador = String(perfil.nombre);
     }
-    const { error } = await sb
-      .from('Incidencias')
-      .update({
-        'estatus': 'cerrada',
-        'causa_raiz': causa,
-        'accion_correctiva': accion,
-        'validacion_supervisor': validacion,
-        'actualizado_en': new Date().toISOString(),
-        'actualizado_por': actor
-      } as never)
-      .eq('id', id);
+    const ahora = new Date().toISOString();
+    const payload: Record<string, unknown> = {
+      'estatus': 'cerrada',
+      'causa_raiz': causa,
+      'accion_correctiva': accion,
+      'validacion_supervisor': validacion,
+      'actualizado_en': ahora,
+      'actualizado_por': actor
+    };
+    if (extra.area_escalamiento) {
+      payload['area_escalamiento'] = extra.area_escalamiento;
+      payload['escalada_en'] = ahora;
+      payload['atendida_en'] = null;
+      payload['tiempo_atencion_ms'] = null;
+    }
+    if (extra.estatus_final) payload['estatus_final'] = extra.estatus_final;
+    if (extra.no_siniestro) payload['NO. DE SINIESTRO'] = extra.no_siniestro;
+    if (extra.ajustador) payload['AJUSTADOR'] = extra.ajustador;
+    if (extra.genera_costo) payload['CARGO A CUENTA DE'] = extra.genera_costo;
+    const { error } = await sb.from('Incidencias').update(payload as never).eq('id', id);
     if (error) throw error;
     const { error: errSeg } = await sb.from('seguimientos').insert({
       id_incidencia: id,
-      fecha_hora: new Date().toISOString(),
+      fecha_hora: ahora,
       coordinador,
       canal: 'Cierre',
       contesto: true,
@@ -1463,16 +1628,41 @@ class SupabaseDataService implements DataService {
       validacion: 'coincide',
       siguiente_paso: accion,
       responsable: coordinador,
-      fecha_limite: new Date().toISOString(),
+      fecha_limite: ahora,
       tipo: 'cierre',
       causa_raiz: causa,
       accion_correctiva: accion,
-      validacion_supervisor: validacion
+      validacion_supervisor: validacion,
+      area_escalamiento: extra.area_escalamiento || null,
+      estatus_final: extra.estatus_final || null
     } as never);
     if (errSeg) {
       throw new Error('La incidencia se cerró, pero no se pudo guardar el seguimiento de cierre: '
         + errSeg.message + '. Ejecuta supabase/2_proyectos/inc_04_seguimientos.sql.');
     }
+  }
+
+  async marcarAtendida(id: string) {
+    const sb = this.inc();
+    const { data, error: lecturaError } = await sb
+      .from('Incidencias')
+      .select('escalada_en')
+      .eq('id', id)
+      .single();
+    if (lecturaError) throw lecturaError;
+    const escalada = Date.parse(String(data?.escalada_en || ''));
+    if (!Number.isFinite(escalada)) {
+      throw new Error('La incidencia no tiene una fecha de escalamiento válida.');
+    }
+    const atendida = new Date();
+    const { error } = await sb
+      .from('Incidencias')
+      .update({
+        'atendida_en': atendida.toISOString(),
+        'tiempo_atencion_ms': Math.max(0, atendida.getTime() - escalada)
+      } as never)
+      .eq('id', id);
+    if (error) throw error;
   }
 
   async actualizarSiniestroIncidencia(id: string, datos: { no_siniestro?: string; ajustador?: string }) {
@@ -1516,7 +1706,7 @@ class SupabaseDataService implements DataService {
     return resultado;
   }
 
-  async guardarFotoUnidad(id: string, dataUrl: string) {
+  async guardarFotoUnidad(id: string, dataUrl: string, tabla: TablaUnidad = 'Unidades') {
     const sb = this.kpi();
     const blob = await (await fetch(dataUrl)).blob();
     const ext = blob.type.includes('png') ? 'png' : 'jpg';
@@ -1527,43 +1717,95 @@ class SupabaseDataService implements DataService {
     if (error) throw error;
     const { data: publica } = sb.storage.from('fotos-unidades').getPublicUrl(path);
     const url = publica.publicUrl;
-    const { error: errFila } = await sb.from('Unidades').update({ 'URL IMAGEN': url } as never).eq('ECO', id);
+    const { error: errFila } = await sb.from(tabla).update({ 'URL IMAGEN': url } as never).eq('ECO', id);
     if (errFila) throw errFila;
   }
 
-  async guardarUnidad(datos: DatosUnidad) {
+  async guardarUnidad(datos: DatosUnidad, tabla?: TablaUnidad) {
     const eco = datos.id_eco.trim();
     if (!eco) throw new Error('El ECO es obligatorio.');
+    const destino: TablaUnidad = tabla
+      || (/remolq/i.test(datos.tipo || '') || /^R[\s-]/i.test(eco) ? 'Remolques' : 'Unidades');
     const sb = this.kpi();
     const fila = aFilaUnidad(datos);
     // Compara el ECO sin distinguir mayúsculas ni espacios para no duplicar.
-    const existentes = await this.paginar('Unidades');
+    const existentes = await this.paginar(destino);
     const actual = existentes.find((f) =>
       claveColumna(valorTexto(f['ECO'])) === claveColumna(eco));
     if (actual) {
-      const { error } = await sb.from('Unidades')
+      const { error } = await sb.from(destino)
         .update(fila as never)
         .eq('ECO', valorTexto(actual['ECO']));
       if (error) throw error;
       return;
     }
-    const { error: errInsert } = await sb.from('Unidades').insert(fila as never);
+    const { error: errInsert } = await sb.from(destino).insert(fila as never);
     if (errInsert) throw errInsert;
   }
 
   async guardarTipoIncidencia(tipo: TipoIncidencia, original?: string) {
     const sb = this.inc();
+    const fila = {
+      codigo: tipo.codigo,
+      descripcion: tipo.descripcion,
+      critica: tipo.severidad === 'critico',
+      severidad: tipo.severidad
+    };
     if (original && original !== tipo.codigo) {
-      const { error } = await sb.from('cat_tipos_incidencia').update(tipo as never).eq('codigo', original);
+      const { error } = await sb.from('cat_tipos_incidencia').update(fila as never).eq('codigo', original);
       if (error) throw error;
       return;
     }
-    const { error } = await sb.from('cat_tipos_incidencia').upsert(tipo as never, { onConflict: 'codigo' });
+    const { error } = await sb.from('cat_tipos_incidencia').upsert(fila as never, { onConflict: 'codigo' });
     if (error) throw error;
   }
 
   async eliminarTipoIncidencia(codigo: string) {
     const { error } = await this.inc().from('cat_tipos_incidencia').delete().eq('codigo', codigo);
+    if (error) throw error;
+  }
+
+  async getOpcionesCatalogo(catalogo: CatalogoOpciones) {
+    const { data, error } = await this.inc()
+      .from('cat_opciones')
+      .select('valor')
+      .eq('catalogo', catalogo)
+      .order('valor');
+    if (error || !data || data.length === 0) return opcionesCatalogoPorDefecto(catalogo);
+    const vistos = new Set<string>();
+    const salida: string[] = [];
+    (data as Fila[]).forEach((f) => {
+      const valor = String(f.valor ?? '').trim();
+      const clave = valor.toLowerCase();
+      if (!valor || vistos.has(clave)) return;
+      vistos.add(clave);
+      salida.push(valor);
+    });
+    return salida.length ? salida : opcionesCatalogoPorDefecto(catalogo);
+  }
+
+  async guardarOpcionCatalogo(catalogo: CatalogoOpciones, valor: string, original?: string) {
+    const limpio = valor.trim();
+    if (!limpio) return;
+    const sb = this.inc();
+    if (original && original.trim().toLowerCase() !== limpio.toLowerCase()) {
+      const { error } = await sb.from('cat_opciones')
+        .update({ valor: limpio } as never)
+        .eq('catalogo', catalogo)
+        .eq('valor', original.trim());
+      if (error) throw error;
+      return;
+    }
+    const { error } = await sb.from('cat_opciones')
+      .upsert({ catalogo, valor: limpio } as never, { onConflict: 'catalogo,valor' });
+    if (error) throw error;
+  }
+
+  async eliminarOpcionCatalogo(catalogo: CatalogoOpciones, valor: string) {
+    const { error } = await this.inc().from('cat_opciones')
+      .delete()
+      .eq('catalogo', catalogo)
+      .eq('valor', valor);
     if (error) throw error;
   }
 
@@ -1589,7 +1831,7 @@ class SupabaseDataService implements DataService {
     const kpi = ['Camaras', 'Estadias', 'Unidades', 'Velocidades'];
     const inc = [
       'perfiles', 'Operadores', 'Manivelas', 'Incidencias', 'seguimientos',
-      'cat_tipos_incidencia'
+      'cat_tipos_incidencia', 'cat_opciones'
     ];
     const salida: TablaCSV[] = [];
     for (const nombre of kpi) {
@@ -1751,6 +1993,7 @@ export const dataService: DataService = {
   getPerfiles: () => medir('Perfiles', () => impl.getPerfiles()),
   getOperadores: () => medir('Operadores', () => impl.getOperadores()),
   getUnidades: () => medir('Unidades', () => impl.getUnidades()),
+  getRemolques: () => medir('Remolques', () => impl.getRemolques()),
   getIncidencias: (desde, hasta) => medir('Incidencias', () => impl.getIncidencias(desde, hasta)),
   getSeguimientos: (idIncidencia) => medir('Seguimientos', () => impl.getSeguimientos(idIncidencia)),
   getEstadias: () => medir('Estadías', () => impl.getEstadias()),
@@ -1764,13 +2007,17 @@ export const dataService: DataService = {
   crearPrestamo: (datos) => mutar('Prestamo material', 'Manivelas', () => impl.crearPrestamo(datos)),
   crearIncidencia: (datos) => mutar('Nueva incidencia', 'Incidencias', () => impl.crearIncidencia(datos)),
   guardarSeguimiento: (s) => mutar('Guardar seguimiento', 'seguimientos', () => impl.guardarSeguimiento(s)),
-  cerrarIncidencia: (id, causa, accion, validacion) => mutar('Cerrar incidencia', 'seguimientos', () => impl.cerrarIncidencia(id, causa, accion, validacion)),
+  cerrarIncidencia: (id, causa, accion, validacion, extra) => mutar('Cerrar incidencia', 'seguimientos', () => impl.cerrarIncidencia(id, causa, accion, validacion, extra)),
+  marcarAtendida: (id) => mutar('Marcar atendida', 'Incidencias', () => impl.marcarAtendida(id)),
   actualizarSiniestroIncidencia: (id, datos) => mutar('Actualizar siniestro', 'Incidencias', () => impl.actualizarSiniestroIncidencia(id, datos)),
   vincularIncidencias: (actualizaciones) => mutar('Vincular incidencias', 'Incidencias', () => impl.vincularIncidencias(actualizaciones)),
-  guardarFotoUnidad: (id, dataUrl) => medir('Guardar foto', () => impl.guardarFotoUnidad(id, dataUrl)),
-  guardarUnidad: (datos) => mutar('Guardar unidad', 'Unidades', () => impl.guardarUnidad(datos)),
+  guardarFotoUnidad: (id, dataUrl, tabla) => medir('Guardar foto', () => impl.guardarFotoUnidad(id, dataUrl, tabla)),
+  guardarUnidad: (datos, tabla) => mutar('Guardar unidad', tabla || 'Unidades', () => impl.guardarUnidad(datos, tabla)),
   guardarTipoIncidencia: (tipo, original) => mutar('Guardar tipo', 'cat_tipos_incidencia', () => impl.guardarTipoIncidencia(tipo, original)),
   eliminarTipoIncidencia: (codigo) => mutar('Eliminar tipo', 'cat_tipos_incidencia', () => impl.eliminarTipoIncidencia(codigo)),
+  getOpcionesCatalogo: (catalogo) => medir('Catálogo', () => impl.getOpcionesCatalogo(catalogo)),
+  guardarOpcionCatalogo: (catalogo, valor, original) => mutar('Guardar opción', 'cat_opciones', () => impl.guardarOpcionCatalogo(catalogo, valor, original)),
+  eliminarOpcionCatalogo: (catalogo, valor) => mutar('Eliminar opción', 'cat_opciones', () => impl.eliminarOpcionCatalogo(catalogo, valor)),
   crearPerfil: (datos) => mutar('Nuevo perfil', 'perfiles', () => impl.crearPerfil(datos)),
   actualizarPerfil: (id, datos) => mutar('Editar perfil', 'perfiles', () => impl.actualizarPerfil(id, datos)),
   eliminarPerfil: (id) => mutar('Eliminar perfil', 'perfiles', () => impl.eliminarPerfil(id)),
