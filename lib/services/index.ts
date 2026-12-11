@@ -57,3 +57,9 @@ export { listarTiposIncidencia, listarOpciones, type TipoIncidencia } from './ca
 export { obtenerFicha360 } from './ficha360.service';
 export { obtenerTableroBitacoras, catalogosNuevaIncidencia } from './tablero-bitacoras.service';
 export { obtenerFichaUnidad, obtenerFichaRemolque } from './fichas-flota.service';
+export {
+  resumenUnidades, buscarUnidades, exportarUnidadesCsv, crearUnidad, editarUnidad, documentosUnidad,
+  subirFotoUnidad, subirDocumentoUnidad, categoriaEstatus, ESTATUS_UNIDAD, DOCUMENTOS,
+  LIMITE_FOTO_MB, LIMITE_DOC_MB,
+  type ResumenUnidades, type CategoriaEstatus, type DatosUnidad, type DocumentoUnidad, type TipoDocumento
+} from './unidades.service';
