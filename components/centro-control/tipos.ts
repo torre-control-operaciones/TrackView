@@ -11,6 +11,8 @@ export interface IncidenciaCentro {
   tipo: string | null;
   operador: string | null;
   unidad: string | null;
+  /** viajes.codigo vinculado (V-093). */
+  viajeCodigo: string | null;
   areaEscalamiento: string | null;
   prioridad: Prioridad;
   estatus: EstatusIncidencia;
@@ -34,6 +36,7 @@ export function aIncidenciaCentro(i: IncidenciaCruzada): IncidenciaCentro {
     tipo: i.tipo,
     operador: i.operadorFicha?.nombre ?? i.operador,
     unidad: i.unidadFicha?.eco ?? i.unidad,
+    viajeCodigo: i.viajeCodigo,
     areaEscalamiento: i.areaEscalamiento,
     prioridad: i.prioridad,
     estatus: i.estatus,
