@@ -63,3 +63,7 @@ export {
   LIMITE_FOTO_MB, LIMITE_DOC_MB,
   type ResumenUnidades, type CategoriaEstatus, type DatosUnidad, type DocumentoUnidad, type TipoDocumento
 } from './unidades.service';
+export {
+  obtenerAnalisis, normalizarFiltros as normalizarFiltrosAnalisis, PERIODOS_ANALISIS, SIN_AREA as SIN_AREA_ANALISIS,
+  type Analisis, type FiltrosAnalisis, type ClavePeriodo, type Rebanada, type TiempoAtencion
+} from './analisis.service';
