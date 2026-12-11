@@ -1,0 +1,62 @@
+'use server';
+
+import { revalidatePath } from 'next/cache';
+import { redirect } from 'next/navigation';
+import { ErrorServicio, crearUnidad, editarUnidad, type DatosUnidad } from '@/lib/services';
+
+export interface EstadoFormUnidad {
+  error: string | null;
+}
+
+function leer(form: FormData): DatosUnidad {
+  const v = (k: string) => {
+    const x = form.get(k);
+    return typeof x === 'string' ? x : undefined;
+  };
+  return {
+    eco: v('eco'),
+    proveedor: v('proveedor'),
+    marca: v('marca'),
+    modelo: v('modelo'),
+    noSerie: v('noSerie'),
+    noMotor: v('noMotor'),
+    placas: v('placas'),
+    capacidad: v('capacidad'),
+    estatus: v('estatus'),
+    poliza: v('poliza'),
+    tarjetaCirculacion: v('tarjetaCirculacion')
+  };
+}
+
+function mensaje(e: unknown): string {
+  if (e instanceof ErrorServicio && e.codigo !== 'BASE_DE_DATOS') return e.message;
+  console.error('[unidades]', e);
+  return 'No se pudo guardar la unidad. Intenta de nuevo.';
+}
+
+export async function registrarUnidadAccion(_: EstadoFormUnidad, form: FormData): Promise<EstadoFormUnidad> {
+  let eco: string;
+  try {
+    eco = (await crearUnidad(leer(form))).eco;
+  } catch (e) {
+    return { error: mensaje(e) };
+  }
+  revalidatePath('/unidades');
+  redirect(`/unidades/${encodeURIComponent(eco)}`);
+}
+
+export async function editarUnidadAccion(
+  ecoActual: string,
+  _: EstadoFormUnidad,
+  form: FormData
+): Promise<EstadoFormUnidad> {
+  let eco: string;
+  try {
+    eco = (await editarUnidad(ecoActual, leer(form))).eco;
+  } catch (e) {
+    return { error: mensaje(e) };
+  }
+  revalidatePath('/unidades');
+  revalidatePath(`/unidades/${encodeURIComponent(eco)}`);
+  redirect(`/unidades/${encodeURIComponent(eco)}`);
+}
