@@ -125,7 +125,8 @@ export function aOperador(f: FilaOperador): Operador {
     clave: claveEmpleado(noEmp),
     nombre: texto(f['OPERADOR']) ?? `Empleado ${noEmp}`,
     telefono: texto(f['TEL']),
-    fechaIngreso: texto(f['FECHA DE INGRESO']),
+    // En la base la columna se llama "FECHA DE INGRESO SODISA".
+    fechaIngreso: texto(f['FECHA DE INGRESO'] ?? (f as unknown as Record<string, unknown>)['FECHA DE INGRESO SODISA']),
     fechaNacimiento: texto(f['FECHA DE NACIMIENTO']),
     edad: texto(f['EDAD']),
     licenciaFederal: texto(f['LICENCIA FEDERAL']),

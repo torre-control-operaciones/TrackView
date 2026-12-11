@@ -3,6 +3,7 @@ import 'server-only';
 import type { Ficha360 } from '@/lib/types/dominio';
 import { claveEco, claveEmpleado } from '@/lib/utils/claves';
 import { requerirContexto } from './contexto';
+import { calidadDatosOperador } from './reglas';
 import { cargarIndiceFlota, conFotos } from './flota.service';
 import { listarIncidencias } from './incidencias.service';
 import { listarMaterial } from './material.service';
@@ -40,11 +41,7 @@ export async function obtenerFicha360(noEmpleado: string): Promise<Ficha360 | nu
     incidencias.find((i) => i.unidadFicha)?.unidadFicha ??
     null;
 
-  const datosFaltantes: string[] = [];
-  if (!operador.telefono) datosFaltantes.push('Teléfono');
-  if (!operador.contactoEmergencia) datosFaltantes.push('Contacto de emergencia');
-  if (!operador.telefonoEmergencia) datosFaltantes.push('Teléfono de emergencia');
-  if (!operador.contactoVerificado) datosFaltantes.push('Contacto sin verificar');
+  const datosFaltantes = calidadDatosOperador(operador).map((h) => `${h.etiqueta}: ${h.estado}`);
 
   return {
     operador,

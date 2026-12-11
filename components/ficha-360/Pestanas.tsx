@@ -1,0 +1,816 @@
+'use client';
+
+import { useId, useMemo, useState, useTransition } from 'react';
+import { useRouter } from 'next/navigation';
+import {
+  AlertTriangle, CalendarCheck, CheckCircle2, ChevronDown, Info, LoaderCircle, MapPin, Package, Pencil,
+  Phone, Plus, ShieldCheck, Truck, UserRound
+} from 'lucide-react';
+import type { Ficha360, IncidenciaCruzada, Operador, PrestamoMaterial, Seguimiento, Viaje } from '@/lib/types/dominio';
+import type { TipoEventoBitacora } from '@/lib/types/operacion';
+import { calidadDatosOperador, type HallazgoCalidad } from '@/lib/services/reglas';
+import { guardarDatosOperador } from '@/lib/acciones/ficha360';
+import {
+  BarraAvance, Dato, Etiqueta, IconoTarjeta, Pildora, Tarjeta, Vacio, aFechaInput, claseBotonFila,
+  claseBotonPrimario, claseCampo, claveMes, fechaIncidencia, formatoFecha, nombreMes, tiempo, tonoEstadoIncidencia,
+  tonoMaterial, tonoPrioridad, tonoViaje
+} from './comunes';
+
+const pendiente = (m: PrestamoMaterial) => m.estado === 'Por devolver' || m.estado === 'Vencido';
+const recientes = <T,>(lista: T[], fecha: (x: T) => string | null | undefined) =>
+  [...lista].sort((a, b) => (tiempo(fecha(b)) ?? 0) - (tiempo(fecha(a)) ?? 0));
+
+/* ═════════════ Tarjetas reutilizadas ═════════════ */
+
+function TarjetaViajeActual({ viaje, unidad }: { viaje: Viaje | null; unidad?: string | null }) {
+  return (
+    <Tarjeta className="p-5">
+      <div className="flex gap-4">
+        <IconoTarjeta><Truck aria-hidden /></IconoTarjeta>
+        <div className="min-w-0 flex-1">
+          <div className="flex items-start justify-between gap-3">
+            <h3 className="text-xl font-bold">Viaje actual</h3>
+            {viaje && <Pildora tono={tonoViaje(viaje.estatus)}>{viaje.estatus}</Pildora>}
+          </div>
+          {viaje ? (
+            <div className="mt-1">
+              <Dato etiqueta="Viaje">{viaje.codigo}</Dato>
+              {unidad !== undefined && <Dato etiqueta="Unidad">{viaje.unidadEco ?? unidad ?? '—'}</Dato>}
+              <Dato etiqueta="Origen">{viaje.origen ?? '—'}</Dato>
+              <Dato etiqueta="Destino">{viaje.destino ?? '—'}</Dato>
+              <div className="mt-3"><BarraAvance pct={viaje.avancePct} /></div>
+            </div>
+          ) : <p className="mt-1 text-[15px] text-tinta-suave">Sin viaje en curso.</p>}
+        </div>
+      </div>
+    </Tarjeta>
+  );
+}
+
+function TarjetaMaterial({ material, titulo }: { material: PrestamoMaterial[]; titulo: string }) {
+  const pendientes = material.filter(pendiente);
+  const m = pendientes[0];
+  return (
+    <Tarjeta className="p-5">
+      <div className="flex gap-4">
+        <IconoTarjeta><Package aria-hidden /></IconoTarjeta>
+        <div className="min-w-0 flex-1">
+          <div className="flex items-start justify-between gap-3">
+            <h3 className="text-xl font-bold">{titulo}</h3>
+            {m && <Pildora tono={tonoMaterial(m.estado)}>{m.estado}</Pildora>}
+          </div>
+          {m ? (
+            <div className="mt-1">
+              <Dato etiqueta="Material">{m.material ?? '—'}</Dato>
+              <Dato etiqueta="Fecha de préstamo">{formatoFecha(m.fechaPrestamo)}</Dato>
+              <Dato etiqueta="Fecha de devolución">{formatoFecha(m.fechaPrevistaDevolucion, { vacio: 'Sin fecha prevista' })}</Dato>
+              {pendientes.length > 1 && (
+                <p className="mt-1 text-sm font-semibold text-marca-500">y {pendientes.length - 1} más por devolver</p>
+              )}
+            </div>
+          ) : <p className="mt-1 text-[15px] text-tinta-suave">Sin material por devolver.</p>}
+        </div>
+      </div>
+    </Tarjeta>
+  );
+}
+
+/* ═════════════ Resumen ═════════════ */
+
+export function PestanaResumen({
+  ficha, onRevisarDatos, onVerIncidencia
+}: {
+  ficha: Ficha360; onRevisarDatos: (campo?: keyof Operador) => void; onVerIncidencia: (id: string) => void;
+}) {
+  const ultimo = ficha.seguimientos[0] ?? null;
+  const incUltimo = ultimo ? ficha.incidencias.find((i) => i.id === ultimo.idIncidencia) : undefined;
+  const activas = recientes(ficha.incidencias.filter((i) => i.estatus === 'abierta'), (i) => i.creadoEn ?? i.fecha);
+
+  return (
+    <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(300px,380px)]">
+      <div className="space-y-4">
+        <Tarjeta className="p-5">
+          <div className="flex gap-4">
+            <IconoTarjeta><MapPin aria-hidden /></IconoTarjeta>
+            <div className="min-w-0 flex-1">
+              <div className="flex items-start justify-between gap-3">
+                <h3 className="text-xl font-bold">Último seguimiento</h3>
+                {incUltimo && <Pildora tono={tonoEstadoIncidencia(incUltimo.estadoVisual)}>{incUltimo.estadoVisual}</Pildora>}
+              </div>
+              {ultimo ? (
+                <>
+                  <p className="mt-1 text-[15px] text-tinta-suave">
+                    {formatoFecha(ultimo.fechaHora)}{ultimo.coordinador ? ` · ${ultimo.coordinador}` : ''}
+                    {incUltimo?.folio ? ` · ${incUltimo.folio}` : ''}
+                  </p>
+                  <p className="mt-0.5 text-[15px]">{ultimo.siguientePaso ?? 'Sin descripción.'}</p>
+                </>
+              ) : <p className="mt-1 text-[15px] text-tinta-suave">Sin seguimientos registrados.</p>}
+            </div>
+          </div>
+        </Tarjeta>
+
+        <TarjetaViajeActual viaje={ficha.viajeActual} />
+        <TarjetaMaterial material={ficha.material} titulo="Material por devolver" />
+
+        <Tarjeta className="p-5">
+          <div className="flex gap-4">
+            <IconoTarjeta><AlertTriangle aria-hidden /></IconoTarjeta>
+            <div className="min-w-0 flex-1">
+              <h3 className="sr-only">Incidencias activas</h3>
+              {activas.length ? (
+                <ul className="divide-y divide-borde">
+                  {activas.map((i) => (
+                    <li key={i.id} className="flex items-center justify-between gap-3 py-2 first:pt-0 last:pb-0">
+                      <button
+                        type="button"
+                        onClick={() => onVerIncidencia(i.id)}
+                        className="truncate text-left text-xl font-bold text-marca-500 underline underline-offset-4 hover:text-marca-700"
+                      >
+                        {i.folio ?? 'Sin folio'} · {i.tipo ?? 'Incidencia'}
+                      </button>
+                      <Pildora tono={tonoEstadoIncidencia(i.estadoVisual)}>{i.estadoVisual}</Pildora>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="flex min-h-12 items-center text-[15px] text-tinta-suave">Sin incidencias activas.</p>
+              )}
+            </div>
+          </div>
+        </Tarjeta>
+      </div>
+
+      <PanelCalidad operador={ficha.operador} onRevisarDatos={onRevisarDatos} />
+    </div>
+  );
+}
+
+function PanelCalidad({ operador, onRevisarDatos }: { operador: Operador; onRevisarDatos: (campo?: keyof Operador) => void }) {
+  const hallazgos = calidadDatosOperador(operador);
+  const icono = (h: HallazgoCalidad) =>
+    /tel/i.test(h.etiqueta) ? <Phone className="size-5 shrink-0" aria-hidden /> : <UserRound className="size-5 shrink-0" aria-hidden />;
+
+  return (
+    <Tarjeta className="h-fit p-5">
+      <div className="flex items-start justify-between gap-3">
+        <h3 className="text-[22px] font-bold leading-tight">Calidad de la información</h3>
+        <Pildora tono="marca">Registro histórico</Pildora>
+      </div>
+
+      {hallazgos.length ? (
+        <ul className="mt-4 space-y-3">
+          {hallazgos.map((h) => (
+            <li key={`${h.campo}-${h.estado}`} className="flex flex-wrap items-center gap-x-2 gap-y-1">
+              {icono(h)}
+              <span className="text-[15px] font-semibold">{h.etiqueta}:</span>
+              <Pildora tono="alerta">{h.estado}</Pildora>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="mt-4 flex items-center gap-2 text-[15px] font-semibold text-exito-texto">
+          <CheckCircle2 className="size-5" aria-hidden /> Datos completos y contacto verificado.
+        </p>
+      )}
+
+      <button
+        type="button"
+        onClick={() => onRevisarDatos(hallazgos[0]?.campo)}
+        className="mt-5 inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl border-2 border-marca-500 bg-superficie text-lg font-semibold text-marca-500 hover:bg-marca-50"
+      >
+        <Pencil className="size-5" aria-hidden /> Revisar datos
+      </button>
+
+      <p className="mt-4 flex gap-2 rounded-lg bg-marca-50 px-3 py-2.5 text-sm text-tinta-suave">
+        <Info className="mt-0.5 size-4 shrink-0 text-marca-500" aria-hidden />
+        Revisión opcional. No afecta la evaluación del operador.
+      </p>
+    </Tarjeta>
+  );
+}
+
+/* ═════════════ Bitácora ═════════════ */
+
+const COLOR_EVENTO: Record<TipoEventoBitacora, string> = {
+  viaje: 'bg-exito-texto', parada: 'bg-marca-500', incidencia: 'bg-critico-texto', seguimiento: 'bg-alerta-texto',
+  material: 'bg-marca-600', contacto: 'bg-marca-600', nota: 'bg-tinta-suave'
+};
+const POR_PAGINA = 30;
+
+export function PestanaBitacora({ ficha }: { ficha: Ficha360 }) {
+  const [visibles, setVisibles] = useState(POR_PAGINA);
+  // Orden cronológico (más antiguo arriba); se muestran los más recientes.
+  const eventos = useMemo(
+    () => [...ficha.bitacora].sort((a, b) => a.fecha_hora.localeCompare(b.fecha_hora)),
+    [ficha.bitacora]
+  );
+  const mostrados = eventos.slice(Math.max(0, eventos.length - visibles));
+
+  return (
+    <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(320px,440px)]">
+      <Tarjeta className="p-5">
+        <h3 className="text-xl font-bold">Bitácora del operador</h3>
+        {eventos.length > mostrados.length && (
+          <button type="button" onClick={() => setVisibles((v) => v + POR_PAGINA)} className="mt-2 text-sm font-semibold text-marca-500 hover:text-marca-700">
+            Ver {Math.min(POR_PAGINA, eventos.length - mostrados.length)} eventos anteriores
+          </button>
+        )}
+        {mostrados.length ? (
+          <ol className="relative mt-4">
+            {mostrados.map((e, i) => (
+              <li key={e.id} className="relative flex gap-4 pb-6 last:pb-0">
+                {i < mostrados.length - 1 && <span className="absolute left-[9px] top-5 h-full w-0.5 bg-borde" aria-hidden />}
+                <span className={`relative z-10 mt-1 size-5 shrink-0 rounded-full border-4 border-superficie ring-2 ring-borde ${COLOR_EVENTO[e.tipo] ?? 'bg-tinta-suave'}`} aria-hidden />
+                <div className="min-w-0">
+                  <p className="text-[17px] font-bold leading-snug">{e.titulo}</p>
+                  <p className="text-[15px]">{formatoFecha(e.fecha_hora)}</p>
+                  <p className="text-sm text-tinta-suave">
+                    {[e.detalle, e.duracion_min ? `${e.duracion_min} min` : null, e.ubicacion, e.viaje_codigo ? `Viaje ${e.viaje_codigo}` : null]
+                      .filter(Boolean).join(' · ')}
+                  </p>
+                </div>
+              </li>
+            ))}
+          </ol>
+        ) : <Vacio>Sin eventos en bitacora_eventos para este operador.</Vacio>}
+      </Tarjeta>
+
+      <div className="space-y-4">
+        <TarjetaViajeActual viaje={ficha.viajeActual} unidad={ficha.unidad?.eco ?? null} />
+        <TarjetaMaterial material={ficha.material} titulo="Préstamo de material" />
+      </div>
+    </div>
+  );
+}
+
+/* ═════════════ Incidencias ═════════════ */
+
+type FiltroIncidencias = 'todas' | 'abierta' | 'cerrada' | 'cancelada';
+
+export function PestanaIncidencias({
+  ficha, resaltada, puedeEditar, onNueva, onSeguimiento
+}: {
+  ficha: Ficha360; resaltada: string | null; puedeEditar: boolean;
+  onNueva: () => void; onSeguimiento: (i: IncidenciaCruzada) => void;
+}) {
+  const [filtro, setFiltro] = useState<FiltroIncidencias>('todas');
+  const { incidenciasAbiertas: abiertas, incidenciasCerradas: cerradas } = ficha.resumen;
+  const lista = recientes(
+    ficha.incidencias.filter((i) => filtro === 'todas' || i.estatus === filtro),
+    (i) => i.creadoEn ?? i.fecha
+  );
+
+  return (
+    <Tarjeta>
+      <div className="flex flex-wrap items-center gap-3 p-5">
+        <h3 className="mr-auto text-[22px] font-bold">
+          {abiertas} {abiertas === 1 ? 'abierta' : 'abiertas'} · {cerradas} {cerradas === 1 ? 'cerrada' : 'cerradas'}
+        </h3>
+        <div className="relative">
+          <select
+            value={filtro}
+            onChange={(e) => setFiltro(e.target.value as FiltroIncidencias)}
+            aria-label="Filtrar incidencias"
+            className={`${claseCampo} w-44 appearance-none bg-superficie pr-10`}
+          >
+            <option value="todas">Todas</option>
+            <option value="abierta">Abiertas</option>
+            <option value="cerrada">Cerradas</option>
+            <option value="cancelada">Canceladas</option>
+          </select>
+          <ChevronDown className="pointer-events-none absolute right-3 top-1/2 size-5 -translate-y-1/2 text-tinta-suave" aria-hidden />
+        </div>
+        {puedeEditar && (
+          <button type="button" onClick={onNueva} className={claseBotonPrimario}>
+            <Plus className="size-5" aria-hidden /> Registrar incidencia
+          </button>
+        )}
+      </div>
+
+      <div className="overflow-x-auto px-5 pb-5">
+        <table className="w-full min-w-[640px] overflow-hidden rounded-lg text-left text-[15px]">
+          <thead className="bg-superficie-suave text-sm font-semibold text-tinta-suave">
+            <tr>
+              <th className="px-4 py-3">Folio / Tipo</th>
+              <th className="px-4 py-3">Fecha</th>
+              <th className="px-4 py-3">Prioridad</th>
+              <th className="px-4 py-3">Estado</th>
+              <th className="px-4 py-3"><span className="sr-only">Acciones</span></th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-borde border-b border-borde">
+            {lista.map((i) => (
+              <tr
+                key={i.id}
+                id={`incidencia-${i.id}`}
+                className={i.id === resaltada ? 'bg-marca-50 ring-2 ring-inset ring-marca-500' : i.estatus === 'abierta' ? 'bg-marca-50/60' : ''}
+              >
+                <td className="px-4 py-3">
+                  <span className="font-bold">{i.folio ?? 'Sin folio'}</span> · {i.tipo ?? 'Incidencia'}
+                  {i.ultimoSeguimientoTexto && (
+                    <span className="block max-w-[360px] truncate text-sm text-tinta-suave">{i.ultimoSeguimientoTexto}</span>
+                  )}
+                </td>
+                <td className="whitespace-nowrap px-4 py-3">{fechaIncidencia(i.fecha, i.hora, i.creadoEn)}</td>
+                <td className="px-4 py-3"><Pildora tono={tonoPrioridad(i.prioridad)}>{i.prioridad}</Pildora></td>
+                <td className="px-4 py-3"><Pildora tono={tonoEstadoIncidencia(i.estadoVisual)}>{i.estadoVisual}</Pildora></td>
+                <td className="px-4 py-3 text-right">
+                  {i.estatus === 'abierta' && puedeEditar && (
+                    <button type="button" onClick={() => onSeguimiento(i)} className={claseBotonFila}>Registrar seguimiento</button>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        {!lista.length && <Vacio>Sin incidencias {filtro === 'todas' ? 'registradas' : 'con este filtro'}.</Vacio>}
+      </div>
+    </Tarjeta>
+  );
+}
+
+/* ═════════════ Viajes ═════════════ */
+
+export function PestanaViajes({ ficha, onVerViaje }: { ficha: Ficha360; onVerViaje: (v: Viaje) => void }) {
+  const actual = ficha.viajeActual;
+  const historial = ficha.viajes.filter((v) => v.id !== actual?.id);
+  const columnas: [string, string | null][] = actual ? [
+    ['Origen', actual.origen], ['Destino', actual.destino],
+    ['Unidad', actual.unidadEco ?? ficha.unidad?.eco ?? null], ['Salida', formatoFecha(actual.fechaSalida)]
+  ] : [];
+
+  return (
+    <div className="space-y-4">
+      <Tarjeta className="p-5">
+        <div className="flex gap-4">
+          <IconoTarjeta><Truck aria-hidden /></IconoTarjeta>
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-3">
+              <h3 className="text-[22px] font-bold">Viaje actual{actual ? ` · ${actual.codigo}` : ''}</h3>
+              {actual && <Pildora tono={tonoViaje(actual.estatus)}>{actual.estatus}</Pildora>}
+              {actual && (
+                <button type="button" onClick={() => onVerViaje(actual)} className="ml-auto text-[15px] font-semibold text-marca-500 hover:text-marca-700">
+                  Ver viaje
+                </button>
+              )}
+            </div>
+            {actual ? (
+              <>
+                <dl className="mt-3 grid grid-cols-2 gap-y-3 md:grid-cols-4 md:divide-x md:divide-borde">
+                  {columnas.map(([k, v]) => (
+                    <div key={k} className="md:px-5 md:first:pl-0">
+                      <dt className="text-sm text-tinta-suave">{k}:</dt>
+                      <dd className="text-[17px] font-medium">{v ?? '—'}</dd>
+                    </div>
+                  ))}
+                </dl>
+                <div className="mt-4 max-w-xl"><BarraAvance pct={actual.avancePct} /></div>
+              </>
+            ) : <p className="mt-1 text-[15px] text-tinta-suave">Sin viaje en curso.</p>}
+          </div>
+        </div>
+      </Tarjeta>
+
+      <Tarjeta>
+        <h3 className="px-5 pb-3 pt-5 text-[22px] font-bold">Historial de viajes</h3>
+        <div className="overflow-x-auto px-5 pb-5">
+          <table className="w-full min-w-[640px] text-left text-[15px]">
+            <thead className="bg-superficie-suave text-sm font-semibold text-tinta-suave">
+              <tr>
+                <th className="px-4 py-3">Viaje</th>
+                <th className="px-4 py-3">Fecha</th>
+                <th className="px-4 py-3">Origen</th>
+                <th className="px-4 py-3">Destino</th>
+                <th className="px-4 py-3">Estado</th>
+                <th className="px-4 py-3"><span className="sr-only">Acciones</span></th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-borde border-b border-borde">
+              {historial.map((v) => (
+                <tr key={v.id}>
+                  <td className="px-4 py-3 font-bold">{v.codigo}</td>
+                  <td className="whitespace-nowrap px-4 py-3">{formatoFecha(v.fechaSalida, { hora: false })}</td>
+                  <td className="px-4 py-3">{v.origen ?? '—'}</td>
+                  <td className="px-4 py-3">{v.destino ?? '—'}</td>
+                  <td className="px-4 py-3"><Pildora tono={tonoViaje(v.estatus)}>{v.estatus}</Pildora></td>
+                  <td className="px-4 py-3 text-right">
+                    <button type="button" onClick={() => onVerViaje(v)} className="font-semibold text-marca-500 hover:text-marca-700">Ver viaje</button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {!historial.length && <Vacio>Sin viajes anteriores.</Vacio>}
+        </div>
+      </Tarjeta>
+    </div>
+  );
+}
+
+/* ═════════════ Evaluación ═════════════ */
+
+const PERIODOS = [
+  { dias: 30, nombre: 'Últimos 30 días' },
+  { dias: 90, nombre: 'Últimos 90 días' },
+  { dias: 180, nombre: 'Últimos 6 meses' },
+  { dias: 365, nombre: 'Último año' }
+] as const;
+
+export function PestanaEvaluacion({ ficha, onVerIncidencia }: { ficha: Ficha360; onVerIncidencia: (id: string) => void }) {
+  const [dias, setDias] = useState<number>(90);
+
+  const datos = useMemo(() => {
+    const ahora = Date.now();
+    const desde = ahora - dias * 86_400_000;
+    const enPeriodo = (t: number | null) => t !== null && t >= desde && t <= ahora + 86_400_000;
+    const fechaInc = (i: IncidenciaCruzada) => tiempo(i.fecha) ?? tiempo(i.creadoEn);
+
+    const incidencias = ficha.incidencias.filter((i) => enPeriodo(fechaInc(i)));
+    const seguimientos = ficha.seguimientos.filter((s) => enPeriodo(tiempo(s.fechaHora)));
+    const viajes = ficha.viajes.filter((v) => v.estatus === 'Finalizado' && enPeriodo(tiempo(v.fechaLlegada ?? v.fechaSalida)));
+
+    // Meses del período (al menos 3 para que la tendencia sea legible).
+    const meses: string[] = [];
+    const cursor = new Date(Math.min(desde, ahora - 60 * 86_400_000));
+    cursor.setUTCDate(15);
+    while (claveMes(cursor) <= claveMes(new Date(ahora))) {
+      if (!meses.includes(claveMes(cursor))) meses.push(claveMes(cursor));
+      cursor.setUTCMonth(cursor.getUTCMonth() + 1);
+    }
+    const conteo = new Map(meses.map((m) => [m, 0]));
+    for (const i of ficha.incidencias) {
+      const t = fechaInc(i);
+      if (t === null) continue;
+      const k = claveMes(new Date(t));
+      if (conteo.has(k)) conteo.set(k, (conteo.get(k) ?? 0) + 1);
+    }
+    return {
+      incidencias: incidencias.length, seguimientos: seguimientos.length, viajes: viajes.length,
+      tendencia: meses.map((m) => ({ mes: m, valor: conteo.get(m) ?? 0 }))
+    };
+  }, [dias, ficha.incidencias, ficha.seguimientos, ficha.viajes]);
+
+  const ultima: Seguimiento | undefined = ficha.seguimientos[0];
+  const incUltima = ultima ? ficha.incidencias.find((i) => i.id === ultima.idIncidencia) : undefined;
+
+  return (
+    <Tarjeta className="p-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h3 className="text-[22px] font-bold">Indicadores y revisión del operador</h3>
+        <div className="relative">
+          <select
+            value={dias}
+            onChange={(e) => setDias(Number(e.target.value))}
+            aria-label="Período"
+            className={`${claseCampo} w-52 appearance-none bg-superficie pr-10`}
+          >
+            {PERIODOS.map((p) => <option key={p.dias} value={p.dias}>{p.nombre}</option>)}
+          </select>
+          <ChevronDown className="pointer-events-none absolute right-3 top-1/2 size-5 -translate-y-1/2 text-tinta-suave" aria-hidden />
+        </div>
+      </div>
+
+      <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-3">
+        <Kpi titulo="Incidencias" valor={datos.incidencias} clase="border-borde bg-superficie" />
+        <Kpi titulo="Seguimientos registrados" valor={datos.seguimientos} clase="border-alerta-borde bg-alerta-fondo text-alerta-texto" />
+        <Kpi titulo="Viajes finalizados" valor={datos.viajes} clase="border-marca-100 bg-marca-50" />
+      </div>
+
+      <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(260px,320px)]">
+        <div className="rounded-tarjeta border border-borde p-4">
+          <h4 className="text-lg font-bold">Tendencia mensual de incidencias</h4>
+          <GraficaTendencia puntos={datos.tendencia} />
+        </div>
+
+        <div className="rounded-tarjeta border border-borde p-5">
+          <div className="flex items-center gap-3">
+            <IconoTarjeta><CalendarCheck aria-hidden /></IconoTarjeta>
+            <h4 className="text-xl font-bold">Última revisión</h4>
+          </div>
+          {ultima ? (
+            <>
+              <p className="mt-3 text-[15px]">
+                Se revisó el seguimiento de {incUltima?.tipo ? `${incUltima.tipo.toLowerCase()}` : 'la incidencia'}
+                {incUltima?.folio ? ` (${incUltima.folio})` : ''}.
+              </p>
+              {ultima.siguientePaso && <p className="mt-1 line-clamp-3 text-sm text-tinta-suave">{ultima.siguientePaso}</p>}
+              <p className="mt-1 text-sm text-tinta-suave">{formatoFecha(ultima.fechaHora)}{ultima.coordinador ? ` · ${ultima.coordinador}` : ''}</p>
+              <button
+                type="button"
+                onClick={() => onVerIncidencia(ultima.idIncidencia)}
+                className="mt-4 text-lg font-semibold text-marca-500 hover:text-marca-700"
+              >
+                Ver revisión →
+              </button>
+            </>
+          ) : <p className="mt-3 text-[15px] text-tinta-suave">Aún no hay seguimientos registrados.</p>}
+        </div>
+      </div>
+
+      <p className="mt-4 flex gap-2 rounded-lg bg-marca-50 px-3 py-2.5 text-sm text-tinta-suave">
+        <Info className="mt-0.5 size-4 shrink-0 text-marca-500" aria-hidden />
+        Indicadores informativos calculados con los registros del período. No generan calificaciones ni penalizaciones.
+      </p>
+    </Tarjeta>
+  );
+}
+
+function Kpi({ titulo, valor, clase }: { titulo: string; valor: number; clase: string }) {
+  return (
+    <div className={`rounded-tarjeta border p-4 ${clase}`}>
+      <p className="text-[17px] font-medium">{titulo}</p>
+      <p className="mt-1 text-4xl font-bold tabular-nums">{valor}</p>
+    </div>
+  );
+}
+
+function GraficaTendencia({ puntos }: { puntos: { mes: string; valor: number }[] }) {
+  const id = useId();
+  const W = 560, H = 220, izq = 44, der = 36, arr = 12, abj = 30;
+  const max = Math.max(4, ...puntos.map((p) => p.valor));
+  const marcas = Array.from({ length: max + 1 }, (_, i) => i).filter((v) => max <= 8 || v % Math.ceil(max / 6) === 0);
+  const x = (i: number) => izq + (puntos.length <= 1 ? (W - izq - der) / 2 : (i * (W - izq - der)) / (puntos.length - 1));
+  const y = (v: number) => arr + (H - arr - abj) * (1 - v / max);
+  const linea = puntos.map((p, i) => `${i ? 'L' : 'M'}${x(i)},${y(p.valor)}`).join(' ');
+  const area = `${linea} L${x(puntos.length - 1)},${y(0)} L${x(0)},${y(0)} Z`;
+
+  return (
+    <figure className="mt-2">
+      <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full" role="img" aria-labelledby={`${id}-desc`}>
+        <desc id={`${id}-desc`}>
+          Incidencias por mes: {puntos.map((p) => `${nombreMes(p.mes)} ${p.valor}`).join(', ')}.
+        </desc>
+        {marcas.map((v) => (
+          <g key={v}>
+            <line x1={izq} x2={W - der} y1={y(v)} y2={y(v)} className="stroke-borde" strokeWidth={1} />
+            <text x={izq - 10} y={y(v)} dy="0.35em" textAnchor="end" className="fill-tinta-suave text-[12px]">{v}</text>
+          </g>
+        ))}
+        <path d={area} className="fill-marca-500/10" />
+        <path d={linea} className="fill-none stroke-marca-500" strokeWidth={2.5} strokeLinejoin="round" />
+        {puntos.map((p, i) => (
+          <g key={p.mes}>
+            <circle cx={x(i)} cy={y(p.valor)} r={5} className="fill-superficie stroke-marca-500" strokeWidth={2.5}>
+              <title>{`${nombreMes(p.mes)}: ${p.valor}`}</title>
+            </circle>
+            <text x={x(i)} y={H - 8} textAnchor="middle" className="fill-tinta-suave text-[12px]">{nombreMes(p.mes)}</text>
+          </g>
+        ))}
+      </svg>
+    </figure>
+  );
+}
+
+/* ═════════════ Material ═════════════ */
+
+export function PestanaMaterial({
+  ficha, puedeEditar, onPrestamo, onDevolucion
+}: {
+  ficha: Ficha360; puedeEditar: boolean; onPrestamo: () => void; onDevolucion: (m: PrestamoMaterial) => void;
+}) {
+  const lista = [...ficha.material].sort((a, b) =>
+    Number(pendiente(b)) - Number(pendiente(a)) || (tiempo(b.fechaPrestamo) ?? 0) - (tiempo(a.fechaPrestamo) ?? 0));
+
+  return (
+    <Tarjeta className="p-5">
+      <h3 className="text-[22px] font-bold">Préstamos y devoluciones</h3>
+      <div className="mt-4 flex flex-wrap items-center gap-4">
+        <div className="min-w-44 rounded-tarjeta border border-alerta-borde bg-alerta-fondo px-5 py-3 text-alerta-texto">
+          <p className="text-[17px] font-medium">Por devolver</p>
+          <p className="text-3xl font-bold tabular-nums">{ficha.resumen.materialPorDevolver}</p>
+        </div>
+        <div className="min-w-44 rounded-tarjeta border border-exito-borde bg-exito-fondo px-5 py-3 text-exito-texto">
+          <p className="text-[17px] font-medium">Devueltos</p>
+          <p className="text-3xl font-bold tabular-nums">{ficha.resumen.materialDevuelto}</p>
+        </div>
+        {puedeEditar && (
+          <button type="button" onClick={onPrestamo} className={`${claseBotonPrimario} ml-auto h-12`}>
+            <Plus className="size-5" aria-hidden /> Registrar préstamo
+          </button>
+        )}
+      </div>
+
+      <div className="mt-5 overflow-x-auto">
+        <table className="w-full min-w-[680px] text-left text-[15px]">
+          <thead className="bg-superficie-suave text-sm font-semibold text-tinta-suave">
+            <tr>
+              <th className="px-4 py-3">Material</th>
+              <th className="px-4 py-3">Entrega</th>
+              <th className="px-4 py-3">Devolución prevista</th>
+              <th className="px-4 py-3">Estado</th>
+              <th className="px-4 py-3"><span className="sr-only">Acciones</span></th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-borde border-b border-borde">
+            {lista.map((m) => (
+              <tr key={m.id} className={pendiente(m) ? 'bg-marca-50/60' : ''}>
+                <td className="px-4 py-3">
+                  <span className="font-bold">{m.material ?? '—'}</span>
+                  {(m.condicionesEntrega ?? m.condicionesPrestamo) && (
+                    <span className="block max-w-[280px] truncate text-sm text-tinta-suave" title={m.condicionesEntrega ?? m.condicionesPrestamo ?? ''}>
+                      {m.condicionesEntrega ? `Entrega: ${m.condicionesEntrega}` : `Préstamo: ${m.condicionesPrestamo}`}
+                    </span>
+                  )}
+                </td>
+                <td className="whitespace-nowrap px-4 py-3">{formatoFecha(m.fechaPrestamo)}</td>
+                <td className="whitespace-nowrap px-4 py-3">
+                  {formatoFecha(m.fechaPrevistaDevolucion)}
+                  {m.fechaEntrega && <span className="block text-sm text-tinta-suave">Devuelto: {formatoFecha(m.fechaEntrega)}</span>}
+                </td>
+                <td className="px-4 py-3"><Pildora tono={tonoMaterial(m.estado)}>{m.estado}</Pildora></td>
+                <td className="px-4 py-3 text-right">
+                  {pendiente(m) && puedeEditar && (
+                    <button type="button" onClick={() => onDevolucion(m)} className={claseBotonFila}>Registrar devolución</button>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        {!lista.length && <Vacio>Sin préstamos registrados en MATERIAL.</Vacio>}
+      </div>
+    </Tarjeta>
+  );
+}
+
+/* ═════════════ Datos ═════════════ */
+
+export function PestanaDatos({
+  operador, puedeEditar, campoFoco
+}: { operador: Operador; puedeEditar: boolean; campoFoco: keyof Operador | null }) {
+  // Tras guardar, router.refresh() trae los valores nuevos: `inicial` se recalcula y el formulario queda sin cambios.
+  return <FormularioDatos operador={operador} puedeEditar={puedeEditar} campoFoco={campoFoco} />;
+}
+
+function FormularioDatos({
+  operador, puedeEditar, campoFoco
+}: { operador: Operador; puedeEditar: boolean; campoFoco: keyof Operador | null }) {
+  const router = useRouter();
+  const ids = useId();
+  const inicial = {
+    telefono: operador.telefono ?? '',
+    fechaNacimiento: aFechaInput(operador.fechaNacimiento),
+    edad: operador.edad ?? '',
+    licenciaFederal: operador.licenciaFederal ?? '',
+    vigenciaLicencia: aFechaInput(operador.vigenciaLicencia),
+    nss: operador.nss ?? '',
+    contactoEmergencia: operador.contactoEmergencia ?? '',
+    parentesco: operador.parentesco ?? '',
+    telefonoEmergencia: operador.telefonoEmergencia ?? ''
+  };
+  const [v, setV] = useState(inicial);
+  const [verificado, setVerificado] = useState(operador.contactoVerificado);
+  const [error, setError] = useState<string | null>(null);
+  const [guardado, setGuardado] = useState(false);
+  const [enviando, iniciar] = useTransition();
+  const hallazgos = new Set(calidadDatosOperador(operador).map((h) => h.campo));
+
+  const cambiado = JSON.stringify(v) !== JSON.stringify(inicial) || verificado !== operador.contactoVerificado;
+  const cambiar = (k: keyof typeof inicial) => (e: React.ChangeEvent<HTMLInputElement>) => {
+    setGuardado(false);
+    setV((x) => ({ ...x, [k]: e.target.value }));
+  };
+
+  // EDAD se sugiere a partir de la fecha de nacimiento.
+  function alCambiarNacimiento(e: React.ChangeEvent<HTMLInputElement>) {
+    const f = e.target.value;
+    setGuardado(false);
+    setV((x) => {
+      const n = new Date(`${f}T12:00:00`);
+      if (!f || Number.isNaN(n.getTime())) return { ...x, fechaNacimiento: f };
+      const hoy = new Date();
+      let edad = hoy.getFullYear() - n.getFullYear();
+      if (hoy.getMonth() < n.getMonth() || (hoy.getMonth() === n.getMonth() && hoy.getDate() < n.getDate())) edad--;
+      return { ...x, fechaNacimiento: f, edad: edad > 0 && edad < 100 ? String(edad) : x.edad };
+    });
+  }
+
+  function guardar(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    if (verificado && (!v.contactoEmergencia.trim() || !v.telefonoEmergencia.trim())) {
+      return setError('Para verificar el contacto captura nombre y teléfono de emergencia.');
+    }
+    iniciar(async () => {
+      const r = await guardarDatosOperador({
+        noEmpleado: operador.noEmpleado,
+        ...Object.fromEntries(Object.entries(v).map(([k, x]) => [k, x.trim() || null])) as Omit<Parameters<typeof guardarDatosOperador>[0], 'noEmpleado' | 'contactoVerificado'>,
+        contactoVerificado: verificado
+      });
+      if (!r.ok) return setError(r.error);
+      setGuardado(true);
+      router.refresh();
+    });
+  }
+
+  const campo = (
+    clave: keyof typeof inicial, etiqueta: string, columna: string,
+    extra: React.InputHTMLAttributes<HTMLInputElement> = {}
+  ) => {
+    const falta = hallazgos.has(clave as keyof Operador);
+    return (
+      <div>
+        <Etiqueta htmlFor={`${ids}-${clave}`}>{etiqueta}</Etiqueta>
+        <input
+          id={`${ids}-${clave}`}
+          value={v[clave]}
+          onChange={clave === 'fechaNacimiento' ? alCambiarNacimiento : cambiar(clave)}
+          disabled={!puedeEditar || enviando}
+          autoFocus={campoFoco === clave}
+          aria-describedby={`${ids}-${clave}-col`}
+          className={`${claseCampo} ${falta ? 'border-alerta-borde bg-alerta-fondo/40' : ''}`}
+          {...extra}
+        />
+        <p id={`${ids}-${clave}-col`} className="mt-1 text-xs text-tinta-suave">
+          {columna}{falta && <span className="ml-1 font-semibold text-alerta-texto">· No registrado</span>}
+        </p>
+      </div>
+    );
+  };
+
+  return (
+    <form onSubmit={guardar} noValidate className="space-y-4">
+      {!puedeEditar && (
+        <p className="flex gap-2 rounded-lg border border-borde bg-superficie-suave px-4 py-3 text-sm text-tinta-suave">
+          <Info className="mt-0.5 size-4 shrink-0" aria-hidden /> Tu perfil solo permite consultar estos datos.
+        </p>
+      )}
+
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+        <Tarjeta className="p-5">
+          <div className="mb-4 flex items-center gap-3">
+            <IconoTarjeta><UserRound aria-hidden /></IconoTarjeta>
+            <h3 className="text-xl font-bold">Datos personales</h3>
+          </div>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            {campo('telefono', 'Teléfono', 'TEL', { type: 'tel', inputMode: 'tel', maxLength: 30, placeholder: '55 1234 5678' })}
+            {campo('fechaNacimiento', 'Fecha de nacimiento', 'FECHA DE NACIMIENTO', { type: 'date' })}
+            {campo('edad', 'Edad', 'EDAD', { inputMode: 'numeric', maxLength: 2, placeholder: 'Años' })}
+          </div>
+        </Tarjeta>
+
+        <Tarjeta className="p-5">
+          <div className="mb-4 flex items-center gap-3">
+            <IconoTarjeta><ShieldCheck aria-hidden /></IconoTarjeta>
+            <h3 className="text-xl font-bold">Licencia y seguridad social</h3>
+          </div>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            {campo('licenciaFederal', 'Licencia federal', 'LICENCIA FEDERAL', { maxLength: 30 })}
+            {campo('vigenciaLicencia', 'Vigencia de la licencia', 'VIGENCIA DE LA LICENCIA', { type: 'date' })}
+            {campo('nss', 'NSS', 'NSS', { inputMode: 'numeric', maxLength: 13, placeholder: '11 dígitos' })}
+          </div>
+        </Tarjeta>
+
+        <Tarjeta className="p-5 xl:col-span-2">
+          <div className="mb-4 flex items-center gap-3">
+            <IconoTarjeta><Phone aria-hidden /></IconoTarjeta>
+            <h3 className="text-xl font-bold">Contacto de emergencia</h3>
+          </div>
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+            {campo('contactoEmergencia', 'Nombre del contacto', 'CONTACTO DE EMERGENCIA', { maxLength: 120 })}
+            {campo('parentesco', 'Parentesco', 'PARENTESCO', { maxLength: 60 })}
+            {campo('telefonoEmergencia', 'Teléfono', 'TELEFONO', { type: 'tel', inputMode: 'tel', maxLength: 30 })}
+          </div>
+          <label className={`mt-5 flex w-fit items-center gap-3 ${puedeEditar ? 'cursor-pointer' : 'opacity-70'}`}>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={verificado}
+              disabled={!puedeEditar || enviando}
+              autoFocus={campoFoco === 'contactoVerificado'}
+              onClick={() => { setGuardado(false); setVerificado((x) => !x); }}
+              className={`relative h-7 w-12 shrink-0 rounded-full transition-colors ${verificado ? 'bg-marca-500' : 'bg-borde'}`}
+            >
+              <span className={`absolute top-1 size-5 rounded-full bg-white shadow transition-transform ${verificado ? 'translate-x-6' : 'translate-x-1'}`} />
+            </button>
+            <span className="text-[15px] font-semibold">Contacto verificado</span>
+            <span className="text-xs text-tinta-suave">contacto_verificado</span>
+          </label>
+        </Tarjeta>
+      </div>
+
+      {error && (
+        <p role="alert" className="rounded-lg border border-critico-borde bg-critico-fondo px-3 py-2 text-sm text-critico-texto">{error}</p>
+      )}
+
+      {puedeEditar && (
+        <div className="flex items-center justify-end gap-3">
+          {guardado && !cambiado && (
+            <span role="status" className="flex items-center gap-1.5 text-sm font-semibold text-exito-texto">
+              <CheckCircle2 className="size-4" aria-hidden /> Datos guardados en OPERADORES
+            </span>
+          )}
+          <button type="button" disabled={!cambiado || enviando} onClick={() => { setV(inicial); setVerificado(operador.contactoVerificado); setError(null); }}
+            className="h-11 rounded-lg px-4 text-[15px] font-semibold text-tinta-suave hover:bg-fondo disabled:opacity-50">
+            Descartar cambios
+          </button>
+          <button type="submit" disabled={!cambiado || enviando} className={claseBotonPrimario}>
+            {enviando && <LoaderCircle className="size-4 animate-spin" aria-hidden />}
+            Guardar datos
+          </button>
+        </div>
+      )}
+    </form>
+  );
+}

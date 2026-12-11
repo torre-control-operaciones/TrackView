@@ -1,0 +1,176 @@
+'use server';
+
+import { revalidatePath } from 'next/cache';
+import {
+  ErrorServicio, actualizarContactoOperador, registrarDevolucion, registrarPrestamo, registrarSeguimiento
+} from '@/lib/services';
+
+/**
+ * Acciones de servidor de la Ficha 360 del operador. Los permisos se validan
+ * en lib/services (requerirContexto('editar')); aquí solo se sanea la entrada.
+ */
+
+export type ResultadoFicha = { ok: true } | { ok: false; error: string };
+
+function mensajeDe(error: unknown): string {
+  if (error instanceof ErrorServicio) {
+    if (error.codigo === 'BASE_DE_DATOS') {
+      console.error('[ficha360]', error.message, error.detalle);
+      return 'No se pudo guardar en la base de datos. Intenta de nuevo.';
+    }
+    return error.message;
+  }
+  console.error('[ficha360] Error inesperado:', error);
+  return 'Ocurrió un error inesperado. Intenta de nuevo.';
+}
+
+async function ejecutar(fn: () => Promise<unknown>): Promise<ResultadoFicha> {
+  try {
+    await fn();
+    // Ficha 360, Bitácoras, Incidencias y Centro de control viven bajo el layout del panel.
+    revalidatePath('/', 'layout');
+    return { ok: true };
+  } catch (error) {
+    return { ok: false, error: mensajeDe(error) };
+  }
+}
+
+/** Texto recortado; '' -> null. Rechaza valores no textuales o demasiado largos. */
+function campo(valor: unknown, nombre: string, max: number): string | null {
+  if (valor === null || valor === undefined) return null;
+  if (typeof valor !== 'string') throw new ErrorServicio('DATOS_INVALIDOS', `${nombre} no es válido.`);
+  const t = valor.trim();
+  if (t.length > max) throw new ErrorServicio('DATOS_INVALIDOS', `${nombre} excede ${max} caracteres.`);
+  return t || null;
+}
+
+function fecha(valor: unknown, nombre: string): string | null {
+  const v = campo(valor, nombre, 10);
+  if (!v) return null;
+  const d = new Date(`${v}T00:00:00Z`);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(v) || Number.isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== v) {
+    throw new ErrorServicio('DATOS_INVALIDOS', `${nombre} no es una fecha válida.`);
+  }
+  return v;
+}
+
+function telefono(valor: unknown, nombre: string): string | null {
+  const v = campo(valor, nombre, 30);
+  if (v && !/^[\d\s()+\-.]{7,30}$/.test(v)) {
+    throw new ErrorServicio('DATOS_INVALIDOS', `${nombre} solo admite dígitos, espacios, +, -, ( y ).`);
+  }
+  return v;
+}
+
+/* ───────── Incidencias: seguimiento ───────── */
+
+export async function registrarSeguimientoFicha(entrada: {
+  idIncidencia: string; siguientePaso: string; fechaLimite?: string | null;
+}): Promise<ResultadoFicha> {
+  return ejecutar(async () => {
+    const id = campo(entrada?.idIncidencia, 'Incidencia', 40);
+    const paso = campo(entrada?.siguientePaso, 'Seguimiento', 2000);
+    const limite = campo(entrada?.fechaLimite, 'Fecha límite', 30);
+    if (!id) throw new ErrorServicio('DATOS_INVALIDOS', 'Incidencia no válida.');
+    if (!paso) throw new ErrorServicio('DATOS_INVALIDOS', 'Describe el seguimiento o siguiente paso.');
+    let limiteIso: string | null = null;
+    if (limite) {
+      const d = new Date(limite);
+      if (Number.isNaN(d.getTime())) throw new ErrorServicio('DATOS_INVALIDOS', 'La fecha límite no es válida.');
+      limiteIso = d.toISOString();
+    }
+    await registrarSeguimiento({ idIncidencia: id, siguientePaso: paso, fechaLimite: limiteIso });
+  });
+}
+
+/* ───────── Material ───────── */
+
+export async function registrarPrestamoFicha(entrada: {
+  noEmpleado: string; material: string; fechaPrestamo: string;
+  fechaPrevistaDevolucion?: string | null; condicionesPrestamo: string; comentarios?: string | null;
+}): Promise<ResultadoFicha> {
+  return ejecutar(async () => {
+    const noEmpleado = campo(entrada?.noEmpleado, 'NO. EMPLEADO', 30);
+    const material = campo(entrada?.material, 'Equipo', 120);
+    const condiciones = campo(entrada?.condicionesPrestamo, 'Condiciones del préstamo', 1000);
+    const fechaPrestamo = fecha(entrada?.fechaPrestamo, 'Fecha de préstamo');
+    const prevista = fecha(entrada?.fechaPrevistaDevolucion, 'Devolución prevista');
+    if (!noEmpleado) throw new ErrorServicio('DATOS_INVALIDOS', 'Operador no válido.');
+    if (!material) throw new ErrorServicio('DATOS_INVALIDOS', 'Indica el equipo prestado.');
+    if (!condiciones) throw new ErrorServicio('DATOS_INVALIDOS', 'Describe las condiciones del préstamo.');
+    if (!fechaPrestamo) throw new ErrorServicio('DATOS_INVALIDOS', 'Indica la fecha de préstamo.');
+    if (prevista && prevista < fechaPrestamo) {
+      throw new ErrorServicio('DATOS_INVALIDOS', 'La devolución prevista no puede ser anterior al préstamo.');
+    }
+    await registrarPrestamo({
+      noEmpleado, material, fechaPrestamo, fechaPrevistaDevolucion: prevista,
+      condicionesPrestamo: condiciones, comentarios: campo(entrada?.comentarios, 'Comentarios', 1000)
+    });
+  });
+}
+
+export async function registrarDevolucionFicha(entrada: {
+  id: string; fechaEntrega: string; condicionesEntrega: string; reposicion?: boolean;
+}): Promise<ResultadoFicha> {
+  return ejecutar(async () => {
+    const id = campo(entrada?.id, 'Préstamo', 40);
+    const fechaEntrega = fecha(entrada?.fechaEntrega, 'Fecha de entrega');
+    const condiciones = campo(entrada?.condicionesEntrega, 'Condiciones de la entrega', 1000);
+    if (!id || !/^\d+$/.test(id)) throw new ErrorServicio('DATOS_INVALIDOS', 'Préstamo no válido.');
+    if (!fechaEntrega) throw new ErrorServicio('DATOS_INVALIDOS', 'Indica la fecha real de entrega.');
+    if (fechaEntrega > new Date().toISOString().slice(0, 10)) {
+      throw new ErrorServicio('DATOS_INVALIDOS', 'La fecha de entrega no puede ser futura.');
+    }
+    if (!condiciones) throw new ErrorServicio('DATOS_INVALIDOS', 'Describe las condiciones de la entrega.');
+    await registrarDevolucion(id, { fechaEntrega, condicionesEntrega: condiciones, reposicion: entrada?.reposicion === true });
+  });
+}
+
+/* ───────── Datos del operador ───────── */
+
+export interface EnvioDatosOperador {
+  noEmpleado: string;
+  telefono: string | null;
+  fechaNacimiento: string | null;
+  edad: string | null;
+  licenciaFederal: string | null;
+  vigenciaLicencia: string | null;
+  nss: string | null;
+  contactoEmergencia: string | null;
+  parentesco: string | null;
+  telefonoEmergencia: string | null;
+  contactoVerificado: boolean;
+}
+
+export async function guardarDatosOperador(e: EnvioDatosOperador): Promise<ResultadoFicha> {
+  return ejecutar(async () => {
+    const noEmpleado = campo(e?.noEmpleado, 'NO. EMPLEADO', 30);
+    if (!noEmpleado) throw new ErrorServicio('DATOS_INVALIDOS', 'Operador no válido.');
+
+    const edadTexto = campo(e.edad, 'Edad', 3);
+    if (edadTexto && !/^\d{1,2}$/.test(edadTexto)) throw new ErrorServicio('DATOS_INVALIDOS', 'La edad debe ser un número entero.');
+    const nss = campo(e.nss, 'NSS', 20);
+    if (nss && !/^\d{11}$/.test(nss.replace(/[\s-]/g, ''))) {
+      throw new ErrorServicio('DATOS_INVALIDOS', 'El NSS debe tener 11 dígitos.');
+    }
+    const contactoEmergencia = campo(e.contactoEmergencia, 'Contacto de emergencia', 120);
+    const telefonoEmergencia = telefono(e.telefonoEmergencia, 'Teléfono de emergencia');
+    // Solo se puede marcar como verificado un contacto capturado.
+    if (e.contactoVerificado === true && (!contactoEmergencia || !telefonoEmergencia)) {
+      throw new ErrorServicio('DATOS_INVALIDOS', 'Para verificar el contacto captura nombre y teléfono de emergencia.');
+    }
+
+    await actualizarContactoOperador(noEmpleado, {
+      telefono: telefono(e.telefono, 'Teléfono'),
+      fechaNacimiento: fecha(e.fechaNacimiento, 'Fecha de nacimiento'),
+      edad: edadTexto ? Number(edadTexto) : null,
+      licenciaFederal: campo(e.licenciaFederal, 'Licencia federal', 30),
+      vigenciaLicencia: fecha(e.vigenciaLicencia, 'Vigencia de la licencia'),
+      nss: nss ? nss.replace(/[\s-]/g, '') : null,
+      contactoEmergencia,
+      parentesco: campo(e.parentesco, 'Parentesco', 60),
+      telefonoEmergencia,
+      contactoVerificado: e.contactoVerificado === true
+    });
+  });
+}
