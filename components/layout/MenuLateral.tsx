@@ -4,19 +4,22 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import {
-  ArrowLeftRight, ChartLine, ClipboardList, House, LogOut, Menu, TriangleAlert, Truck, X
+  ArrowLeftRight, ChartLine, ClipboardList, House, LogOut, Menu, TriangleAlert, Truck, X, type LucideIcon
 } from 'lucide-react';
+import { MODULOS_APP } from '@/lib/auth/modulos';
 import { cerrarSesion } from '@/app/(app)/acciones';
 
 /** Los 6 módulos de la aplicación (navegación del lado del cliente, sin recarga). */
-export const MODULOS = [
-  { nombre: 'Centro de control', ruta: '/', icono: House },
-  { nombre: 'Entrega de turno', ruta: '/entrega-turno', icono: ArrowLeftRight },
-  { nombre: 'Bitácoras', ruta: '/bitacoras', icono: ClipboardList },
-  { nombre: 'Incidencias', ruta: '/incidencias', icono: TriangleAlert },
-  { nombre: 'Unidades', ruta: '/unidades', icono: Truck },
-  { nombre: 'Análisis', ruta: '/analisis', icono: ChartLine }
-] as const;
+const ICONOS: Record<string, LucideIcon> = {
+  'centro-control': House,
+  'entrega-turno': ArrowLeftRight,
+  bitacoras: ClipboardList,
+  incidencias: TriangleAlert,
+  unidades: Truck,
+  analisis: ChartLine
+};
+
+export const MODULOS = MODULOS_APP.map((m) => ({ ...m, icono: ICONOS[m.clave] ?? House }));
 
 export interface PerfilMenu {
   nombre: string;
@@ -30,7 +33,7 @@ function iniciales(nombre: string): string {
 }
 
 function esActivo(ruta: string, actual: string) {
-  return ruta === '/' ? actual === '/' : actual === ruta || actual.startsWith(`${ruta}/`);
+  return actual === ruta || actual.startsWith(`${ruta}/`);
 }
 
 function Logotipo() {
@@ -46,13 +49,15 @@ function Logotipo() {
   );
 }
 
-function Contenido({ perfil, actual, alNavegar }: { perfil: PerfilMenu; actual: string; alNavegar?: () => void }) {
+function Contenido({ perfil, modulos, actual, alNavegar }: {
+  perfil: PerfilMenu; modulos: typeof MODULOS; actual: string; alNavegar?: () => void;
+}) {
   return (
     <div className="flex h-full flex-col bg-gradient-to-b from-lateral-950 to-lateral-900 px-1.5 pb-4 pt-3 text-white">
       <Logotipo />
 
       <nav aria-label="Módulos" className="mt-6 space-y-[7px]">
-        {MODULOS.map(({ nombre, ruta, icono: Icono }) => {
+        {modulos.map(({ nombre, ruta, icono: Icono }) => {
           const activo = esActivo(ruta, actual);
           return (
             <Link
@@ -100,9 +105,11 @@ function Contenido({ perfil, actual, alNavegar }: { perfil: PerfilMenu; actual: 
 
 /**
  * Menú lateral fijo en escritorio (lg+) y cajón deslizable en móviles.
+ * Muestra solo los módulos permitidos por "PERFILES".secciones.
  */
-export function MenuLateral({ perfil }: { perfil: PerfilMenu }) {
+export function MenuLateral({ perfil, permitidos }: { perfil: PerfilMenu; permitidos?: string[] }) {
   const actual = usePathname();
+  const modulos = permitidos ? MODULOS.filter((m) => permitidos.includes(m.clave)) : MODULOS;
   const [abierto, setAbierto] = useState(false);
 
   // Cierra el cajón al cambiar de ruta y con Escape.
@@ -120,7 +127,7 @@ export function MenuLateral({ perfil }: { perfil: PerfilMenu }) {
     <>
       {/* Escritorio */}
       <aside className="fixed inset-y-0 left-0 z-30 hidden w-[210px] lg:block">
-        <Contenido perfil={perfil} actual={actual} />
+        <Contenido perfil={perfil} modulos={modulos} actual={actual} />
       </aside>
 
       {/* Móvil: barra superior */}
@@ -157,7 +164,7 @@ export function MenuLateral({ perfil }: { perfil: PerfilMenu }) {
           >
             <X className="size-5" aria-hidden />
           </button>
-          <Contenido perfil={perfil} actual={actual} alNavegar={() => setAbierto(false)} />
+          <Contenido perfil={perfil} modulos={modulos} actual={actual} alNavegar={() => setAbierto(false)} />
         </div>
       </div>
     </>

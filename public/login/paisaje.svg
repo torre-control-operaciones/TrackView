@@ -1,0 +1,136 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1000" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <linearGradient id="cielo" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#151632"/>
+      <stop offset="0.28" stop-color="#2d2a57"/>
+      <stop offset="0.45" stop-color="#5b4377"/>
+      <stop offset="0.56" stop-color="#a65e7c"/>
+      <stop offset="0.62" stop-color="#e08f74"/>
+    </linearGradient>
+    <radialGradient id="sol" cx="0.38" cy="0.58" r="0.45">
+      <stop offset="0" stop-color="#ffc89a" stop-opacity="0.85"/>
+      <stop offset="0.35" stop-color="#f29a7c" stop-opacity="0.35"/>
+      <stop offset="1" stop-color="#f29a7c" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="lago" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#b77083"/>
+      <stop offset="0.18" stop-color="#6c4d78"/>
+      <stop offset="0.55" stop-color="#2b2a4e"/>
+      <stop offset="1" stop-color="#111326"/>
+    </linearGradient>
+    <linearGradient id="montanaLejana" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#6a5d86"/>
+      <stop offset="1" stop-color="#3a3459"/>
+    </linearGradient>
+    <linearGradient id="montana" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#433b63"/>
+      <stop offset="1" stop-color="#1f1d38"/>
+    </linearGradient>
+    <linearGradient id="nieve" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#f4e6ee"/>
+      <stop offset="1" stop-color="#b9a9c8"/>
+    </linearGradient>
+    <linearGradient id="interior" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffd59a"/>
+      <stop offset="1" stop-color="#e48a4a"/>
+    </linearGradient>
+    <linearGradient id="roca" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2a2636"/>
+      <stop offset="1" stop-color="#09090f"/>
+    </linearGradient>
+    <filter id="difuso" x="-20%" y="-50%" width="140%" height="200%"><feGaussianBlur stdDeviation="18"/></filter>
+    <filter id="suave" x="-20%" y="-50%" width="140%" height="200%"><feGaussianBlur stdDeviation="6"/></filter>
+    <filter id="brillo" x="-200%" y="-200%" width="500%" height="500%"><feGaussianBlur stdDeviation="3"/></filter>
+  </defs>
+
+  <!-- Cielo -->
+  <rect width="1600" height="620" fill="url(#cielo)"/>
+  <rect width="1600" height="620" fill="url(#sol)"/>
+  <g fill="#f0b4a8" opacity="0.35" filter="url(#difuso)">
+    <ellipse cx="300" cy="190" rx="260" ry="34"/>
+    <ellipse cx="820" cy="120" rx="320" ry="28"/>
+    <ellipse cx="1300" cy="230" rx="240" ry="30"/>
+    <ellipse cx="620" cy="300" rx="220" ry="22"/>
+  </g>
+  <g fill="#ffffff" opacity="0.7">
+    <circle cx="140" cy="70" r="1.2"/><circle cx="420" cy="40" r="1"/><circle cx="980" cy="60" r="1.3"/>
+    <circle cx="1210" cy="95" r="1"/><circle cx="1480" cy="50" r="1.2"/><circle cx="700" cy="30" r="0.9"/>
+  </g>
+
+  <!-- Montañas lejanas -->
+  <path d="M0 520 L120 470 L230 495 L360 430 L470 480 L560 455 L640 500 L760 470 L860 510 L960 480 L1600 520 L1600 600 L0 600 Z" fill="url(#montanaLejana)" opacity="0.85"/>
+
+  <!-- Cordillera nevada (derecha) -->
+  <path d="M760 590 L900 470 L980 500 L1080 380 L1150 430 L1250 300 L1320 360 L1390 320 L1480 410 L1550 380 L1600 420 L1600 600 Z" fill="url(#montana)"/>
+  <path d="M1250 300 L1290 340 L1268 338 L1300 372 L1262 360 L1240 392 L1228 350 L1200 372 Z" fill="url(#nieve)" opacity="0.95"/>
+  <path d="M1390 320 L1420 350 L1405 352 L1440 386 L1400 372 L1380 352 Z" fill="url(#nieve)" opacity="0.9"/>
+  <path d="M1080 380 L1110 410 L1094 412 L1118 440 L1084 426 L1068 448 L1060 410 Z" fill="url(#nieve)" opacity="0.85"/>
+  <path d="M1480 410 L1505 432 L1495 436 L1520 456 L1488 448 Z" fill="url(#nieve)" opacity="0.8"/>
+
+  <!-- Colinas (izquierda) -->
+  <path d="M0 470 L90 430 L170 470 L280 440 L400 500 L520 520 L640 560 L700 600 L0 600 Z" fill="#2b2846"/>
+
+  <!-- Lago -->
+  <rect y="590" width="1600" height="410" fill="url(#lago)"/>
+  <g opacity="0.35">
+    <path d="M760 590 L900 710 L980 680 L1080 800 L1150 750 L1250 880 L1320 820 L1390 860 L1480 770 L1550 800 L1600 760 L1600 590 Z" fill="#2a2647"/>
+    <path d="M0 590 L170 690 L280 720 L400 660 L520 640 L640 610 L700 590 Z" fill="#221f3b"/>
+  </g>
+  <g stroke="#f6c4ae" stroke-linecap="round" opacity="0.35">
+    <line x1="520" y1="640" x2="700" y2="640" stroke-width="2"/>
+    <line x1="460" y1="680" x2="760" y2="680" stroke-width="1.5"/>
+    <line x1="540" y1="725" x2="660" y2="725" stroke-width="1.5"/>
+    <line x1="820" y1="700" x2="1040" y2="700" stroke-width="1"/>
+    <line x1="380" y1="770" x2="560" y2="770" stroke-width="1"/>
+  </g>
+
+  <!-- Niebla sobre el agua -->
+  <g fill="#e9dcef" filter="url(#difuso)">
+    <ellipse cx="1180" cy="600" rx="360" ry="40" opacity="0.45"/>
+    <ellipse cx="1450" cy="640" rx="260" ry="34" opacity="0.4"/>
+    <ellipse cx="620" cy="610" rx="300" ry="26" opacity="0.25"/>
+  </g>
+
+  <!-- Luces del pueblo en la orilla -->
+  <g fill="#ffcf8a" filter="url(#brillo)">
+    <circle cx="1060" cy="598" r="3"/><circle cx="1085" cy="601" r="2.5"/><circle cx="1110" cy="597" r="3"/>
+    <circle cx="1150" cy="603" r="2.5"/><circle cx="1188" cy="599" r="3"/><circle cx="1225" cy="604" r="2.5"/>
+    <circle cx="1262" cy="600" r="3"/><circle cx="1300" cy="606" r="2.5"/><circle cx="1340" cy="601" r="2.5"/>
+  </g>
+  <g stroke="#ffcf8a" stroke-width="2" opacity="0.4" filter="url(#brillo)">
+    <line x1="1085" y1="612" x2="1085" y2="660"/><line x1="1188" y1="610" x2="1188" y2="670"/>
+    <line x1="1262" y1="612" x2="1262" y2="655"/>
+  </g>
+
+  <!-- Árboles y acantilado (izquierda) -->
+  <path d="M0 360 L60 380 L120 420 L210 440 L250 520 L240 640 L0 660 Z" fill="#141322"/>
+  <g fill="#0f0f1c">
+    <path d="M40 300 L70 380 L58 380 L84 440 L-4 440 L22 380 L10 380 Z"/>
+    <path d="M150 340 L176 410 L166 410 L188 460 L112 460 L134 410 L124 410 Z"/>
+    <path d="M230 400 L252 460 L244 460 L262 500 L198 500 L216 460 L208 460 Z"/>
+  </g>
+
+  <!-- Casa moderna con interior iluminado -->
+  <g>
+    <rect x="0" y="372" width="300" height="12" fill="#1b1a24"/>
+    <rect x="0" y="384" width="270" height="124" fill="#1a1824"/>
+    <rect x="12" y="394" width="240" height="104" fill="url(#interior)" opacity="0.9"/>
+    <g stroke="#1a1824" stroke-width="5">
+      <line x1="72" y1="394" x2="72" y2="498"/><line x1="132" y1="394" x2="132" y2="498"/>
+      <line x1="192" y1="394" x2="192" y2="498"/>
+    </g>
+    <rect x="30" y="460" width="44" height="22" rx="3" fill="#5a3a2a" opacity="0.8"/>
+    <circle cx="160" cy="430" r="9" fill="#fff1d0" filter="url(#brillo)"/>
+    <rect x="-10" y="508" width="320" height="14" fill="#1b1a24"/>
+    <rect x="0" y="522" width="250" height="8" fill="#ffb978" opacity="0.25" filter="url(#suave)"/>
+    <ellipse cx="140" cy="560" rx="170" ry="40" fill="#ffad6a" opacity="0.12" filter="url(#difuso)"/>
+  </g>
+
+  <!-- Rocas en primer plano -->
+  <path d="M0 820 L120 780 L260 800 L380 760 L520 820 L640 800 L760 860 L900 840 L1040 900 L1200 870 L1360 910 L1600 880 L1600 1000 L0 1000 Z" fill="url(#roca)"/>
+  <path d="M0 700 L80 690 L170 720 L220 800 L160 860 L0 880 Z" fill="#17151f"/>
+  <path d="M1380 760 L1480 730 L1600 750 L1600 900 L1420 890 Z" fill="#14131c"/>
+  <g fill="#e7a35a" opacity="0.7" filter="url(#brillo)">
+    <circle cx="1450" cy="860" r="2.5"/><circle cx="1500" cy="880" r="2"/><circle cx="1540" cy="850" r="2.5"/>
+  </g>
+</svg>
