@@ -5,7 +5,8 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { crearAdminOperacion, crearClienteOperacion } from '@/lib/supabase/operacion';
 import { crearClienteFlota } from '@/lib/supabase/flota';
 import type { FilaPerfil } from '@/lib/types/operacion';
-import { ErrorServicio, TABLAS } from './base';
+import { buscarPerfil } from '@/lib/auth/perfil';
+import { ErrorServicio } from './base';
 
 export type Permiso = 'editar' | 'respaldar' | 'administrar';
 
@@ -46,18 +47,25 @@ export const obtenerSesion = cache(async (): Promise<Sesion | null> => {
   if (error || !data.user) return null;
   const usuario = data.user;
 
-  // 1º con la sesión (RLS). Si public.perfiles no permite leer el propio registro,
-  // se consulta con service_role filtrando por el id YA verificado por Auth.
+  // 1º con la sesión (RLS). Si "PERFILES" no permite leer el propio registro,
+  // se consulta con service_role. Se busca por id y, si no coincide, por el
+  // correo YA verificado por Auth (ver lib/auth/perfil.ts).
+  const criterio = { id: usuario.id, email: usuario.email ?? null };
   let perfil: FilaPerfil | null = null;
-  const propio = await op.from(TABLAS.perfiles).select('*').eq('id', usuario.id).maybeSingle();
-  if (!propio.error && propio.data) {
-    perfil = propio.data as FilaPerfil;
-  } else if (process.env.SUPABASE_SERVICE_ROLE_KEY) {
-    const r = await crearAdminOperacion().from(TABLAS.perfiles).select('*').eq('id', usuario.id).maybeSingle();
-    perfil = (r.data as FilaPerfil | null) ?? null;
+  try {
+    perfil = (await buscarPerfil(op, criterio)).perfil;
+  } catch {
+    perfil = null;
+  }
+  if (!perfil && process.env.SUPABASE_SERVICE_ROLE_KEY) {
+    try {
+      perfil = (await buscarPerfil(crearAdminOperacion(), criterio)).perfil;
+    } catch (e) {
+      console.error('[sesion] No se pudo leer "PERFILES":', e);
+    }
   }
 
-  if (!perfil || perfil.activo === false) return null;
+  if (!perfil || perfil.activo !== true) return null;
 
   return {
     usuarioId: usuario.id,

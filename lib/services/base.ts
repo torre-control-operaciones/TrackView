@@ -7,7 +7,7 @@ export const TABLAS = {
   seguimientos: 'SEGUIMIENTOS',
   material: 'MATERIAL',
   operadores: 'OPERADORES',
-  perfiles: 'perfiles',
+  perfiles: 'PERFILES',
   catOpciones: 'cat_opciones',
   catTiposIncidencia: 'cat_tipos_incidencia',
   viajes: 'viajes',

@@ -81,7 +81,7 @@ export interface FilaOperador {
   estatus: string;
 }
 
-/** public.perfiles se conserva intacta: solo se tipan las columnas que la app usa. */
+/** "PERFILES" se conserva intacta: solo se tipan las columnas que la app usa. */
 export interface FilaPerfil {
   id: string;
   nombre?: string | null;

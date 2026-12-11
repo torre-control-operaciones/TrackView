@@ -2,7 +2,7 @@
 
 import { createContext, useContext } from 'react';
 
-/** Datos del perfil (public.perfiles) disponibles en los componentes de cliente. */
+/** Datos del perfil ("PERFILES") disponibles en los componentes de cliente. */
 export interface SesionCliente {
   nombre: string;
   rol: string;

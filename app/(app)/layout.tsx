@@ -16,7 +16,7 @@ const NOMBRES_ROL: Record<string, string> = {
   supervisor: 'Supervisor'
 };
 
-/** Rol mostrado: el de perfiles.rol o uno derivado de sus permisos. */
+/** Rol mostrado: el de "PERFILES".rol o uno derivado de sus permisos. */
 function rolVisible(s: Sesion): string {
   const rol = s.rol?.trim();
   if (rol) return NOMBRES_ROL[rol.toLowerCase()] ?? rol;
@@ -26,7 +26,7 @@ function rolVisible(s: Sesion): string {
 
 /**
  * Layout principal: menú lateral + área de contenido. Requiere una sesión de
- * Supabase Auth con perfil activo en public.perfiles; el proxy ya redirigió a
+ * Supabase Auth con perfil activo en "PERFILES"; el proxy ya redirigió a
  * /login a los visitantes sin sesión.
  */
 export default async function LayoutPrincipal({ children }: { children: React.ReactNode }) {

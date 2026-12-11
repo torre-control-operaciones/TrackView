@@ -1,5 +1,5 @@
 /**
- * Módulos de la aplicación y control de acceso por public.perfiles.secciones.
+ * Módulos de la aplicación y control de acceso por "PERFILES".secciones.
  * Lógica pura (sin acceso a datos): se usa en el proxy, el layout y el menú.
  */
 
@@ -7,7 +7,7 @@ export const RUTA_INICIO = '/centro-control';
 export const RUTA_LOGIN = '/login';
 
 export interface Modulo {
-  /** Clave estable; también se acepta en public.perfiles.secciones. */
+  /** Clave estable; también se acepta en "PERFILES".secciones. */
   clave: string;
   nombre: string;
   ruta: string;

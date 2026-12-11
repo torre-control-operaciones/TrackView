@@ -35,7 +35,7 @@ Las llaves se normalizan (`lib/utils/claves.ts`): `"024"`, `"24"`, `"24.0"` → 
 
 ### Seguridad
 
-- El inicio de sesión y los permisos (`public.perfiles`) viven en **supabaseOperacion**; ahí las consultas usan la sesión del usuario (RLS) para que `auth.uid()` llegue a los triggers de folio y auditoría.
+- El inicio de sesión y los permisos (`PERFILES`) viven en **supabaseOperacion**; ahí las consultas usan la sesión del usuario (RLS) para que `auth.uid()` llegue a los triggers de folio y auditoría.
 - **supabaseFlotaStorage** no tiene usuarios: se consulta solo desde el servidor con `SUPABASE_FLOTA_SERVICE_ROLE_KEY` después de validar la sesión. RLS activo sin políticas: la llave anon no lee datos.
 - Las llaves `service_role` nunca llevan prefijo `NEXT_PUBLIC_` y los módulos que las usan importan `server-only`.
 - Toda alta/edición pasa por `requerirContexto('editar')`; la auditoría se registra con triggers en `auditoria_eventos` (solo lectura para administradores).
@@ -49,9 +49,7 @@ Las llaves se normalizan (`lib/utils/claves.ts`): `"024"`, `"24"`, `"24.0"` → 
    (publica `INCIDENCIAS`, `SEGUIMIENTOS` y `entregas_turno` en tiempo real).
 5. Supabase → proyecto **Operación** → SQL Editor → ejecuta `supabase/entregas_turno_proteccion_p1.sql`
    (conserva intacto el registro original de cada entrega de turno).
-6. Supabase → proyecto **Operación** → SQL Editor → ejecuta `supabase/login_perfiles_p1.sql`
-   (el inicio de sesión usa `public.perfiles`; no borra ni modifica usuarios).
-7. `npm install && npm run dev`
+6. `npm install && npm run dev`
 
 Todos los scripts corren en una transacción (si algo falla no se aplica nada) y se pueden repetir
 sin duplicar cambios. Los de la Fase 1 validan además que las tablas existan con el nombre exacto.
