@@ -17,7 +17,8 @@ export function estadoVisual(i: Pick<Incidencia, 'estatus' | 'ultimoSeguimientoF
   return i.ultimoSeguimientoFecha ? 'En seguimiento' : 'Por atender';
 }
 
-function duracion(min: number): string {
+/** 12 -> "12 min", 75 -> "1 h 15 min", 1500 -> "1 d 1 h" (valor absoluto). */
+export function duracion(min: number): string {
   const m = Math.abs(Math.round(min));
   if (m < 60) return `${m} min`;
   const h = Math.floor(m / 60);
