@@ -45,9 +45,13 @@ Las llaves se normalizan (`lib/utils/claves.ts`): `"024"`, `"24"`, `"24.0"` → 
 1. `cp .env.example .env.local` y completa las 6 variables.
 2. Supabase → proyecto **Operación** → SQL Editor → ejecuta `supabase/limpieza_y_migracion_p1.sql`.
 3. Supabase → proyecto **Flota** → SQL Editor → ejecuta `supabase/limpieza_y_migracion_p2.sql`.
-4. `npm install && npm run dev`
+4. Supabase → proyecto **Operación** → SQL Editor → ejecuta `supabase/realtime_centro_control_p1.sql`
+   (publica `INCIDENCIAS`, `SEGUIMIENTOS` y `entregas_turno` en tiempo real).
+5. Supabase → proyecto **Operación** → SQL Editor → ejecuta `supabase/entregas_turno_proteccion_p1.sql`
+   (conserva intacto el registro original de cada entrega de turno).
+6. `npm install && npm run dev`
 
-Los dos scripts corren en una transacción (si algo falla no se aplica nada), validan que las tablas
-existan con el nombre exacto y se pueden repetir sin duplicar cambios.
+Todos los scripts corren en una transacción (si algo falla no se aplica nada) y se pueden repetir
+sin duplicar cambios. Los de la Fase 1 validan además que las tablas existan con el nombre exacto.
 
 Paleta de colores: [`docs/PALETA.md`](./docs/PALETA.md).
