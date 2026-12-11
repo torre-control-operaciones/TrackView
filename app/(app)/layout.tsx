@@ -1,18 +1,50 @@
+import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { MenuLateral } from '@/components/layout/MenuLateral';
-import { obtenerSesion } from '@/lib/services';
+import { ProveedorSesion, type SesionCliente } from '@/components/layout/SesionCliente';
+import { obtenerSesion, type Sesion } from '@/lib/services';
+import { modulosPermitidos, puedeVerRuta, rutaInicial } from '@/lib/auth/modulos';
 
 export const dynamic = 'force-dynamic';
 
-/** Layout principal: menú lateral + área de contenido. Requiere sesión. */
+/** Rol mostrado: el de "PERFILES".rol o uno derivado de sus permisos. */
+function rolVisible(s: Sesion): string {
+  if (s.rol?.trim()) return s.rol.trim();
+  if (s.permisos.administrar) return 'Administrador';
+  return s.permisos.editar ? 'Operador de sistema' : 'Consulta';
+}
+
+/**
+ * Layout principal: menú lateral + área de contenido. Requiere una sesión de
+ * Supabase Auth con perfil activo en "PERFILES"; el proxy ya redirigió a
+ * /login a los visitantes sin sesión.
+ */
 export default async function LayoutPrincipal({ children }: { children: React.ReactNode }) {
   const sesion = await obtenerSesion();
-  if (!sesion) redirect('/login');
+  // Sesión de Auth viva pero perfil inexistente o inactivo: se cierra la sesión
+  // (si solo se redirigiera a /login, el proxy devolvería al panel).
+  if (!sesion) redirect('/api/auth/logout?motivo=inactivo');
+
+  const acceso = { secciones: sesion.secciones, administrar: sesion.permisos.administrar };
+  const permitidos = modulosPermitidos(acceso);
+  if (!permitidos.length) redirect('/api/auth/logout?motivo=sin-acceso');
+
+  const ruta = (await headers()).get('x-ruta') ?? '';
+  if (ruta && !puedeVerRuta(ruta, acceso)) redirect(rutaInicial(acceso));
+
+  const cliente: SesionCliente = {
+    nombre: sesion.nombre,
+    rol: rolVisible(sesion),
+    permisos: sesion.permisos,
+    secciones: sesion.secciones
+  };
 
   return (
-    <div className="min-h-screen">
-      <MenuLateral perfil={{ nombre: sesion.nombre, rol: sesion.rol?.trim() || 'Operador de sistema' }} />
-      <div className="lg:pl-[210px]">{children}</div>
-    </div>
+    <ProveedorSesion sesion={cliente}>
+      <div className="min-h-screen">
+        <MenuLateral perfil={{ nombre: cliente.nombre, rol: cliente.rol }} permitidos={permitidos.map((m) => m.clave)} />
+        <div className="lg:pl-[210px]">{children}</div>
+      </div>
+    </ProveedorSesion>
   );
 }

@@ -9,6 +9,7 @@ import {
 } from '@/lib/types/bitacoras';
 import { PanelNuevaIncidencia } from '@/components/incidencias/PanelNuevaIncidencia';
 import { IndicadorVivo, useTiempoReal } from '@/components/tiempo-real/TiempoReal';
+import { usePermisos } from '@/components/layout/SesionCliente';
 
 /** Cambios que alteran KPIs, estados, unidades o viajes de la tabla. */
 const TABLAS_TIEMPO_REAL = ['INCIDENCIAS', 'SEGUIMIENTOS', 'bitacora_eventos', 'viajes'] as const;
@@ -46,6 +47,7 @@ export function TablaBitacoras({ tablero, catalogos }: { tablero: TableroBitacor
   };
   const cerrar = useCallback(() => setFormAbierto(false), []);
   const { kpis } = tablero;
+  const { editar: puedeEditar } = usePermisos();
   const conexion = useTiempoReal('bitacoras', TABLAS_TIEMPO_REAL, sinAccion);
 
   return (
@@ -145,7 +147,7 @@ export function TablaBitacoras({ tablero, catalogos }: { tablero: TableroBitacor
                       >
                         Ver ficha 360
                       </Link>
-                      <button
+                      {puedeEditar && <button
                         type="button"
                         onClick={() => abrirFormulario(f)}
                         className={`inline-flex h-9 items-center gap-1 whitespace-nowrap rounded-lg border px-3 text-sm font-semibold transition-colors ${
@@ -155,7 +157,7 @@ export function TablaBitacoras({ tablero, catalogos }: { tablero: TableroBitacor
                         }`}
                       >
                         <Plus className="size-4" aria-hidden /> Registrar incidencia
-                      </button>
+                      </button>}
                     </div>
                   </td>
                 </tr>

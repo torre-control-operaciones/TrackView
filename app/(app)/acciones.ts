@@ -53,7 +53,7 @@ export async function nuevoSeguimiento(
       siguientePaso: paso,
       fechaLimite: limite ? new Date(limite).toISOString() : null
     });
-    revalidatePath('/');
+    revalidatePath('/centro-control');
     return { ok: true, datos: creado };
   } catch (e) {
     return fallo(e);

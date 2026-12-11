@@ -117,7 +117,7 @@ export function EntregaTurno({ borrador, incidencias, entregas, usuario, puedeEd
       {/* Encabezado */}
       <header className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <h1 className="flex flex-wrap items-center gap-x-1 text-[26px] font-bold leading-tight tracking-[-0.01em] sm:text-[31px]">
-          <Link href="/" className="hover:text-marca-500">Centro de control</Link>
+          <Link href="/centro-control" className="hover:text-marca-500">Centro de control</Link>
           <ChevronRight className="size-7 shrink-0" strokeWidth={2.5} aria-hidden />
           <span>Entrega de turno</span>
         </h1>
