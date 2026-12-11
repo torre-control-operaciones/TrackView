@@ -57,3 +57,4 @@ export { listarTiposIncidencia, listarOpciones, type TipoIncidencia } from './ca
 export { obtenerFicha360 } from './ficha360.service';
 export { obtenerTableroBitacoras, catalogosNuevaIncidencia } from './tablero-bitacoras.service';
 export { obtenerFichaUnidad, obtenerFichaRemolque } from './fichas-flota.service';
+export { obtenerAnalisis, type FiltrosAnalisis } from './analisis.service';

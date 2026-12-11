@@ -5,6 +5,7 @@
  */
 import type { EstadoMaterial, EstadoVisualIncidencia } from '@/lib/types/dominio';
 import type { EstatusViaje, Prioridad } from '@/lib/types/operacion';
+import { MESES_CORTOS, claveMes, leerFecha, nombreMes, partesFecha } from '@/lib/utils/fechas';
 
 export const PESTANAS_FICHA = [
   { clave: 'resumen', nombre: 'Resumen' },
@@ -20,34 +21,9 @@ export type PestanaFicha = (typeof PESTANAS_FICHA)[number]['clave'];
 
 /* ───────── Fechas ───────── */
 
-const ZONA = 'America/Mexico_City';
-const MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
-
-/**
- * Interpreta los formatos que conviven en la base: "2026-01-16",
- * "16/01/2026" (heredado de Excel) y marcas de tiempo ISO.
- * Devuelve la fecha y si trae hora.
- */
-export function leerFecha(valor: string | null | undefined): { fecha: Date; conHora: boolean } | null {
-  const v = valor?.trim();
-  if (!v) return null;
-  let m = v.match(/^(\d{4})-(\d{2})-(\d{2})$/);
-  if (m) return { fecha: new Date(Date.UTC(+m[1], +m[2] - 1, +m[3], 12)), conHora: false };
-  m = v.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})$/);
-  if (m) {
-    const anio = m[3].length === 2 ? 2000 + +m[3] : +m[3];
-    return { fecha: new Date(Date.UTC(anio, +m[2] - 1, +m[1], 12)), conHora: false };
-  }
-  const d = new Date(v);
-  return Number.isNaN(d.getTime()) ? null : { fecha: d, conHora: true };
-}
-
-function partes(d: Date) {
-  const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', {
-    timeZone: ZONA, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23'
-  }).formatToParts(d).map((x) => [x.type, x.value]));
-  return { anio: +p.year, mes: +p.month, dia: +p.day, hora: p.hour, minuto: p.minute };
-}
+const MESES = MESES_CORTOS;
+const partes = partesFecha;
+export { claveMes, leerFecha, nombreMes };
 
 /** "16 ene 2026" o, si el valor trae hora, "16 ene 2026, 10:54". */
 export function formatoFecha(valor: string | null | undefined, opciones: { hora?: boolean; vacio?: string } = {}): string {
@@ -76,17 +52,6 @@ export function aFechaInput(valor: string | null | undefined): string {
 /** Marca de tiempo comparable (ms) o null. */
 export function tiempo(valor: string | null | undefined): number | null {
   return leerFecha(valor)?.fecha.getTime() ?? null;
-}
-
-/** "AAAA-MM" en hora de México. */
-export function claveMes(d: Date): string {
-  const p = partes(d);
-  return `${p.anio}-${String(p.mes).padStart(2, '0')}`;
-}
-
-export function nombreMes(clave: string): string {
-  const [a, m] = clave.split('-');
-  return `${MESES[+m - 1]} ${a}`;
 }
 
 export const hoyLocal = () => {
