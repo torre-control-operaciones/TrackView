@@ -2,7 +2,7 @@
  * Variables de entorno de los dos proyectos de Supabase.
  *
  * - supabaseOperacion:     INCIDENCIAS, SEGUIMIENTOS, MATERIAL, OPERADORES,
- *                          PERFILES, catálogos, viajes, bitácora, entregas de
+ *                          perfiles, catálogos, viajes, bitácora, entregas de
  *                          turno y auditoría. Aquí vive el inicio de sesión.
  * - supabaseFlotaStorage:  UNIDADES, REMOLQUES, ESTADIAS, VELOCIDADES, CAMARAS
  *                          y Storage (fotos y documentos).

@@ -10,7 +10,7 @@
 --   2. SEGUIMIENTOS: elimina las columnas técnicas sobrantes.
 --   3. MATERIAL    : agrega id, material, fecha_prevista_devolucion, usuario_registra.
 --   4. OPERADORES  : agrega contacto_verificado y estatus.
---   5. PERFILES, cat_opciones y cat_tipos_incidencia: NO se modifican.
+--   5. perfiles, cat_opciones y cat_tipos_incidencia: NO se modifican.
 --   6. Crea viajes, bitacora_eventos, entregas_turno y auditoria_eventos.
 --   7. Folio automático, sincronización del último seguimiento y auditoría.
 --
@@ -35,7 +35,7 @@ declare
 begin
   foreach t in array array[
     'INCIDENCIAS', 'SEGUIMIENTOS', 'MATERIAL', 'OPERADORES',
-    'PERFILES', 'cat_opciones', 'cat_tipos_incidencia'
+    'perfiles', 'cat_opciones', 'cat_tipos_incidencia'
   ] loop
     if to_regclass(format('public.%I', t)) is null then
       faltan := faltan || t;
@@ -523,7 +523,7 @@ begin
   end loop;
 end $$;
 
--- 6.3 Funciones de permisos basadas en "PERFILES" (tabla intacta).
+-- 6.3 Funciones de permisos basadas en public.perfiles (tabla intacta).
 --     Se generan según las columnas que realmente tenga la tabla.
 do $$
 declare
@@ -537,10 +537,10 @@ begin
          bool_or(column_name = 'puede_administrar')
     into v_tiene_id, v_tiene_activo, v_tiene_admin
   from information_schema.columns
-  where table_schema = 'public' and table_name = 'PERFILES';
+  where table_schema = 'public' and table_name = 'perfiles';
 
   if not coalesce(v_tiene_id, false) then
-    raise exception '"PERFILES" no tiene la columna id (uuid del usuario de Auth); no se pueden crear las políticas de acceso.';
+    raise exception 'perfiles no tiene la columna id (uuid del usuario de Auth); no se pueden crear las políticas de acceso.';
   end if;
 
   v_cond_activo := case when v_tiene_activo then ' and p.activo is true' else '' end;
@@ -548,13 +548,13 @@ begin
   execute format($f$
     create or replace function public.sp_usuario_activo()
     returns boolean language sql stable security definer set search_path = public as
-    'select exists (select 1 from public."PERFILES" p where p.id = auth.uid()%s)'
+    'select exists (select 1 from public.perfiles p where p.id = auth.uid()%s)'
   $f$, v_cond_activo);
 
   execute format($f$
     create or replace function public.sp_es_admin()
     returns boolean language sql stable security definer set search_path = public as
-    'select exists (select 1 from public."PERFILES" p where p.id = auth.uid()%s%s)'
+    'select exists (select 1 from public.perfiles p where p.id = auth.uid()%s%s)'
   $f$, v_cond_activo,
        case when v_tiene_admin then ' and p.puede_administrar is true' else ' and false' end);
 end $$;

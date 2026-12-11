@@ -7,16 +7,26 @@ import { modulosPermitidos, puedeVerRuta, rutaInicial } from '@/lib/auth/modulos
 
 export const dynamic = 'force-dynamic';
 
-/** Rol mostrado: el de "PERFILES".rol o uno derivado de sus permisos. */
+/** Nombre visible de las claves de rol de public.perfiles. */
+const NOMBRES_ROL: Record<string, string> = {
+  coordinador: 'Coordinador de Seguridad',
+  jefe: 'Jefe de Seguridad',
+  desarrollador: 'Desarrollador',
+  gerencia: 'Gerencia',
+  supervisor: 'Supervisor'
+};
+
+/** Rol mostrado: el de perfiles.rol o uno derivado de sus permisos. */
 function rolVisible(s: Sesion): string {
-  if (s.rol?.trim()) return s.rol.trim();
+  const rol = s.rol?.trim();
+  if (rol) return NOMBRES_ROL[rol.toLowerCase()] ?? rol;
   if (s.permisos.administrar) return 'Administrador';
   return s.permisos.editar ? 'Operador de sistema' : 'Consulta';
 }
 
 /**
  * Layout principal: menú lateral + área de contenido. Requiere una sesión de
- * Supabase Auth con perfil activo en "PERFILES"; el proxy ya redirigió a
+ * Supabase Auth con perfil activo en public.perfiles; el proxy ya redirigió a
  * /login a los visitantes sin sesión.
  */
 export default async function LayoutPrincipal({ children }: { children: React.ReactNode }) {

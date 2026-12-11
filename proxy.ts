@@ -11,9 +11,9 @@ const PUBLICAS = new Set([RUTA_LOGIN, '/api/auth/login', '/api/auth/logout']);
  * 2. Protege las rutas: sin sesión -> /login (las API responden 401);
  *    con sesión, /login y / -> /centro-control.
  * 3. Envía la ruta actual en la cabecera x-ruta para que el layout valide el
- *    acceso por "PERFILES".secciones.
+ *    acceso por public.perfiles.secciones.
  *
- * Que el perfil esté activo se valida en el layout (requiere leer "PERFILES").
+ * Que el perfil esté activo se valida en el layout (requiere leer public.perfiles).
  */
 export async function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;

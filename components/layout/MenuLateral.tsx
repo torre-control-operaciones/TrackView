@@ -105,7 +105,7 @@ function Contenido({ perfil, modulos, actual, alNavegar }: {
 
 /**
  * Menú lateral fijo en escritorio (lg+) y cajón deslizable en móviles.
- * Muestra solo los módulos permitidos por "PERFILES".secciones.
+ * Muestra solo los módulos permitidos por public.perfiles.secciones.
  */
 export function MenuLateral({ perfil, permitidos }: { perfil: PerfilMenu; permitidos?: string[] }) {
   const actual = usePathname();

@@ -9,7 +9,7 @@ const MOTIVOS = new Set(['inactivo', 'sin-perfil', 'sin-acceso']);
 /**
  * Cierra la sesión de Supabase y vuelve a /login. La usa el layout cuando la
  * sesión de Auth sigue viva pero el perfil ya no es válido (inactivo, sin
- * registro en "PERFILES" o sin secciones permitidas); sin esto, el proxy
+ * registro en public.perfiles o sin secciones permitidas); sin esto, el proxy
  * devolvería al usuario al panel en un bucle.
  */
 async function salir(request: NextRequest) {

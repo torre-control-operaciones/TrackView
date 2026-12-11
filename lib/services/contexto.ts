@@ -46,7 +46,7 @@ export const obtenerSesion = cache(async (): Promise<Sesion | null> => {
   if (error || !data.user) return null;
   const usuario = data.user;
 
-  // 1º con la sesión (RLS). Si "PERFILES" no permite leer el propio registro,
+  // 1º con la sesión (RLS). Si public.perfiles no permite leer el propio registro,
   // se consulta con service_role filtrando por el id YA verificado por Auth.
   let perfil: FilaPerfil | null = null;
   const propio = await op.from(TABLAS.perfiles).select('*').eq('id', usuario.id).maybeSingle();

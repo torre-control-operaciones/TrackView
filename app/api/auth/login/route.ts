@@ -8,8 +8,9 @@ import { puedeVerRuta, rutaInicial, rutaInternaSegura } from '@/lib/auth/modulos
 /**
  * POST /api/auth/login  { usuario, password, siguiente? }
  *
- * 1. Busca el usuario en "PERFILES" (supabaseOperacion) con service_role,
- *    porque antes de iniciar sesión RLS no permite leer la tabla.
+ * 1. Busca el usuario en public.perfiles (supabaseOperacion) con service_role,
+ *    porque antes de iniciar sesión RLS no permite leer la tabla. Sin
+ *    service_role usa la función public.correo_para_usuario().
  * 2. Exige activo = true y toma el email de esa misma fila.
  * 3. Inicia sesión con supabase.auth.signInWithPassword({ email, password });
  *    las cookies de sesión se escriben en la respuesta (@supabase/ssr).
@@ -31,6 +32,26 @@ interface FilaPerfilLogin {
   activo: boolean | null;
   puede_administrar: boolean | null;
   secciones: string[] | null;
+}
+
+/** Toma de la fila solo lo que usa el login (nunca otras columnas). */
+function aFilaLogin(f: Record<string, unknown>): FilaPerfilLogin {
+  return {
+    id: String(f.id ?? ''),
+    usuario: typeof f.usuario === 'string' ? f.usuario : null,
+    email: typeof f.email === 'string' ? f.email : null,
+    activo: typeof f.activo === 'boolean' ? f.activo : null,
+    puede_administrar: typeof f.puede_administrar === 'boolean' ? f.puede_administrar : null,
+    secciones: Array.isArray(f.secciones) ? (f.secciones as string[]) : null
+  };
+}
+
+/** Cliente anónimo sin sesión, solo para llamar a correo_para_usuario(). */
+function crearAnonOperacion() {
+  const { url, anonKey } = configOperacion();
+  return createClient(url, anonKey, {
+    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false }
+  });
 }
 
 // --- Límite de intentos fallidos (memoria del proceso) ----------------------
@@ -93,21 +114,34 @@ export async function POST(request: NextRequest) {
   }
 
   // 1-2. Perfil por usuario (sin distinguir mayúsculas).
+  //   - Con SUPABASE_SERVICE_ROLE_KEY: se lee la fila completa de perfiles.
+  //   - Sin ella: se usa la función public.correo_para_usuario() (solo
+  //     devuelve el correo de perfiles activos) y el perfil se lee después,
+  //     ya con la sesión del usuario.
   let perfil: FilaPerfilLogin | null = null;
   try {
-    const { data, error } = await crearAdminOperacion()
-      .from(TABLAS.perfiles)
-      .select('id, usuario, email, activo, puede_administrar, secciones')
-      .ilike('usuario', literalIlike(usuario))
-      .limit(2);
-    if (error) throw error;
-    if (data && data.length > 1) {
-      console.error('[login] "PERFILES" tiene más de un registro con el usuario', usuario);
+    if (process.env.SUPABASE_SERVICE_ROLE_KEY?.trim()) {
+      // select('*'): la tabla puede no tener todas las columnas opcionales (p. ej. secciones).
+      const { data, error } = await crearAdminOperacion()
+        .from(TABLAS.perfiles)
+        .select('*')
+        .ilike('usuario', literalIlike(usuario))
+        .limit(2);
+      if (error) throw error;
+      if (data && data.length > 1) {
+        console.error('[login] perfiles tiene más de un registro con el usuario', usuario);
+      } else if (data?.[0]) {
+        perfil = aFilaLogin(data[0] as Record<string, unknown>);
+      }
     } else {
-      perfil = (data?.[0] as FilaPerfilLogin | undefined) ?? null;
+      const { data, error } = await crearAnonOperacion().rpc('correo_para_usuario', { p_usuario: usuario });
+      if (error) throw error;
+      if (typeof data === 'string' && data.trim()) {
+        perfil = { id: '', usuario, email: data.trim(), activo: true, puede_administrar: null, secciones: null };
+      }
     }
   } catch (error) {
-    console.error('[login] No se pudo consultar "PERFILES":', error);
+    console.error('[login] No se pudo consultar perfiles:', error);
     return respuesta({ error: NO_DISPONIBLE }, 503);
   }
 
@@ -146,9 +180,16 @@ export async function POST(request: NextRequest) {
     return respuesta({ error: CREDENCIALES_INVALIDAS }, 401);
   }
 
+  // Perfil obtenido por correo_para_usuario(): se completa con la sesión ya iniciada.
+  if (!perfil.id) {
+    const propio = await op.from(TABLAS.perfiles).select('*').eq('id', data.user.id).maybeSingle();
+    if (propio.data) perfil = aFilaLogin(propio.data as Record<string, unknown>);
+    else perfil = { ...perfil, id: data.user.id };
+  }
+
   // El id del perfil debe ser el del usuario de Auth (lo usan RLS y auth.uid()).
   if (data.user.id !== perfil.id) {
-    console.error('[login] "PERFILES".id no coincide con el usuario de Auth:', perfil.id);
+    console.error('[login] perfiles.id no coincide con el usuario de Auth:', perfil.id);
     await op.auth.signOut({ scope: 'local' });
     return respuesta({ error: 'Tu usuario no está vinculado correctamente. Contacta al administrador del sistema.' }, 403);
   }
