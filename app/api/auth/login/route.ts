@@ -100,7 +100,10 @@ export async function POST(request: NextRequest) {
     perfil = r.perfil;
   } catch (error) {
     console.error('[login] No se pudo leer "PERFILES":', error);
-    return noDisponible('LECTURA');
+    // Código de PostgREST/Postgres (p. ej. 42501 sin permiso, PGRST205 tabla
+    // no encontrada, PGRST301 llave inválida): no revela datos y ubica la falla.
+    const detalle = (error as { code?: unknown })?.code;
+    return noDisponible(typeof detalle === 'string' && /^[A-Z0-9]{3,10}$/.test(detalle) ? `LECTURA-${detalle}` : 'LECTURA');
   }
 
   const email = perfil?.email?.trim();
