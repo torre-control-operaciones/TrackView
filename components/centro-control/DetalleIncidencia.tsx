@@ -27,7 +27,10 @@ const CAJA_ALERTA: Record<TipoAlerta, { caja: string; titulo: string; texto: str
   }
 };
 
-function Siniestro({ i }: { i: IncidenciaConAlerta }) {
+/** Datos de aseguradora / siniestro; no se muestra si la incidencia no tiene ninguno. */
+export function Siniestro({ i }: {
+  i: Pick<IncidenciaConAlerta, 'noSiniestro' | 'ajustador' | 'responsabilidad' | 'generoCosto'>;
+}) {
   const campos = [
     ['No. de siniestro', i.noSiniestro],
     ['Ajustador', i.ajustador],

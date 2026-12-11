@@ -33,3 +33,16 @@ export function fechaHoraOperacion(iso: string | null | undefined): string {
   const d = fecha(iso);
   return d ? `${fmtDia.format(d).replace('.', '')}, ${fmtHora.format(d)}` : '—';
 }
+
+const fmtFechaCompleta = new Intl.DateTimeFormat('es-MX', {
+  timeZone: ZONA_OPERACION, day: 'numeric', month: 'short', year: 'numeric'
+});
+
+/** "16 ene 2026, 11:30" (fecha completa con año). */
+export function fechaHoraCompleta(iso: string | null | undefined): string | null {
+  const d = fecha(iso);
+  if (!d) return null;
+  const partes = fmtFechaCompleta.formatToParts(d);
+  const valor = (t: Intl.DateTimeFormatPartTypes) => partes.find((p) => p.type === t)?.value ?? '';
+  return `${valor('day')} ${valor('month').replace('.', '')} ${valor('year')}, ${fmtHora.format(d)}`;
+}
