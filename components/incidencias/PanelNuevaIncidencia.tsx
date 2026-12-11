@@ -11,7 +11,6 @@ import {
 import {
   OPCIONES_CONTESTO, coincideOperador, normalizarBusqueda, type CatalogosNuevaIncidencia, type OpcionContesto, type OperadorIncidencia
 } from '@/lib/types/bitacoras';
-import { avisarDatosActualizados } from '@/components/panel/EnVivo';
 
 /**
  * Formulario deslizable "Nueva incidencia" (referencia 10). Reutilizable desde
@@ -234,7 +233,6 @@ function Formulario({
         coordenadas: coordenadas || null
       });
       if (!r.ok) return setError(r.error);
-      avisarDatosActualizados();
       router.refresh();
       onGuardada?.({ id: r.id, folio: r.folio });
       onCerrar();
