@@ -55,4 +55,5 @@ export {
 export { listarAuditoria, registrarEventoAuditoria, type FiltrosAuditoria } from './auditoria.service';
 export { listarTiposIncidencia, listarOpciones, type TipoIncidencia } from './catalogos.service';
 export { obtenerFicha360 } from './ficha360.service';
+export { obtenerTableroBitacoras, catalogosNuevaIncidencia } from './tablero-bitacoras.service';
 export { obtenerFichaUnidad, obtenerFichaRemolque } from './fichas-flota.service';
