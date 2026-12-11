@@ -1,0 +1,58 @@
+/**
+ * Capa de servicios unificada de SEGURIDAD PATRIMONIAL.
+ *
+ * Las pantallas (Server Components / Server Actions) importan SOLO desde aquí.
+ * Cada función valida la sesión (supabaseOperacion) y los permisos antes de
+ * tocar datos, y resuelve los cruces entre proyectos:
+ *
+ *   NO. EMPLEADO  : INCIDENCIAS · MATERIAL · OPERADORES · viajes · bitacora_eventos
+ *                   · UNIDADES.operador_no_empleado (Flota)
+ *   UNIDAD        -> UNIDADES."ECO"  (Flota)
+ *   REMOLQUE 1/2  -> REMOLQUES."ECO" (Flota)
+ */
+export { ErrorServicio, type CodigoError } from './base';
+export { obtenerSesion, requerirContexto, type Sesion, type Permiso } from './contexto';
+export * from './reglas';
+
+export {
+  listarOperadores, obtenerOperador, actualizarContactoOperador,
+  type FiltrosOperadores, type CambiosContactoOperador
+} from './operadores.service';
+
+export {
+  listarUnidades, listarRemolques, obtenerUnidad, obtenerRemolque, actualizarUnidad,
+  leerTablaAnalisis, type FiltrosUnidades, type CambiosUnidad, type TablaAnalisis
+} from './flota.service';
+
+export {
+  listarIncidencias, obtenerIncidencia, crearIncidencia, actualizarIncidencia, cerrarIncidencia,
+  resumenIncidencias, type FiltrosIncidencias, type NuevaIncidencia, type DetalleIncidencia,
+  type DatosCierre
+} from './incidencias.service';
+export type { DatosIncidencia } from './mapeos';
+
+export {
+  listarSeguimientos, listarSeguimientosDe, registrarSeguimiento, type NuevoSeguimiento
+} from './seguimientos.service';
+
+export {
+  listarMaterial, registrarPrestamo, registrarDevolucion, type NuevoPrestamo
+} from './material.service';
+
+export {
+  listarViajes, obtenerViaje, crearViaje, actualizarViaje, type FiltrosViajes, type DatosViaje
+} from './viajes.service';
+
+export {
+  listarEventosBitacora, registrarEventoBitacora, type FiltrosBitacora, type NuevoEventoBitacora
+} from './bitacora.service';
+
+export {
+  prepararEntregaTurno, registrarEntregaTurno, confirmarRecepcionTurno, listarEntregasTurno,
+  turnoDe, TURNOS, type BorradorEntrega
+} from './entregas-turno.service';
+
+export { listarAuditoria, registrarEventoAuditoria, type FiltrosAuditoria } from './auditoria.service';
+export { listarTiposIncidencia, listarOpciones, type TipoIncidencia } from './catalogos.service';
+export { obtenerFicha360 } from './ficha360.service';
+export { obtenerFichaUnidad, obtenerFichaRemolque } from './fichas-flota.service';

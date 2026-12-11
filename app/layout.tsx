@@ -1,32 +1,19 @@
 import type { Metadata } from 'next';
-import type { ReactNode } from 'react';
+import { Inter } from 'next/font/google';
 import './globals.css';
+
+const inter = Inter({ subsets: ['latin'], variable: '--font-inter', display: 'swap' });
 
 export const metadata: Metadata = {
   title: 'Seguridad Patrimonial',
-  description: 'Sistema de seguimiento de incidencias y bitácoras'
+  description: 'Centro de control de operación, incidencias y flota.',
+  robots: { index: false, follow: false }
 };
 
-const CSP = [
-  "default-src 'self'",
-  "script-src 'self' 'unsafe-inline'",
-  "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data: blob: https:",
-  "font-src 'self'",
-  "connect-src 'self' https://*.supabase.co wss://*.supabase.co",
-  "form-action 'self' https://*.supabase.co",
-  "object-src 'none'",
-  "base-uri 'self'",
-  "frame-ancestors 'none'"
-].join('; ');
-
-export default function RootLayout({ children }: { children: ReactNode }) {
+export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="es">
-      <head>
-        <meta httpEquiv="Content-Security-Policy" content={CSP} />
-      </head>
-      <body>{children}</body>
+    <html lang="es-MX" className={inter.variable}>
+      <body className="min-h-screen font-sans">{children}</body>
     </html>
   );
 }

@@ -1,58 +1,53 @@
-# Sistema de Seguimiento · Seguridad Patrimonial
+# SEGURIDAD PATRIMONIAL
 
-Next.js (App Router, TypeScript) con exportación estática en GitHub Pages y dos proyectos de Supabase gratuito. El diseño base se migró sin cambios de tokens, clases ni estructura.
+Aplicación web de control de operación, incidencias y flota de tráileres.
+Next.js (App Router) · TypeScript · Tailwind CSS v4 · Lucide Icons · dos proyectos de Supabase.
 
-- URL: `https://torre-control-operaciones.github.io/TrackView/`
-- Guía completa, paso a paso y 100% en navegador: [`GUIA.md`](./GUIA.md)
-- SQL de instalación en pasos pequeños (menos de 3 KB cada uno): [`supabase/2_proyectos/`](./supabase/2_proyectos/)
-- Dos proyectos:
-  - **Seguimientos de KPI**: `Camaras`, `Estadias`, `Unidades`, `Velocidades`.
-  - **Incidencias**: `Incidencias`, `Operadores`, `Manivelas`, `perfiles`, `cat_tipos_incidencia`, `seguimientos`.
-- Una sola tabla por conjunto de datos. No hay tablas de importación separadas.
-- Carga de datos reales desde CSV/Excel: [sección 10 de `GUIA.md`](./GUIA.md#10-cargar-tus-datos-reales)
-- Variables públicas de ejemplo: [`.env.example`](./.env.example)
+> La versión anterior (exportación estática a GitHub Pages) está respaldada en la rama
+> `respaldo-version-anterior`.
 
-## Pantallas
+## Arquitectura
 
-1. Bitácoras
-2. Ficha 360 del operador
-3. Unidades
-4. Dashboard Incidencias
-5. Dashboard Cámaras
-6. Dashboard Velocidad
-7. Dashboard Estadías
-8. Dashboard Proveedor (sin fuente de datos todavía)
-9. Respaldo
-
-## Arranque local (opcional)
-
-Si se tiene Node instalado:
-
-```bash
-npm install
-npm run dev
+```
+app/                      Rutas (App Router). Fase 1: layout + página base.
+lib/supabase/
+  config.ts               Lectura y validación de variables de entorno
+  operacion.ts            supabaseOperacion · cliente con sesión (RLS) + admin (service_role)   [server-only]
+  flota.ts                supabaseFlotaStorage · cliente service_role + URLs firmadas de Storage [server-only]
+  navegador.ts            Cliente de navegador de Operación (login / tiempo real)
+lib/services/             Capa de servicios unificada (cruces entre proyectos)  →  importar desde lib/services
+lib/types/                Filas con nombres exactos de columnas + modelos de dominio
+lib/utils/                claves.ts (llaves de cruce) · geo.ts (mapa de México, rescatado)
+proxy.ts                  Renueva la sesión de Supabase en cada petición
+supabase/                 Scripts SQL de la Fase 1
+referencias/              Diseños de referencia (no se modifican)
 ```
 
-Sin las variables `NEXT_PUBLIC_SUPABASE_*` el sistema entra en **modo demostración**: `coordinador` o `gerencia`, contraseña `1234`.
+### Cruces de datos
 
-## Ambiente de prueba (sin tocar la base real)
+| Llave | Tablas |
+|---|---|
+| `NO. EMPLEADO` | `INCIDENCIAS`, `MATERIAL`, `OPERADORES`, `viajes.no_empleado`, `bitacora_eventos.no_empleado`, `UNIDADES.operador_no_empleado` (Flota) |
+| `UNIDAD` → `ECO` | `INCIDENCIAS."UNIDAD"` → `UNIDADES."ECO"` (Flota) |
+| `REMOLQUE 1` / `REMOLQUE 2` → `ECO` | `INCIDENCIAS` → `REMOLQUES."ECO"` (Flota) |
 
-Para revisar cambios con datos de ejemplo antes de escribir en Supabase:
+Las llaves se normalizan (`lib/utils/claves.ts`): `"024"`, `"24"`, `"24.0"` → `24`; `"T-204"`, `"t 204"`, `"T-0204"` → `T204`.
 
-1. Crea un archivo `.env.local` en la carpeta del proyecto.
-2. Escribe dentro: `NEXT_PUBLIC_MODO_PRUEBA=1`
-3. Ejecuta `npm run dev` y abre la dirección local que muestra la terminal.
+### Seguridad
 
-En este modo la app usa datos de demostración en memoria y **no lee ni escribe** en los proyectos reales. Puedes entrar con `jose`, `yair`, `melortega` o cualquier usuario de demostración; la contraseña es `1234`. Para volver a producción, borra esa línea (o el archivo) y vuelve a compilar. En el despliegue de GitHub Pages la variable no se define, así que el sitio público sigue usando la base real.
+- El inicio de sesión y los permisos (`PERFILES`) viven en **supabaseOperacion**; ahí las consultas usan la sesión del usuario (RLS) para que `auth.uid()` llegue a los triggers de folio y auditoría.
+- **supabaseFlotaStorage** no tiene usuarios: se consulta solo desde el servidor con `SUPABASE_FLOTA_SERVICE_ROLE_KEY` después de validar la sesión. RLS activo sin políticas: la llave anon no lee datos.
+- Las llaves `service_role` nunca llevan prefijo `NEXT_PUBLIC_` y los módulos que las usan importan `server-only`.
+- Toda alta/edición pasa por `requerirContexto('editar')`; la auditoría se registra con triggers en `auditoria_eventos` (solo lectura para administradores).
 
-Los apartados visibles por usuario se guardan en `public.perfiles.secciones`. Para habilitar la columna en una base existente ejecuta [`supabase/2_proyectos/inc_10_secciones.sql`](./supabase/2_proyectos/inc_10_secciones.sql).
+## Instalación
 
-## Seguridad
+1. `cp .env.example .env.local` y completa las 6 variables.
+2. Supabase → proyecto **Operación** → SQL Editor → ejecuta `supabase/limpieza_y_migracion_p1.sql`.
+3. Supabase → proyecto **Flota** → SQL Editor → ejecuta `supabase/limpieza_y_migracion_p2.sql`.
+4. `npm install && npm run dev`
 
-- Sin API routes, server actions, middleware ni SSR.
-- RLS en las tablas de los dos proyectos; sin acceso anónimo a datos operativos.
-- Históricos de solo agregar; sin `DELETE` en tablas operativas.
-- CSP por meta, cierre por inactividad y texto saneado por React.
-- Nunca se usa `service_role`.
+Los dos scripts corren en una transacción (si algo falla no se aplica nada), validan que las tablas
+existan con el nombre exacto y se pueden repetir sin duplicar cambios.
 
-Ver la tabla completa de pruebas en [`GUIA.md`](./GUIA.md#7-pruebas-de-seguridad-obligatorias-antes-de-operar).
+Paleta de colores: [`docs/PALETA.md`](./docs/PALETA.md).

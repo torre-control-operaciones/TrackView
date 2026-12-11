@@ -1,0 +1,213 @@
+import 'server-only';
+
+import type { FilaIncidencia, Prioridad } from '@/lib/types/operacion';
+import type { IncidenciaCruzada, Incidencia, Seguimiento } from '@/lib/types/dominio';
+import { claveEco, claveEmpleado } from '@/lib/utils/claves';
+import { ErrorServicio, TABLAS, col, verificar } from './base';
+import { requerirContexto, type Contexto } from './contexto';
+import { cargarIndiceFlota } from './flota.service';
+import { aFilaIncidencia, aIncidencia, type DatosIncidencia } from './mapeos';
+import { cargarIndiceOperadores, variantesEmpleado } from './operadores.service';
+import { alertaSeguimiento, estadoVisual, resumirIncidencias } from './reglas';
+import { listarSeguimientos } from './seguimientos.service';
+import { registrarEventoBitacora } from './bitacora.service';
+
+/**
+ * Cruce central de la aplicación:
+ *   INCIDENCIAS."NO. EMPLEADO" -> OPERADORES."NO. EMPLEADO"   (Operación)
+ *   INCIDENCIAS."UNIDAD"       -> UNIDADES."ECO"              (Flota)
+ *   INCIDENCIAS."REMOLQUE 1/2" -> REMOLQUES."ECO"             (Flota)
+ */
+export async function cruzarIncidencias(lista: Incidencia[], ahora = new Date()): Promise<IncidenciaCruzada[]> {
+  const [ops, flota] = await Promise.all([cargarIndiceOperadores(), cargarIndiceFlota()]);
+  return lista.map((i) => ({
+    ...i,
+    estadoVisual: estadoVisual(i),
+    alerta: alertaSeguimiento(i, ahora),
+    operadorFicha: ops.porClave.get(claveEmpleado(i.noEmpleado)) ?? null,
+    unidadFicha: flota.unidadPorEco.get(claveEco(i.unidad)) ?? null,
+    remolque1Ficha: flota.remolquePorEco.get(claveEco(i.remolque1)) ?? null,
+    remolque2Ficha: flota.remolquePorEco.get(claveEco(i.remolque2)) ?? null
+  }));
+}
+
+export interface FiltrosIncidencias {
+  estatus?: Incidencia['estatus'] | 'todas';
+  prioridad?: Prioridad;
+  area?: string | 'sin_asignar';
+  tipo?: string;
+  noEmpleado?: string;
+  unidad?: string;
+  viajeCodigo?: string;
+  /** Busca en folio, operador, NO. EMPLEADO, UNIDAD y tipo. */
+  busqueda?: string;
+  /** Rango sobre creado_en (ISO). */
+  desde?: string;
+  hasta?: string;
+  limite?: number;
+}
+
+/** Consulta base con filtros que PostgREST puede resolver en la base. */
+function consultaIncidencias(ctx: Contexto, f: FiltrosIncidencias) {
+  let q = ctx.op.from(TABLAS.incidencias).select('*');
+  if (f.estatus && f.estatus !== 'todas') q = q.eq('estatus', f.estatus);
+  if (f.prioridad) q = q.eq('prioridad', f.prioridad);
+  if (f.area === 'sin_asignar') q = q.is('area_escalamiento', null);
+  else if (f.area) q = q.eq('area_escalamiento', f.area);
+  if (f.tipo) q = q.eq(col('INCIDENCIA'), f.tipo);
+  if (f.viajeCodigo) q = q.eq('viaje_codigo', f.viajeCodigo);
+  if (f.noEmpleado) {
+    const v = variantesEmpleado(f.noEmpleado);
+    if (v.length) q = q.in(col('NO. EMPLEADO'), v);
+  }
+  if (f.desde) q = q.gte('creado_en', f.desde);
+  if (f.hasta) q = q.lte('creado_en', f.hasta);
+  return q;
+}
+
+export async function listarIncidencias(filtros: FiltrosIncidencias = {}): Promise<IncidenciaCruzada[]> {
+  const ctx = await requerirContexto();
+  const limite = Math.min(Math.max(filtros.limite ?? 500, 1), 5000);
+  const filas = verificar(
+    await consultaIncidencias(ctx, filtros)
+      .order('creado_en', { ascending: false, nullsFirst: false })
+      .limit(limite),
+    'Leer INCIDENCIAS'
+  ) as FilaIncidencia[];
+
+  let lista = await cruzarIncidencias(filas.map(aIncidencia));
+
+  // Filtros que dependen del cruce o de normalización (se aplican en memoria).
+  if (filtros.unidad) {
+    const k = claveEco(filtros.unidad);
+    lista = lista.filter((i) => [i.unidad, i.remolque1, i.remolque2].some((e) => claveEco(e) === k));
+  }
+  const q = filtros.busqueda?.trim().toUpperCase();
+  if (q) {
+    lista = lista.filter((i) =>
+      [i.folio, i.operador, i.noEmpleado, i.unidad, i.tipo, i.operadorFicha?.nombre]
+        .some((v) => (v ?? '').toUpperCase().includes(q))
+    );
+  }
+
+  // Orden operativo: vencidas -> por vencer -> críticas sin área -> resto.
+  const peso = { vencido: 0, por_vencer: 1, critica_sin_area: 2, en_plazo: 3 } as const;
+  return lista.sort((a, b) =>
+    (a.alerta ? peso[a.alerta.tipo] : 9) - (b.alerta ? peso[b.alerta.tipo] : 9)
+  );
+}
+
+export async function resumenIncidencias(filtros: FiltrosIncidencias = {}) {
+  return resumirIncidencias(await listarIncidencias({ ...filtros, limite: filtros.limite ?? 5000 }));
+}
+
+export interface DetalleIncidencia {
+  incidencia: IncidenciaCruzada;
+  seguimientos: Seguimiento[];
+}
+
+async function leerFila(ctx: Contexto, id: string): Promise<FilaIncidencia | null> {
+  const r = await ctx.op.from(TABLAS.incidencias).select('*').eq('id', id).maybeSingle();
+  if (r.error && r.error.code !== '22P02') verificar(r, `Leer incidencia ${id}`);
+  if (r.data) return r.data as FilaIncidencia;
+  // También se acepta el folio (INC-1042).
+  const porFolio = verificar(
+    await ctx.op.from(TABLAS.incidencias).select('*').eq('folio', id).maybeSingle(),
+    `Leer incidencia ${id}`
+  );
+  return (porFolio as FilaIncidencia | null) ?? null;
+}
+
+/** Detalle por id o folio, con cruces y línea de seguimientos. */
+export async function obtenerIncidencia(idOFolio: string): Promise<DetalleIncidencia | null> {
+  const ctx = await requerirContexto();
+  const fila = await leerFila(ctx, idOFolio);
+  if (!fila) return null;
+  const [incidencia] = await cruzarIncidencias([aIncidencia(fila)]);
+  return { incidencia, seguimientos: await listarSeguimientos(incidencia.id) };
+}
+
+/** Normaliza ECO al valor del catálogo de flota cuando hay coincidencia. */
+async function ecoCanonico(valor: string | null | undefined, tipo: 'unidad' | 'remolque') {
+  if (valor === undefined) return undefined;
+  if (!valor?.trim()) return null;
+  const flota = await cargarIndiceFlota();
+  const m = tipo === 'unidad' ? flota.unidadPorEco : flota.remolquePorEco;
+  return m.get(claveEco(valor))?.eco ?? valor.trim();
+}
+
+export type NuevaIncidencia = DatosIncidencia & { tipo: string; noEmpleado: string };
+
+/**
+ * Alta de incidencia. El folio lo asigna el trigger de la base.
+ * Completa OPERADOR desde OPERADORES y registra el evento en la bitácora.
+ */
+export async function crearIncidencia(datos: NuevaIncidencia): Promise<IncidenciaCruzada> {
+  const ctx = await requerirContexto('editar');
+  if (!datos.tipo?.trim()) throw new ErrorServicio('DATOS_INVALIDOS', 'El tipo de incidencia es obligatorio.');
+  if (!claveEmpleado(datos.noEmpleado)) throw new ErrorServicio('DATOS_INVALIDOS', 'El NO. EMPLEADO es obligatorio.');
+
+  const operador = (await cargarIndiceOperadores()).porClave.get(claveEmpleado(datos.noEmpleado));
+  const fila = aFilaIncidencia({
+    ...datos,
+    noEmpleado: operador?.noEmpleado ?? datos.noEmpleado,
+    operador: datos.operador ?? operador?.nombre ?? null,
+    unidad: await ecoCanonico(datos.unidad, 'unidad'),
+    remolque1: await ecoCanonico(datos.remolque1, 'remolque'),
+    remolque2: await ecoCanonico(datos.remolque2, 'remolque'),
+    estatus: datos.estatus ?? 'abierta',
+    prioridad: datos.prioridad ?? 'Media'
+  });
+
+  const creada = verificar(
+    await ctx.op.from(TABLAS.incidencias).insert(fila).select('*').single(),
+    'Registrar incidencia'
+  ) as FilaIncidencia;
+  const [incidencia] = await cruzarIncidencias([aIncidencia(creada)]);
+
+  await registrarEventoBitacora({
+    tipo: 'incidencia',
+    titulo: `${incidencia.folio ?? 'Incidencia'} · ${incidencia.tipo ?? ''}`.trim(),
+    detalle: incidencia.comentarios,
+    noEmpleado: incidencia.noEmpleado,
+    unidadEco: incidencia.unidad,
+    viajeCodigo: incidencia.viajeCodigo,
+    incidenciaId: incidencia.id,
+    ubicacion: incidencia.ubicacion,
+    coordenadas: incidencia.coordenadas
+  }, { silencioso: true });
+
+  return incidencia;
+}
+
+/** Edición parcial (área, prioridad, estatus, datos de aseguradora...). */
+export async function actualizarIncidencia(id: string, cambios: DatosIncidencia): Promise<IncidenciaCruzada> {
+  const ctx = await requerirContexto('editar');
+  const fila = aFilaIncidencia({
+    ...cambios,
+    unidad: await ecoCanonico(cambios.unidad, 'unidad'),
+    remolque1: await ecoCanonico(cambios.remolque1, 'remolque'),
+    remolque2: await ecoCanonico(cambios.remolque2, 'remolque')
+  });
+  if (!Object.keys(fila).length) throw new ErrorServicio('DATOS_INVALIDOS', 'No hay cambios que guardar.');
+
+  const data = verificar(
+    await ctx.op.from(TABLAS.incidencias).update(fila).eq('id', id).select('*'),
+    `Actualizar incidencia ${id}`
+  ) as FilaIncidencia[];
+  if (!data.length) throw new ErrorServicio('NO_ENCONTRADO', `No existe la incidencia ${id} o no tienes acceso.`);
+  const [incidencia] = await cruzarIncidencias([aIncidencia(data[0])]);
+  return incidencia;
+}
+
+export interface DatosCierre {
+  responsabilidad?: string | null;
+  generoCosto?: string | null;
+  noSiniestro?: string | null;
+  ajustador?: string | null;
+  comentarios?: string | null;
+}
+
+export async function cerrarIncidencia(id: string, datos: DatosCierre = {}): Promise<IncidenciaCruzada> {
+  return actualizarIncidencia(id, { ...datos, estatus: 'cerrada', proximoSeguimiento: null });
+}

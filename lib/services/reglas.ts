@@ -1,0 +1,104 @@
+/**
+ * Reglas de negocio puras (sin acceso a datos): estado visual de incidencias,
+ * alertas de seguimiento y estado del material. Se pueden probar de forma
+ * aislada y reutilizar en el cliente.
+ */
+import type {
+  AlertaSeguimiento, EstadoMaterial, EstadoVisualIncidencia, Incidencia, IncidenciaCruzada,
+  PrestamoMaterial
+} from '@/lib/types/dominio';
+
+/** Minutos antes del vencimiento a partir de los cuales se marca "por vencer". */
+export const UMBRAL_POR_VENCER_MIN = 60;
+
+export function estadoVisual(i: Pick<Incidencia, 'estatus' | 'ultimoSeguimientoFecha'>): EstadoVisualIncidencia {
+  if (i.estatus === 'cerrada') return 'Cerrada';
+  if (i.estatus === 'cancelada') return 'Cancelada';
+  return i.ultimoSeguimientoFecha ? 'En seguimiento' : 'Por atender';
+}
+
+function duracion(min: number): string {
+  const m = Math.abs(Math.round(min));
+  if (m < 60) return `${m} min`;
+  const h = Math.floor(m / 60);
+  const r = m % 60;
+  if (h < 24) return r ? `${h} h ${r} min` : `${h} h`;
+  const d = Math.floor(h / 24);
+  return `${d} d ${h % 24} h`;
+}
+
+export function alertaSeguimiento(
+  i: Pick<Incidencia, 'estatus' | 'prioridad' | 'areaEscalamiento' | 'proximoSeguimiento'>,
+  ahora = new Date()
+): AlertaSeguimiento | null {
+  if (i.estatus !== 'abierta') return null;
+
+  if (i.proximoSeguimiento) {
+    const limite = new Date(i.proximoSeguimiento).getTime();
+    if (!Number.isNaN(limite)) {
+      const minutos = Math.round((limite - ahora.getTime()) / 60_000);
+      if (minutos < 0) return { tipo: 'vencido', texto: `Vencido hace ${duracion(minutos)}`, minutos };
+      if (minutos <= UMBRAL_POR_VENCER_MIN) return { tipo: 'por_vencer', texto: `Vence en ${duracion(minutos)}`, minutos };
+      if (i.prioridad === 'Crítica' && !i.areaEscalamiento) {
+        return { tipo: 'critica_sin_area', texto: 'Crítica sin área', minutos };
+      }
+      return { tipo: 'en_plazo', texto: 'En plazo', minutos };
+    }
+  }
+
+  if (i.prioridad === 'Crítica' && !i.areaEscalamiento) {
+    return { tipo: 'critica_sin_area', texto: 'Crítica sin área', minutos: null };
+  }
+  return { tipo: 'en_plazo', texto: 'En plazo', minutos: null };
+}
+
+export interface ResumenIncidencias {
+  total: number;
+  abiertas: number;
+  criticasAbiertas: number;
+  porAtender: number;
+  enSeguimiento: number;
+  sinAsignar: number;
+  criticasSinArea: number;
+  porVencer: number;
+  vencidas: number;
+  cerradas: number;
+}
+
+export function resumirIncidencias(lista: IncidenciaCruzada[]): ResumenIncidencias {
+  const r: ResumenIncidencias = {
+    total: lista.length, abiertas: 0, criticasAbiertas: 0, porAtender: 0, enSeguimiento: 0,
+    sinAsignar: 0, criticasSinArea: 0, porVencer: 0, vencidas: 0, cerradas: 0
+  };
+  for (const i of lista) {
+    if (i.estatus === 'cerrada') r.cerradas++;
+    if (i.estatus !== 'abierta') continue;
+    r.abiertas++;
+    if (i.prioridad === 'Crítica') r.criticasAbiertas++;
+    if (i.estadoVisual === 'Por atender') r.porAtender++;
+    if (i.estadoVisual === 'En seguimiento') r.enSeguimiento++;
+    if (!i.areaEscalamiento) r.sinAsignar++;
+    if (i.prioridad === 'Crítica' && !i.areaEscalamiento) r.criticasSinArea++;
+    if (i.alerta?.tipo === 'por_vencer') r.porVencer++;
+    if (i.alerta?.tipo === 'vencido') r.vencidas++;
+  }
+  return r;
+}
+
+/**
+ * ESTATUS heredado de MATERIAL: 'Prestamo' | 'Entregado' | 'Reposicion'.
+ * Una entrega registrada (FECHA DE ENTREGA) también cuenta como devuelto.
+ */
+export function estadoMaterial(
+  m: Pick<PrestamoMaterial, 'estatus' | 'fechaEntrega' | 'fechaPrevistaDevolucion'>,
+  hoy = new Date()
+): EstadoMaterial {
+  const e = (m.estatus ?? '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+  if (e.startsWith('reposicion')) return 'Reposición';
+  if (e.startsWith('entregado') || e.startsWith('devuelto') || m.fechaEntrega) return 'Devuelto';
+  if (m.fechaPrevistaDevolucion) {
+    const limite = new Date(`${m.fechaPrevistaDevolucion.slice(0, 10)}T23:59:59`);
+    if (!Number.isNaN(limite.getTime()) && limite < hoy) return 'Vencido';
+  }
+  return 'Por devolver';
+}
