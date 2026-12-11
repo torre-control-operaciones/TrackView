@@ -94,19 +94,19 @@ const DIA = 86_400_000;
 
 /* ───────── Normalización ───────── */
 
-const sinAcentos = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '');
-const claveTexto = (v: unknown) => sinAcentos(String(v ?? '')).replace(/\s+/g, ' ').trim().toUpperCase();
-const VACIOS = new Set(['', 'ND', 'N/D', 'NA', 'N/A', 'NULL', '-', '--', '0', 'SIN', 'S/N', 'NINGUNO']);
+export const sinAcentos = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '');
+export const claveTexto = (v: unknown) => sinAcentos(String(v ?? '')).replace(/\s+/g, ' ').trim().toUpperCase();
+export const VACIOS = new Set(['', 'ND', 'N/D', 'NA', 'N/A', 'NULL', '-', '--', '0', 'SIN', 'S/N', 'NINGUNO']);
 
 /** "PERCANCE" -> "Percance"; respeta valores ya capitalizados ("Cámara cubierta"). */
-function legible(v: string): string {
+export function legible(v: string): string {
   const t = v.replace(/\s+/g, ' ').trim();
   if (t !== t.toUpperCase()) return t[0].toUpperCase() + t.slice(1);
   return t.charAt(0) + t.slice(1).toLowerCase();
 }
 
 /** Momento de la incidencia: FECHA (+ HORA, hora de México) o, si no hay FECHA, creado_en. */
-function momentoIncidencia(f: Pick<FilaIncidencia, 'FECHA' | 'HORA' | 'creado_en'>): number | null {
+export function momentoIncidencia(f: Pick<FilaIncidencia, 'FECHA' | 'HORA' | 'creado_en'>): number | null {
   const l = leerFecha(f['FECHA']);
   if (l) {
     if (l.conHora) return l.fecha.getTime();
@@ -120,7 +120,7 @@ function momentoIncidencia(f: Pick<FilaIncidencia, 'FECHA' | 'HORA' | 'creado_en
   return f['FECHA'] ? null : (leerFecha(f.creado_en)?.fecha.getTime() ?? null);
 }
 
-function siniestroValido(v: unknown): string | null {
+export function siniestroValido(v: unknown): string | null {
   const k = claveTexto(v).replace(/\s/g, '');
   return k && !VACIOS.has(k) ? k : null;
 }
@@ -135,7 +135,7 @@ function responsabilidad(v: unknown): string {
   return legible(String(v));
 }
 
-function dictamenCosto(v: unknown): string {
+export function dictamenCosto(v: unknown): string {
   const k = claveTexto(v);
   if (VACIOS.has(k)) return 'Sin dato';
   if (k === 'CON COSTO') return 'Con costo';
@@ -143,8 +143,8 @@ function dictamenCosto(v: unknown): string {
   return legible(String(v));
 }
 
-const esCritica = (p: unknown) => claveTexto(p) === 'CRITICA';
-const esCerrada = (e: unknown) => {
+export const esCritica = (p: unknown) => claveTexto(p) === 'CRITICA';
+export const esCerrada = (e: unknown) => {
   const k = claveTexto(e);
   return k.startsWith('CERRAD') || k === 'ATENDIDA' || k === 'ATENDIDO';
 };
@@ -168,7 +168,7 @@ function contar(valores: string[], limite?: number, resto = 'Otros'): Rebanada[]
   return visibles;
 }
 
-function estadistica(muestras: number[]): TiempoAtencion {
+export function estadistica(muestras: number[]): TiempoAtencion {
   if (!muestras.length) return { medianaMin: null, promedioMin: null, muestras: 0 };
   const o = [...muestras].sort((a, b) => a - b);
   const m = o.length >> 1;
@@ -184,7 +184,7 @@ function estadistica(muestras: number[]): TiempoAtencion {
 const claveColumna = (s: string) => sinAcentos(s).toLowerCase().replace(/[^a-z0-9%]/g, '');
 
 /** Valor de la primera columna que coincida (sin importar mayúsculas, acentos ni espacios). */
-function campo(f: FilaAnalisis, ...nombres: string[]): unknown {
+export function campo(f: FilaAnalisis, ...nombres: string[]): unknown {
   const buscadas = nombres.map(claveColumna);
   for (const [k, v] of Object.entries(f)) {
     if (buscadas.includes(claveColumna(k)) && v !== null && v !== '') return v;
@@ -192,7 +192,7 @@ function campo(f: FilaAnalisis, ...nombres: string[]): unknown {
   return null;
 }
 
-function numero(v: unknown): number | null {
+export function numero(v: unknown): number | null {
   if (typeof v === 'number') return Number.isFinite(v) ? v : null;
   const s = String(v ?? '').replace(/[%\s,]/g, '').replace(/km\/?h$/i, '');
   if (!s) return null;
@@ -201,14 +201,14 @@ function numero(v: unknown): number | null {
 }
 
 /** Fecha de CSV/Excel: ISO, dd/mm/aaaa o número de serie de Excel. */
-function fechaFlexible(v: unknown): number | null {
+export function fechaFlexible(v: unknown): number | null {
   const n = typeof v === 'number' ? v : /^\d{5}(\.\d+)?$/.test(String(v ?? '').trim()) ? Number(v) : null;
   if (n !== null && n > 20_000 && n < 80_000) return Date.UTC(1899, 11, 30) + Math.round(n * DIA);
   const s = String(v ?? '').trim();
   return leerFecha(s.length > 10 && /^\d{1,2}\/\d{1,2}\/\d{2,4}\s/.test(s) ? s.split(/\s+/)[0] : s)?.fecha.getTime() ?? null;
 }
 
-function minutosDuracion(v: unknown): number | null {
+export function minutosDuracion(v: unknown): number | null {
   const s = String(v ?? '').trim();
   const hm = s.match(/^(\d+):([0-5]?\d)(?::[0-5]?\d)?$/);
   if (hm) return +hm[1] * 60 + +hm[2];
@@ -223,7 +223,7 @@ function porcentaje(v: unknown): number | null {
 }
 
 /** Misma regla que usaba el tablero anterior de Estadías. */
-function estadiaNoAutorizada(f: FilaAnalisis): boolean {
+export function estadiaNoAutorizada(f: FilaAnalisis): boolean {
   const estado = sinAcentos(String(campo(f, 'Estado', 'estatus') ?? '')).toLowerCase();
   if (/no[\s-]?autoriz/.test(estado)) return true;
   const noAut = numero(campo(f, 'No Autorizadas', 'no_autorizadas'));

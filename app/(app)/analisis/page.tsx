@@ -7,6 +7,7 @@ import {
 import { IconoTarjeta, Tarjeta, formatoFecha } from '@/components/ficha-360/comunes';
 import { GraficaTendencia } from '@/components/graficas/GraficaTendencia';
 import { FiltrosAnalisis } from '@/components/analisis/FiltrosAnalisis';
+import { HallazgosPatrones } from '@/components/analisis/HallazgosPatrones';
 import {
   BarraApilada, Barras, Kpi, Panel, duracion, fmt, pct, tonoCosto, tonoResponsabilidad
 } from '@/components/analisis/Desglose';
@@ -161,6 +162,8 @@ export default async function PaginaAnalisis({ searchParams }: { searchParams: B
             ] : []}
           />
         </div>
+
+        <HallazgosPatrones />
 
         <p className="mt-4 flex gap-2 rounded-lg bg-marca-50 px-3 py-2.5 text-sm text-tinta-suave">
           <Info className="mt-0.5 size-4 shrink-0 text-marca-500" aria-hidden />
