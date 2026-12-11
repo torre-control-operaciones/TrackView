@@ -5,7 +5,7 @@
  */
 import type {
   AlertaSeguimiento, EstadoMaterial, EstadoVisualIncidencia, Incidencia, IncidenciaCruzada,
-  PrestamoMaterial
+  Operador, PrestamoMaterial
 } from '@/lib/types/dominio';
 
 /** Minutos antes del vencimiento a partir de los cuales se marca "por vencer". */
@@ -101,4 +101,49 @@ export function estadoMaterial(
     if (!Number.isNaN(limite.getTime()) && limite < hoy) return 'Vencido';
   }
   return 'Por devolver';
+}
+
+export type EstadoDatoOperador = 'No registrado' | 'Pendiente de verificar';
+
+export interface HallazgoCalidad {
+  /** Llave del modelo Operador (sirve para enfocar el campo en la pestaña "Datos"). */
+  campo: keyof Operador;
+  /** Nombre de la columna en OPERADORES. */
+  columna: string;
+  etiqueta: string;
+  estado: EstadoDatoOperador;
+}
+
+/** Campos de OPERADORES que revisa el panel "Calidad de la información". */
+export const CAMPOS_CALIDAD_OPERADOR: { campo: keyof Operador; columna: string; etiqueta: string }[] = [
+  { campo: 'telefono', columna: 'TEL', etiqueta: 'Teléfono' },
+  { campo: 'fechaNacimiento', columna: 'FECHA DE NACIMIENTO', etiqueta: 'Fecha de nacimiento' },
+  { campo: 'edad', columna: 'EDAD', etiqueta: 'Edad' },
+  { campo: 'licenciaFederal', columna: 'LICENCIA FEDERAL', etiqueta: 'Licencia federal' },
+  { campo: 'vigenciaLicencia', columna: 'VIGENCIA DE LA LICENCIA', etiqueta: 'Vigencia de la licencia' },
+  { campo: 'nss', columna: 'NSS', etiqueta: 'NSS' },
+  { campo: 'contactoEmergencia', columna: 'CONTACTO DE EMERGENCIA', etiqueta: 'Contacto de emergencia' },
+  { campo: 'parentesco', columna: 'PARENTESCO', etiqueta: 'Parentesco' },
+  { campo: 'telefonoEmergencia', columna: 'TELEFONO', etiqueta: 'Teléfono de emergencia' }
+];
+
+/**
+ * Datos faltantes o sin verificar de un operador. Es informativo: no
+ * afecta indicadores ni genera calificaciones del operador.
+ */
+export function calidadDatosOperador(o: Operador): HallazgoCalidad[] {
+  const salida: HallazgoCalidad[] = CAMPOS_CALIDAD_OPERADOR
+    .filter(({ campo }) => {
+      const v = o[campo];
+      return v === null || v === undefined || String(v).trim() === '';
+    })
+    .map((c) => ({ ...c, estado: 'No registrado' as const }));
+  // El contacto de emergencia capturado pero no confirmado queda "Pendiente de verificar".
+  if (o.contactoEmergencia && !o.contactoVerificado) {
+    salida.unshift({
+      campo: 'contactoVerificado', columna: 'contacto_verificado',
+      etiqueta: 'Contacto de emergencia', estado: 'Pendiente de verificar'
+    });
+  }
+  return salida;
 }

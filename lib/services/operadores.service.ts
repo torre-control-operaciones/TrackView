@@ -66,9 +66,15 @@ export interface CambiosContactoOperador {
   contacto?: string | null;
   contactoVerificado?: boolean;
   estatus?: string;
+  fechaNacimiento?: string | null;
+  /** OPERADORES."EDAD" es entero en la base. */
+  edad?: number | null;
+  licenciaFederal?: string | null;
+  vigenciaLicencia?: string | null;
+  nss?: string | null;
 }
 
-/** "Revisar datos" de la Ficha 360: teléfono, contacto de emergencia y verificación. */
+/** Pestaña "Datos" de la Ficha 360: datos personales, licencia, NSS, contacto de emergencia y verificación. */
 export async function actualizarContactoOperador(
   noEmpleado: string,
   cambios: CambiosContactoOperador
@@ -84,8 +90,18 @@ export async function actualizarContactoOperador(
     TELEFONO: cambios.telefonoEmergencia,
     CONTACTO: cambios.contacto,
     contacto_verificado: cambios.contactoVerificado,
-    estatus: cambios.estatus
+    estatus: cambios.estatus,
+    'FECHA DE NACIMIENTO': cambios.fechaNacimiento,
+    EDAD: cambios.edad,
+    'LICENCIA FEDERAL': cambios.licenciaFederal,
+    'VIGENCIA DE LA LICENCIA': cambios.vigenciaLicencia,
+    NSS: cambios.nss
   });
+  if (cambios.edad !== undefined && cambios.edad !== null &&
+      (!Number.isInteger(cambios.edad) || cambios.edad < 16 || cambios.edad > 99)) {
+    throw new ErrorServicio('DATOS_INVALIDOS', 'La edad debe ser un número entero entre 16 y 99.');
+  }
+  if (!Object.keys(fila).length) throw new ErrorServicio('DATOS_INVALIDOS', 'No hay cambios que guardar.');
 
   const data = verificar(
     await ctx.op.from(TABLAS.operadores).update(fila).in(col('NO. EMPLEADO'), variantes).select('*'),
