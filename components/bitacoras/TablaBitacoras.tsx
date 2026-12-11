@@ -8,6 +8,11 @@ import {
   type OperadorIncidencia, type TableroBitacoras
 } from '@/lib/types/bitacoras';
 import { PanelNuevaIncidencia } from '@/components/incidencias/PanelNuevaIncidencia';
+import { IndicadorVivo, useTiempoReal } from '@/components/tiempo-real/TiempoReal';
+
+/** Cambios que alteran KPIs, estados, unidades o viajes de la tabla. */
+const TABLAS_TIEMPO_REAL = ['INCIDENCIAS', 'SEGUIMIENTOS', 'bitacora_eventos', 'viajes'] as const;
+const sinAccion = () => {};
 
 const POR_PAGINA = 100;
 
@@ -41,9 +46,16 @@ export function TablaBitacoras({ tablero, catalogos }: { tablero: TableroBitacor
   };
   const cerrar = useCallback(() => setFormAbierto(false), []);
   const { kpis } = tablero;
+  const conexion = useTiempoReal('bitacoras', TABLAS_TIEMPO_REAL, sinAccion);
 
   return (
-    <>
+    <main className="px-4 py-5 lg:px-5">
+      <header className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <h1 className="text-[30px] font-bold leading-tight tracking-tight">Bitácoras</h1>
+        <IndicadorVivo estado={conexion} />
+      </header>
+      <p className="mt-0.5 text-[16px] text-tinta-suave">Seguimiento por operador</p>
+
       {/* KPIs */}
       <section className="mt-6 grid max-w-3xl grid-cols-1 gap-4 sm:grid-cols-3" aria-label="Indicadores">
         <Kpi titulo="Operadores activos" valor={kpis.operadoresActivos} clase="border-borde bg-superficie" texto="text-tinta" />
@@ -184,7 +196,7 @@ export function TablaBitacoras({ tablero, catalogos }: { tablero: TableroBitacor
           <CheckCircle2 className="size-5" aria-hidden /> {aviso}
         </div>
       )}
-    </>
+    </main>
   );
 }
 
