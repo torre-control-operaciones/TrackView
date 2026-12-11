@@ -48,8 +48,8 @@ export {
 } from './bitacora.service';
 
 export {
-  prepararEntregaTurno, registrarEntregaTurno, confirmarRecepcionTurno, listarEntregasTurno,
-  turnoDe, TURNOS, type BorradorEntrega
+  prepararEntregaTurno, armarBorradorEntrega, registrarEntregaTurno, confirmarRecepcionTurno,
+  listarEntregasTurno, turnoDe, turnoSiguiente, TURNOS, SIN_AREA_ENTREGA, type BorradorEntrega
 } from './entregas-turno.service';
 
 export { listarAuditoria, registrarEventoAuditoria, type FiltrosAuditoria } from './auditoria.service';

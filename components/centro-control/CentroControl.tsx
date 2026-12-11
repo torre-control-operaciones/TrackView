@@ -1,17 +1,14 @@
 'use client';
 
-import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronDown, Search } from 'lucide-react';
-import { clienteOperacionNavegador } from '@/lib/supabase/navegador';
+import { IndicadorVivo, useTiempoReal } from '@/components/tiempo-real/TiempoReal';
 import { alertaSeguimiento } from '@/lib/services/reglas';
 import { PRIORIDADES } from '@/lib/types/operacion';
 import type { AlertaSeguimiento } from '@/lib/types/dominio';
 import { Pildora, tonoAlerta, tonoEstado, tonoPrioridad } from './Pildoras';
 import { DetalleIncidencia } from './DetalleIncidencia';
 import type { FiltroRapido, IncidenciaCentro } from './tipos';
-
-type EstadoConexion = 'conectando' | 'en_vivo' | 'reconectando';
 
 export type IncidenciaConAlerta = IncidenciaCentro & { alerta: AlertaSeguimiento | null };
 
@@ -21,82 +18,13 @@ const RELECTURA_FLOTA_MS = 60_000;
 /** Recalcula "Vence en / Vencido hace" con la hora actual. */
 const TICK_RELOJ_MS = 30_000;
 
+const TABLAS_TIEMPO_REAL = ['INCIDENCIAS', 'SEGUIMIENTOS'] as const;
+
 const PESO_ALERTA = { vencido: 0, por_vencer: 1, critica_sin_area: 2, en_plazo: 3 } as const;
-
-/* ------------------------------------------------------------------ */
-/* Tiempo real                                                         */
-/* ------------------------------------------------------------------ */
-
-function useTiempoReal(alCambiar: () => void): EstadoConexion {
-  const router = useRouter();
-  const [estado, setEstado] = useState<EstadoConexion>('conectando');
-  const ref = useRef(alCambiar);
-  ref.current = alCambiar;
-
-  useEffect(() => {
-    let espera: ReturnType<typeof setTimeout> | undefined;
-    const refrescar = () => {
-      clearTimeout(espera);
-      // Agrupa ráfagas de cambios (INSERT en SEGUIMIENTOS + UPDATE del trigger en INCIDENCIAS).
-      espera = setTimeout(() => {
-        router.refresh();
-        ref.current();
-      }, 350);
-    };
-
-    // supabaseOperacion: INCIDENCIAS y SEGUIMIENTOS por Realtime (RLS con la sesión del usuario).
-    let quitarCanal = () => {};
-    try {
-      const cliente = clienteOperacionNavegador();
-      const canal = cliente
-        .channel('centro-control')
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'INCIDENCIAS' }, refrescar)
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'SEGUIMIENTOS' }, refrescar)
-        .subscribe((s) => {
-          if (s === 'SUBSCRIBED') setEstado('en_vivo');
-          else if (s === 'CHANNEL_ERROR' || s === 'TIMED_OUT' || s === 'CLOSED') setEstado('reconectando');
-        });
-      quitarCanal = () => void cliente.removeChannel(canal);
-    } catch {
-      setEstado('reconectando');
-    }
-
-    // supabaseFlotaStorage: relectura del servidor (Unidades en taller).
-    const intervalo = setInterval(() => router.refresh(), RELECTURA_FLOTA_MS);
-    const alVolver = () => document.visibilityState === 'visible' && router.refresh();
-    document.addEventListener('visibilitychange', alVolver);
-
-    return () => {
-      clearTimeout(espera);
-      clearInterval(intervalo);
-      document.removeEventListener('visibilitychange', alVolver);
-      quitarCanal();
-    };
-  }, [router]);
-
-  return estado;
-}
 
 /* ------------------------------------------------------------------ */
 /* Piezas visuales                                                     */
 /* ------------------------------------------------------------------ */
-
-function IndicadorVivo({ estado }: { estado: EstadoConexion }) {
-  const vivo = estado === 'en_vivo';
-  return (
-    <span
-      role="status"
-      className={`inline-flex h-[30px] items-center gap-2 rounded-full border px-3.5 text-[16px] font-semibold ${
-        vivo
-          ? 'border-exito-borde bg-exito-fondo text-exito-texto shadow-[0_0_12px_rgba(8,84,20,0.18)]'
-          : 'border-alerta-borde bg-alerta-fondo text-alerta-texto'
-      }`}
-    >
-      <span className={`size-2 rounded-full ${vivo ? 'animate-pulse bg-[#1f9a3a]' : 'bg-alerta-texto'}`} aria-hidden />
-      {vivo ? 'En vivo' : estado === 'conectando' ? 'Conectando…' : 'Reconectando…'}
-    </span>
-  );
-}
 
 const ESTILO_KPI = {
   neutro: { caja: 'border-borde bg-superficie', titulo: 'text-tinta', valor: 'text-tinta' },
@@ -166,7 +94,7 @@ export interface PropsCentroControl {
 export function CentroControl({ incidencias, unidadesEnTaller, areas, generadoEn, puedeEditar }: PropsCentroControl) {
   const [ahora, setAhora] = useState(() => new Date(generadoEn));
   const [versionDatos, setVersionDatos] = useState(0);
-  const conexion = useTiempoReal(() => setVersionDatos((v) => v + 1));
+  const conexion = useTiempoReal('centro-control', TABLAS_TIEMPO_REAL, () => setVersionDatos((v) => v + 1), RELECTURA_FLOTA_MS);
 
   const [filtro, setFiltro] = useState<FiltroRapido>('todas');
   const [busqueda, setBusqueda] = useState('');

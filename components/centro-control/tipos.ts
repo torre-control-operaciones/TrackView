@@ -1,4 +1,4 @@
-import type { EstadoVisualIncidencia, EstatusIncidencia } from '@/lib/types/dominio';
+import type { EstadoVisualIncidencia, EstatusIncidencia, IncidenciaCruzada } from '@/lib/types/dominio';
 import type { Prioridad } from '@/lib/types/operacion';
 
 /**
@@ -25,3 +25,25 @@ export interface IncidenciaCentro {
 }
 
 export type FiltroRapido = 'todas' | 'critica_sin_area' | 'por_vencer' | 'vencido';
+
+/** IncidenciaCruzada (capa de servicios) -> datos mínimos para la interfaz. */
+export function aIncidenciaCentro(i: IncidenciaCruzada): IncidenciaCentro {
+  return {
+    id: i.id,
+    folio: i.folio,
+    tipo: i.tipo,
+    operador: i.operadorFicha?.nombre ?? i.operador,
+    unidad: i.unidadFicha?.eco ?? i.unidad,
+    areaEscalamiento: i.areaEscalamiento,
+    prioridad: i.prioridad,
+    estatus: i.estatus,
+    estadoVisual: i.estadoVisual,
+    proximoSeguimiento: i.proximoSeguimiento,
+    ultimoSeguimientoFecha: i.ultimoSeguimientoFecha,
+    ultimoSeguimientoTexto: i.ultimoSeguimientoTexto,
+    noSiniestro: i.noSiniestro,
+    ajustador: i.ajustador,
+    responsabilidad: i.responsabilidad,
+    generoCosto: i.generoCosto
+  };
+}

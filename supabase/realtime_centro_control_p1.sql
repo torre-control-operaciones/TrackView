@@ -1,6 +1,6 @@
 -- =====================================================================
--- Tiempo real del Centro de control · proyecto OPERACIÓN (supabaseOperacion)
--- Publica INCIDENCIAS y SEGUIMIENTOS en supabase_realtime.
+-- Tiempo real (Centro de control y Entrega de turno) · proyecto OPERACIÓN (supabaseOperacion)
+-- Publica INCIDENCIAS, SEGUIMIENTOS y entregas_turno en supabase_realtime.
 -- Idempotente: se puede ejecutar varias veces. Realtime respeta las
 -- políticas RLS de SELECT, así que cada usuario solo recibe lo que puede leer.
 -- =====================================================================
@@ -13,7 +13,7 @@ begin
   if not exists (select 1 from pg_publication where pubname = 'supabase_realtime') then
     create publication supabase_realtime;
   end if;
-  foreach t in array array['INCIDENCIAS', 'SEGUIMIENTOS'] loop
+  foreach t in array array['INCIDENCIAS', 'SEGUIMIENTOS', 'entregas_turno'] loop
     if not exists (
       select 1 from pg_publication_tables
       where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = t

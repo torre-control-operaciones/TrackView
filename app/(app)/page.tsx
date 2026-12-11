@@ -1,6 +1,6 @@
 import { TriangleAlert } from 'lucide-react';
 import { CentroControl } from '@/components/centro-control/CentroControl';
-import type { IncidenciaCentro } from '@/components/centro-control/tipos';
+import { aIncidenciaCentro } from '@/components/centro-control/tipos';
 import {
   ErrorServicio, listarIncidencias, listarOpciones, listarUnidades, obtenerSesion
 } from '@/lib/services';
@@ -21,24 +21,7 @@ export default async function CentroDeControl() {
       listarOpciones('areas_escalamiento')
     ]);
 
-    const filas: IncidenciaCentro[] = incidencias.map((i) => ({
-      id: i.id,
-      folio: i.folio,
-      tipo: i.tipo,
-      operador: i.operadorFicha?.nombre ?? i.operador,
-      unidad: i.unidadFicha?.eco ?? i.unidad,
-      areaEscalamiento: i.areaEscalamiento,
-      prioridad: i.prioridad,
-      estatus: i.estatus,
-      estadoVisual: i.estadoVisual,
-      proximoSeguimiento: i.proximoSeguimiento,
-      ultimoSeguimientoFecha: i.ultimoSeguimientoFecha,
-      ultimoSeguimientoTexto: i.ultimoSeguimientoTexto,
-      noSiniestro: i.noSiniestro,
-      ajustador: i.ajustador,
-      responsabilidad: i.responsabilidad,
-      generoCosto: i.generoCosto
-    }));
+    const filas = incidencias.map(aIncidenciaCentro);
 
     return (
       <CentroControl

@@ -3,10 +3,12 @@
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState, useTransition } from 'react';
 import { createPortal } from 'react-dom';
-import { CalendarClock, LoaderCircle, X } from 'lucide-react';
+import { CalendarClock, LoaderCircle, Settings, User, X } from 'lucide-react';
 import { historialSeguimientos, nuevoSeguimiento } from '@/app/(app)/acciones';
 import { fechaHoraOperacion } from '@/lib/utils/formato';
+import { alertaSeguimiento } from '@/lib/services/reglas';
 import type { Seguimiento } from '@/lib/types/dominio';
+import { Pildora, tonoAlerta, tonoEstado, tonoPrioridad } from './Pildoras';
 import type { IncidenciaCentro } from './tipos';
 
 /**
@@ -96,7 +98,8 @@ export function PanelSeguimiento({ incidencia, puedeEditar, versionDatos, alCerr
         </header>
 
         <div className="flex-1 overflow-y-auto px-5 py-4">
-          <h3 className="text-[15px] font-semibold">Historial</h3>
+          <Resumen incidencia={incidencia} />
+          <h3 className="mt-5 text-[15px] font-semibold">Historial</h3>
           {errorCarga && <p role="alert" className="mt-3 rounded-lg bg-critico-fondo px-3 py-2 text-sm text-critico-texto">{errorCarga}</p>}
           {!historial && !errorCarga && (
             <p className="mt-4 flex items-center gap-2 text-sm text-tinta-suave">
@@ -154,5 +157,33 @@ export function PanelSeguimiento({ incidencia, puedeEditar, versionDatos, alCerr
       </div>
     </div>,
     document.body
+  );
+}
+
+/** Datos clave de la incidencia (se abre también desde Entrega de turno). */
+function Resumen({ incidencia: i }: { incidencia: IncidenciaCentro }) {
+  const alerta = alertaSeguimiento(i);
+  return (
+    <section aria-label="Detalle de la incidencia" className="space-y-2.5 rounded-[10px] border border-borde bg-superficie-suave px-4 py-3">
+      <div className="flex flex-wrap gap-1.5">
+        <Pildora tono={tonoEstado[i.estadoVisual]}>{i.estadoVisual}</Pildora>
+        <Pildora tono={tonoPrioridad[i.prioridad]}>{i.prioridad}</Pildora>
+        {alerta && <Pildora tono={tonoAlerta[alerta.tipo]} className="rounded-full px-2.5">{alerta.texto}</Pildora>}
+      </div>
+      <p className="flex items-center gap-2 text-[14px]">
+        <User className="size-4 shrink-0 text-tinta-suave" aria-hidden />
+        {[i.operador ?? 'Operador sin registrar', i.unidad].filter(Boolean).join(' · ')}
+      </p>
+      <p className="flex items-center gap-2 text-[14px]">
+        <Settings className="size-4 shrink-0 text-tinta-suave" aria-hidden />
+        {i.areaEscalamiento ? `Área asignada: ${i.areaEscalamiento}` : 'Sin área asignada'}
+      </p>
+      {i.proximoSeguimiento && (
+        <p className="flex items-center gap-2 text-[14px]">
+          <CalendarClock className="size-4 shrink-0 text-tinta-suave" aria-hidden />
+          Hora límite: {fechaHoraOperacion(i.proximoSeguimiento)}
+        </p>
+      )}
+    </section>
   );
 }

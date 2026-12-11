@@ -1,5 +1,43 @@
-import { ModuloPendiente } from '@/components/layout/ModuloPendiente';
+import { TriangleAlert } from 'lucide-react';
+import { EntregaTurno } from '@/components/entrega-turno/EntregaTurno';
+import { aIncidenciaCentro } from '@/components/centro-control/tipos';
+import {
+  ErrorServicio, armarBorradorEntrega, listarEntregasTurno, listarIncidencias, obtenerSesion
+} from '@/lib/services';
 
-export default function Pagina() {
-  return <ModuloPendiente titulo="Entrega de turno" descripcion="Resumen y relevo entre turnos" />;
+export const dynamic = 'force-dynamic';
+
+export default async function EntregaDeTurno() {
+  try {
+    const [sesion, abiertas, entregas] = await Promise.all([
+      obtenerSesion(),
+      // supabaseOperacion · INCIDENCIAS abiertas (con cruces para el detalle de cada folio).
+      listarIncidencias({ estatus: 'abierta', limite: 5000 }),
+      listarEntregasTurno(10)
+    ]);
+    const ahora = new Date();
+
+    return (
+      <EntregaTurno
+        borrador={armarBorradorEntrega(abiertas, ahora)}
+        incidencias={abiertas.map(aIncidenciaCentro)}
+        entregas={entregas}
+        usuario={{ id: sesion?.usuarioId ?? '', nombre: sesion?.nombre ?? '' }}
+        puedeEditar={sesion?.permisos.editar ?? false}
+        generadoEn={ahora.toISOString()}
+      />
+    );
+  } catch (e) {
+    const mensaje = e instanceof ErrorServicio ? e.message : 'No se pudo cargar la entrega de turno.';
+    if (!(e instanceof ErrorServicio)) console.error(e);
+    return (
+      <main className="px-4 py-5 lg:px-5">
+        <h1 className="text-[30px] font-bold">Entrega de turno</h1>
+        <div role="alert" className="mt-5 flex items-start gap-3 rounded-tarjeta border border-critico-borde bg-critico-fondo p-4 text-critico-texto">
+          <TriangleAlert className="mt-0.5 size-5 shrink-0" aria-hidden />
+          <p>{mensaje}</p>
+        </div>
+      </main>
+    );
+  }
 }
