@@ -16,15 +16,32 @@ export interface FiltrosViajes {
   limite?: number;
 }
 
+/** PGRST205 = tabla fuera del schema cache de PostgREST; 42P01 = relación inexistente. */
+function tablaNoExiste(error: { code?: string } | null): boolean {
+  return !!error && (error.code === 'PGRST205' || error.code === '42P01');
+}
+
+let avisado = false;
+function avisarTablaFaltante() {
+  if (avisado) return;
+  avisado = true;
+  console.warn(`[viajes] La tabla "${TABLAS.viajes}" no existe en supabaseOperacion; se omiten los viajes vinculados.`);
+}
+
 export async function listarViajes(f: FiltrosViajes = {}): Promise<Viaje[]> {
   const ctx = await requerirContexto();
   let q = ctx.op.from(TABLAS.viajes).select('*');
   if (f.noEmpleado) q = q.in('no_empleado', variantesEmpleado(f.noEmpleado));
   if (f.estatus) q = q.eq('estatus', f.estatus);
-  const filas = verificar(
-    await q.order('fecha_salida', { ascending: false, nullsFirst: false }).limit(Math.min(f.limite ?? 200, 2000)),
-    'Leer viajes'
-  ) as FilaViaje[];
+  const resultado = await q
+    .order('fecha_salida', { ascending: false, nullsFirst: false })
+    .limit(Math.min(f.limite ?? 200, 2000));
+  // La tabla "viajes" aún no existe en supabaseOperacion: sin viajes, no es un error.
+  if (tablaNoExiste(resultado.error)) {
+    avisarTablaFaltante();
+    return [];
+  }
+  const filas = verificar(resultado, 'Leer viajes') as FilaViaje[];
   let lista = filas.map(aViaje);
   if (f.unidadEco) {
     const k = claveEco(f.unidadEco);
