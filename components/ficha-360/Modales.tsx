@@ -259,7 +259,7 @@ export function ModalPrestamo({ abierto, operador, onCerrar }: { abierto: boolea
           </div>
           <fieldset>
             <legend className="mb-1.5 block text-sm font-semibold text-tinta">
-              CONDICIONES DEL PRESTAMO<span className="ml-0.5 text-critico-texto" aria-hidden> *</span>
+              Condiciones del préstamo<span className="ml-0.5 text-critico-texto" aria-hidden> *</span>
             </legend>
             <div role="radiogroup" className="grid grid-cols-2 gap-3">
               {CONDICIONES_PRESTAMO.map((c) => {
