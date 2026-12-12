@@ -1,9 +1,8 @@
 'use client';
 
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
-import { CheckCircle2, ChevronDown, Plus, Search } from 'lucide-react';
+import { ChevronDown, Search } from 'lucide-react';
 import { IndicadorVivo, useTiempoReal } from '@/components/tiempo-real/TiempoReal';
-import { PanelNuevaIncidencia } from '@/components/incidencias/PanelNuevaIncidencia';
 import { Pildora, tonoPrioridad } from '@/components/centro-control/Pildoras';
 import type { IncidenciaCentro } from '@/components/centro-control/tipos';
 import { alertaSeguimiento } from '@/lib/services/reglas';
@@ -89,8 +88,6 @@ export function ModuloIncidencias({ incidencias, catalogos, generadoEn, puedeEdi
   const [estado, setEstado] = useState('');
   const [limite, setLimite] = useState(POR_PAGINA);
   const [seleccionId, setSeleccionId] = useState<string | null>(null);
-  const [formAbierto, setFormAbierto] = useState(false);
-  const [aviso, setAviso] = useState<string | null>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const q = normalizarBusqueda(useDeferredValue(busqueda));
 
@@ -99,12 +96,6 @@ export function ModuloIncidencias({ incidencias, catalogos, generadoEn, puedeEdi
     const t = setInterval(() => setAhora(new Date()), TICK_RELOJ_MS);
     return () => clearInterval(t);
   }, [generadoEn]);
-
-  useEffect(() => {
-    if (!aviso) return;
-    const t = setTimeout(() => setAviso(null), 5000);
-    return () => clearTimeout(t);
-  }, [aviso]);
 
   useEffect(() => setLimite(POR_PAGINA), [q, tipo, prioridad, estado]);
 
@@ -159,12 +150,10 @@ export function ModuloIncidencias({ incidencias, catalogos, generadoEn, puedeEdi
     }
   }, []);
 
-  const cerrarForm = useCallback(() => setFormAbierto(false), []);
-
   return (
     <main className="flex min-h-[calc(100vh-3.5rem)] flex-col px-3 pb-3 pt-2.5 sm:px-5 lg:min-h-screen">
       {/* Encabezado */}
-      <header className="flex flex-wrap items-start justify-between gap-3">
+      <header>
         <div>
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
             <h1 className="text-[30px] font-bold leading-tight tracking-[-0.01em] sm:text-[32px]">Incidencias</h1>
@@ -172,16 +161,6 @@ export function ModuloIncidencias({ incidencias, catalogos, generadoEn, puedeEdi
           </div>
           <p className="text-[16.5px] leading-snug text-tinta-suave">Registro, atención y cierre</p>
         </div>
-        <button
-          type="button"
-          onClick={() => setFormAbierto(true)}
-          disabled={!puedeEditar}
-          title={puedeEditar ? undefined : 'Tu perfil es de solo lectura'}
-          className="flex h-11 items-center gap-2 rounded-lg bg-marca-500 px-5 text-[17px] font-medium text-white shadow-[0_2px_8px_rgba(0,72,240,0.3)] transition-colors hover:bg-marca-600 disabled:cursor-not-allowed disabled:opacity-50"
-        >
-          <Plus className="size-5" strokeWidth={2.25} aria-hidden />
-          Nueva incidencia
-        </button>
       </header>
 
       <div className="mt-4 grid flex-1 grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_340px] xl:grid-cols-[minmax(0,1fr)_400px]">
@@ -294,23 +273,6 @@ export function ModuloIncidencias({ incidencias, catalogos, generadoEn, puedeEdi
           />
         </div>
       </div>
-
-      <PanelNuevaIncidencia
-        abierto={formAbierto}
-        operador={null}
-        catalogos={catalogos}
-        onCerrar={cerrarForm}
-        onGuardada={({ id, folio }) => {
-          setSeleccionId(id);
-          setAviso(folio ? `Incidencia ${folio} registrada` : 'Incidencia registrada');
-        }}
-      />
-
-      {aviso && (
-        <div role="status" className="fixed bottom-6 right-6 z-40 flex items-center gap-2 rounded-lg border border-exito-borde bg-exito-fondo px-4 py-3 text-sm font-semibold text-exito-texto shadow-lg">
-          <CheckCircle2 className="size-5" aria-hidden /> {aviso}
-        </div>
-      )}
     </main>
   );
 }

@@ -19,7 +19,7 @@ export default async function Incidencias() {
       obtenerSesion(),
       // supabaseOperacion · INCIDENCIAS (todas) cruzadas con OPERADORES y UNIDADES.
       listarIncidencias({ estatus: 'todas', limite: LIMITE_INCIDENCIAS }),
-      // Catálogos del drawer "Nueva incidencia" (tipos, reporta, remolques, operadores).
+      // Catálogo de tipos (opciones del filtro "Tipo").
       catalogosNuevaIncidencia()
     ]);
 
