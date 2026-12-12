@@ -3,11 +3,11 @@ import 'server-only';
 import { randomUUID } from 'node:crypto';
 import { BUCKET_DOCUMENTOS, BUCKET_FOTOS, urlFirmadaFlota } from '@/lib/supabase/flota';
 import type { FilaUnidad, FotoGaleria } from '@/lib/types/flota';
-import type { Unidad } from '@/lib/types/dominio';
+import type { Remolque, Unidad } from '@/lib/types/dominio';
 import { claveEco } from '@/lib/utils/claves';
 import { ErrorServicio, TABLAS, col, sinIndefinidos, verificar } from './base';
 import { requerirContexto } from './contexto';
-import { cargarIndiceFlota, conFotos, listarUnidades, type FiltrosUnidades } from './flota.service';
+import { cargarIndiceFlota, conFotos, listarRemolques, listarUnidades, type FiltrosUnidades } from './flota.service';
 import { aUnidad } from './mapeos';
 import { registrarEventoAuditoria } from './auditoria.service';
 import { categoriaEstatus, normalEstatus } from '@/lib/utils/estatus-unidad';
@@ -26,6 +26,9 @@ export const ESTATUS_UNIDAD = ['Activa', 'En mantenimiento', 'Fuera de servicio'
 
 const normal = normalEstatus;
 
+/** Pestañas del listado: catálogo unificado, solo UNIDADES o solo REMOLQUES. */
+export type TipoFlota = 'todas' | 'tractos' | 'remolques';
+
 export interface ResumenUnidades {
   total: number;
   activas: number;
@@ -35,28 +38,76 @@ export interface ResumenUnidades {
   estatusDisponibles: string[];
 }
 
-export async function resumenUnidades(): Promise<ResumenUnidades> {
+/**
+ * KPIs según la pestaña. REMOLQUES no tiene columna de estatus: sus filas suman
+ * al total pero no a Activas / En mantenimiento / Fuera de servicio.
+ */
+export async function resumenUnidades(tipo: TipoFlota = 'tractos'): Promise<ResumenUnidades> {
   await requerirContexto();
-  const { unidades } = await cargarIndiceFlota();
-  const r = { total: unidades.length, activas: 0, mantenimiento: 0, fueraServicio: 0 };
+  const { unidades, remolques } = await cargarIndiceFlota();
+  const conTractos = tipo !== 'remolques';
+  const r = {
+    total: (conTractos ? unidades.length : 0) + (tipo !== 'tractos' ? remolques.length : 0),
+    activas: 0, mantenimiento: 0, fueraServicio: 0
+  };
   const distintos = new Map<string, string>();
   for (const u of unidades) {
+    if (u.estatus) distintos.set(normal(u.estatus), u.estatus);
+    if (!conTractos) continue;
     const c = categoriaEstatus(u.estatus);
     if (c === 'activa') r.activas++;
     else if (c === 'mantenimiento') r.mantenimiento++;
     else if (c === 'fuera') r.fueraServicio++;
-    if (u.estatus) distintos.set(normal(u.estatus), u.estatus);
   }
   return { ...r, estatusDisponibles: [...distintos.values()].sort((a, b) => a.localeCompare(b, 'es')) };
 }
 
-/** Lista de unidades filtrada solo por ECO (búsqueda) y Estatus. */
+function coincideBusqueda(x: { eco: string; clave: string; placas: string | null; proveedor: string | null }, q: string) {
+  const k = claveEco(q);
+  return (
+    x.eco.toUpperCase().includes(q) ||
+    (k !== '' && x.clave.includes(k)) ||
+    (x.placas ?? '').toUpperCase().includes(q) ||
+    (x.proveedor ?? '').toUpperCase().includes(q)
+  );
+}
+
+/** Tractos (UNIDADES) filtrados por búsqueda (ECO, placas o proveedor) y Estatus. */
 export async function buscarUnidades(f: { eco?: string; estatus?: string }): Promise<Unidad[]> {
   const lista = await listarUnidades({ estatus: f.estatus || undefined } satisfies FiltrosUnidades);
   const q = (f.eco ?? '').trim().toUpperCase();
-  if (!q) return lista;
-  const k = claveEco(q);
-  return lista.filter((u) => u.eco.toUpperCase().includes(q) || (k !== '' && u.clave.includes(k)));
+  return q ? lista.filter((u) => coincideBusqueda(u, q)) : lista;
+}
+
+/** Remolques (REMOLQUES) filtrados por búsqueda (ECO, placas o proveedor). */
+export async function buscarRemolques(f: { busqueda?: string }): Promise<Remolque[]> {
+  const lista = await listarRemolques();
+  const q = (f.busqueda ?? '').trim().toUpperCase();
+  return q ? lista.filter((r) => coincideBusqueda(r, q)) : lista;
+}
+
+export type ElementoFlota =
+  | { tipo: 'tracto'; unidad: Unidad }
+  | { tipo: 'remolque'; remolque: Remolque };
+
+/**
+ * Lista de la pestaña activa. "todas" une UNIDADES + REMOLQUES ordenados por ECO.
+ * El filtro de Estatus solo aplica a tractos (REMOLQUES no tiene estatus).
+ */
+export async function buscarFlota(f: { tipo: TipoFlota; busqueda?: string; estatus?: string }): Promise<ElementoFlota[]> {
+  const [unidades, remolques] = await Promise.all([
+    f.tipo === 'remolques' ? [] : buscarUnidades({ eco: f.busqueda, estatus: f.estatus }),
+    f.tipo === 'tractos' || f.estatus ? [] : buscarRemolques({ busqueda: f.busqueda })
+  ]);
+  const lista: ElementoFlota[] = [
+    ...unidades.map((unidad) => ({ tipo: 'tracto' as const, unidad })),
+    ...remolques.map((remolque) => ({ tipo: 'remolque' as const, remolque }))
+  ];
+  if (f.tipo === 'todas') {
+    const eco = (e: ElementoFlota) => (e.tipo === 'tracto' ? e.unidad.eco : e.remolque.eco);
+    lista.sort((a, b) => eco(a).localeCompare(eco(b), 'es', { numeric: true }));
+  }
+  return lista;
 }
 
 // ---------------------------------------------------------------- Exportación
@@ -205,35 +256,45 @@ export interface DocumentoUnidad {
   url: string | null;
 }
 
+/** Firma lo que parece archivo (URL o ruta con extensión/carpeta); el texto libre devuelve null. */
+async function firmarDocumento(valor: string | null): Promise<string | null> {
+  const pareceArchivo = !!valor && (/^https?:\/\//i.test(valor) || /[/.]/.test(valor));
+  return pareceArchivo ? urlFirmadaFlota(BUCKET_DOCUMENTOS, valor) : null;
+}
+
+async function documentosDe(valores: Record<TipoDocumento, string | null>): Promise<DocumentoUnidad[]> {
+  return Promise.all(
+    (Object.keys(DOCUMENTOS) as TipoDocumento[]).map(async (tipo) => ({
+      tipo,
+      etiqueta: DOCUMENTOS[tipo].etiqueta,
+      columna: DOCUMENTOS[tipo].columna,
+      valor: valores[tipo],
+      url: await firmarDocumento(valores[tipo])
+    }))
+  );
+}
+
 /** Resuelve las URLs firmadas de POLIZA, T.P y URL DOCUMENTOS. */
 export async function documentosUnidad(u: Unidad): Promise<DocumentoUnidad[]> {
-  const valores: Record<TipoDocumento, string | null> = {
-    poliza: u.poliza,
-    tp: u.tarjetaCirculacion,
-    documentos: u.urlDocumentos
-  };
-  return Promise.all(
-    (Object.keys(DOCUMENTOS) as TipoDocumento[]).map(async (tipo) => {
-      const valor = valores[tipo];
-      // Solo se intenta firmar lo que parece archivo (URL o ruta con extensión/carpeta).
-      const pareceArchivo = !!valor && (/^https?:\/\//i.test(valor) || /[/.]/.test(valor));
-      return {
-        tipo,
-        etiqueta: DOCUMENTOS[tipo].etiqueta,
-        columna: DOCUMENTOS[tipo].columna,
-        valor,
-        url: pareceArchivo ? await urlFirmadaFlota(BUCKET_DOCUMENTOS, valor) : null
-      };
-    })
-  );
+  return documentosDe({ poliza: u.poliza, tp: u.tarjetaCirculacion, documentos: u.urlDocumentos });
+}
+
+/** Igual que documentosUnidad, para REMOLQUES (POLIZAS, T.P y URL DOCUMENTOS). */
+export async function documentosRemolque(r: Remolque): Promise<DocumentoUnidad[]> {
+  const docs = await documentosDe({ poliza: r.polizas, tp: r.tarjetaCirculacion, documentos: r.urlDocumentos });
+  return docs.map((d) => (d.tipo === 'poliza' ? { ...d, columna: 'POLIZAS' } : d));
 }
 
 /** Vista previa del listado de Unidades: foto principal y documentos firmados. */
 export interface VistaPreviaUnidad {
   eco: string;
+  tipo: 'tracto' | 'remolque';
   foto: string | null;
   documentos: { tipo: TipoDocumento; etiqueta: string; url: string | null; tieneValor: boolean }[];
 }
+
+const aVistaDocs = (docs: DocumentoUnidad[]) =>
+  docs.map((d) => ({ tipo: d.tipo, etiqueta: d.etiqueta, url: d.url, tieneValor: !!d.valor }));
 
 export async function vistaPreviaUnidad(eco: string): Promise<VistaPreviaUnidad | null> {
   await requerirContexto();
@@ -243,9 +304,18 @@ export async function vistaPreviaUnidad(eco: string): Promise<VistaPreviaUnidad 
   const galeria = [...u.fotosGaleria].sort((a, b) => Number(!!b.principal) - Number(!!a.principal));
   return {
     eco: u.eco,
+    tipo: 'tracto',
     foto: u.urlImagen ?? galeria.find((g) => g.url)?.url ?? null,
-    documentos: docs.map((d) => ({ tipo: d.tipo, etiqueta: d.etiqueta, url: d.url, tieneValor: !!d.valor }))
+    documentos: aVistaDocs(docs)
   };
+}
+
+/** Vista previa de un remolque (REMOLQUES no tiene fotos). */
+export async function vistaPreviaRemolque(eco: string): Promise<VistaPreviaUnidad | null> {
+  await requerirContexto();
+  const r = (await cargarIndiceFlota()).remolquePorEco.get(claveEco(eco));
+  if (!r) return null;
+  return { eco: r.eco, tipo: 'remolque', foto: null, documentos: aVistaDocs(await documentosRemolque(r)) };
 }
 
 // ---------------------------------------------------------------- Storage

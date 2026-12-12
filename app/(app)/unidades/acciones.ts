@@ -3,7 +3,7 @@
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import {
-  ErrorServicio, crearUnidad, editarUnidad, vistaPreviaUnidad, type DatosUnidad, type VistaPreviaUnidad
+  ErrorServicio, crearUnidad, editarUnidad, vistaPreviaRemolque, vistaPreviaUnidad, type DatosUnidad, type VistaPreviaUnidad
 } from '@/lib/services';
 
 export interface EstadoFormUnidad {
@@ -65,10 +65,13 @@ export async function editarUnidadAccion(
 }
 
 /** Foto y documentos (URLs firmadas) para el panel lateral del listado. */
-export async function vistaPreviaUnidadAccion(eco: string): Promise<VistaPreviaUnidad | null> {
+export async function vistaPreviaUnidadAccion(
+  eco: string,
+  tipo: 'tracto' | 'remolque' = 'tracto'
+): Promise<VistaPreviaUnidad | null> {
   if (typeof eco !== 'string' || !eco.trim() || eco.length > 40) return null;
   try {
-    return await vistaPreviaUnidad(eco);
+    return tipo === 'remolque' ? await vistaPreviaRemolque(eco) : await vistaPreviaUnidad(eco);
   } catch (e) {
     console.error('[unidades] vista previa', e);
     return null;
