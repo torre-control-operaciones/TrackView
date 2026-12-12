@@ -84,6 +84,8 @@ export interface FilaRanking {
   /** Desglose secundario (críticas, excesos > 120, etc.). */
   extra?: number;
   detalle?: string;
+  /** Total de referencia (p. ej. semanas válidas en Cámaras). */
+  total?: number;
 }
 
 /* ───────── Filtros ───────── */
@@ -542,6 +544,7 @@ export async function analisisCamaras(f: FiltrosOperativos): Promise<DatosCamara
       operador: r.nombre,
       valor: Math.round(r.pct * 100) / 100,
       extra: r.obstruidas,
+      total: r.validas,
       detalle: `${etiquetaNivel(Math.round(r.pct * 100) / 100)} · ${r.obstruidas} de ${r.validas} semanas válidas con "Obstruida"`
     }));
 

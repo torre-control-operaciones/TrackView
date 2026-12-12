@@ -238,28 +238,72 @@ function VistaCamaras({ d }: { d: DatosCamaras }) {
         <Kpi titulo="Unidades evaluadas" valor={formatear(d.evaluaciones)} detalle={d.sinSemanas ? 'CAMARAS no tiene columnas "Visibilidad Sxx"' : 'Operadores / unidades con al menos 1 semana válida'} clase="border-borde bg-superficie" />
       </div>
 
-      <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         <Panel titulo="Distribución de % de visibilidad" detalle="Operadores / unidades por su % de cumplimiento (semanas sin «Obstruida» ÷ semanas válidas)">
           <p className="mt-2 text-center text-xs font-semibold text-tinta">% Visibilidad de las cámaras</p>
-          <Dona datos={d.distribucion} alto={380} vacio="Sin semanas válidas en CAMARAS." />
+          <Dona datos={d.distribucion} alto={ALTO_CAMARAS} vacio="Sin semanas válidas en CAMARAS." />
         </Panel>
         <Panel titulo="Tendencia semanal de visibilidad" detalle={`% de registros válidos sin «Obstruida» por semana frente a la meta del ${META_VISIBILIDAD}%`}>
-          <LineaTendencia
-            etiquetas={d.semanas.map((s) => s.semana)}
-            valores={d.semanas.map((s) => s.promedio)}
-            formato="pct" nombre="Visibilidad" min={0} max={100} alto={380}
-            meta={{ valor: META_VISIBILIDAD, etiqueta: `Meta ${META_VISIBILIDAD}%` }}
-            vacio={d.sinSemanas ? 'CAMARAS no tiene columnas "Visibilidad Sxx".' : 'Sin semanas válidas en CAMARAS.'}
-          />
+          <div className="mt-3">
+            <LineaTendencia
+              etiquetas={d.semanas.map((s) => s.semana)}
+              valores={d.semanas.map((s) => s.promedio)}
+              formato="pct" nombre="Visibilidad" min={0} max={100} alto={ALTO_CAMARAS}
+              meta={{ valor: META_VISIBILIDAD, etiqueta: `Meta ${META_VISIBILIDAD}%` }}
+              vacio={d.sinSemanas ? 'CAMARAS no tiene columnas "Visibilidad Sxx".' : 'Sin semanas válidas en CAMARAS.'}
+            />
+          </div>
+        </Panel>
+        <Panel titulo="Top 10 operadores con baja visibilidad / cámaras cubiertas"
+          detalle="Menor % de cumplimiento primero · barra por semanas válidas">
+          <TopVisibilidad filas={d.top} />
         </Panel>
       </div>
-
-      <Panel titulo="Top 10 operadores con baja visibilidad / cámaras cubiertas"
-        detalle="Menor % de cumplimiento primero, por conductor principal (al pasar el cursor: semanas con «Obstruida»)">
-        <BarrasHorizontales datos={aBarras(d.top)} nombreValor="Cumplimiento" formato="pct" color={COLORES.critico}
-          vacio="Ningún operador con semanas «Obstruida»." />
-      </Panel>
       {d.zonaNoAplica && <Aviso>CAMARAS no tiene ubicación: el filtro de Zona no se aplica en esta pestaña.</Aviso>}
+    </>
+  );
+}
+
+/** Alto de la dona y la tendencia, para que las 3 tarjetas de Cámaras queden parejas. */
+const ALTO_CAMARAS = 330;
+
+/**
+ * Top 10 de baja visibilidad: cada fila muestra el % de cumplimiento y una barra
+ * dividida por semanas válidas (rojo = «Obstruida», verde = limpia), de modo que
+ * un operador en 0 % se ve con la barra completa en rojo y no vacía.
+ */
+function TopVisibilidad({ filas }: { filas: FilaRanking[] }) {
+  if (!filas.length) {
+    return <p className="flex h-[330px] items-center justify-center text-sm text-tinta-suave">Ningún operador con semanas «Obstruida».</p>;
+  }
+  return (
+    <>
+      <div className="mt-2 flex justify-end gap-3 text-xs text-tinta-suave">
+        <span className="inline-flex items-center gap-1"><span className="size-2.5 rounded-sm" style={{ background: COLORES.critico }} />Obstruida</span>
+        <span className="inline-flex items-center gap-1"><span className="size-2.5 rounded-sm" style={{ background: COLORES.exito }} />Limpia</span>
+      </div>
+      <ol className="mt-2 space-y-2">
+        {filas.map((f) => {
+          const obstruidas = f.extra ?? 0;
+          const validas = f.total ?? obstruidas;
+          const anchoObs = validas ? (obstruidas / validas) * 100 : 0;
+          const pctTexto = `${new Intl.NumberFormat('es-MX', { maximumFractionDigits: 2 }).format(f.valor)}%`;
+          return (
+            <li key={f.operador} title={f.detalle ?? f.operador}>
+              <div className="flex items-baseline justify-between gap-2 text-xs">
+                <span className="truncate font-medium text-tinta">{f.operador}</span>
+                <span className="shrink-0 tabular-nums text-tinta-suave">
+                  <b className={f.valor < META_VISIBILIDAD ? 'text-critico-texto' : 'text-tinta'}>{pctTexto}</b> · {obstruidas}/{validas} obstruidas
+                </span>
+              </div>
+              <div className="mt-1 flex h-2.5 overflow-hidden rounded-full bg-superficie-suave">
+                <div style={{ width: `${anchoObs}%`, background: COLORES.critico }} />
+                <div style={{ width: `${100 - anchoObs}%`, background: COLORES.exito }} />
+              </div>
+            </li>
+          );
+        })}
+      </ol>
     </>
   );
 }
