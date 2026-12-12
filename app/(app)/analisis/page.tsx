@@ -76,7 +76,7 @@ export default async function PaginaAnalisis({ searchParams }: { searchParams: B
             areas={areas}
             operadores={operadores}
           />
-          <div className={pestana === 'estadias' ? 'mt-3 space-y-3' : 'mt-4 space-y-4'}>{cuerpo}</div>
+          <div className={pestana === 'estadias' ? 'mt-4 space-y-5' : 'mt-4 space-y-4'}>{cuerpo}</div>
         </>
       );
     }
@@ -307,7 +307,7 @@ function VistaEstadias({ d }: { d: DatosEstadias }) {
   if (!d.disponible) return <Aviso>No se pudo leer la tabla ESTADIAS.</Aviso>;
   return (
     <>
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-4">
         <Kpi compacto titulo={d.todas ? 'Estadías registradas' : 'Estadías no autorizadas'} valor={formatear(d.todas ? d.registradas : d.noAutorizadas)}
           detalle={d.todas ? 'No se identificó autorización: se analizan todas' : `${pct(d.noAutorizadas, d.registradas)} de ${formatear(d.registradas)} estadías`}
           clase="border-critico-borde bg-critico-fondo text-critico-texto" />

@@ -71,7 +71,7 @@ export interface DatoBarra {
 
 export function BarrasHorizontales({
   datos, formato = 'numero', color = COLORES.marca, desglose, nombreValor = 'Total', vacio, altoFila = 30,
-  onSeleccion, seleccionado, compacta = false, alto
+  onSeleccion, seleccionado, compacta = false, alto, grosorBarra, maxEtiqueta, etiquetaArriba = false
 }: {
   datos: DatoBarra[];
   formato?: Formato;
@@ -89,9 +89,15 @@ export function BarrasHorizontales({
   compacta?: boolean;
   /** Alto fijo en px (las filas se reparten en él) en lugar de calcularlo por fila. */
   alto?: number;
+  /** Grosor máximo de cada barra en px (con alto fijo, el resto queda como espacio entre barras). */
+  grosorBarra?: number;
+  /** Caracteres visibles de la etiqueta antes de recortar con «…» (el tooltip muestra el nombre completo). */
+  maxEtiqueta?: number;
+  /** Nombre encima de cada barra (en vez de a la izquierda): la barra usa todo el ancho. */
+  etiquetaArriba?: boolean;
 }) {
   const fuente = compacta ? 11 : 12;
-  const grosor = compacta ? 12 : 18;
+  const grosor = grosorBarra ?? (compacta ? 12 : 18);
   const minimo = compacta ? 120 : 160;
   const etiquetas = datos.map((d) => d.etiqueta);
   const hayActivo = !!seleccionado && etiquetas.includes(seleccionado);
@@ -104,7 +110,7 @@ export function BarrasHorizontales({
         }
       }
     : undefined;
-  const largo = compacta ? 22 : 28;
+  const largo = maxEtiqueta ?? (compacta ? 22 : 28);
   const corta = (s: string) => (s.length > largo ? `${s.slice(0, largo - 1)}…` : s);
   const series: EChartsOption['series'] = desglose
     ? [
@@ -137,10 +143,12 @@ export function BarrasHorizontales({
       alto={alto ?? Math.max(minimo, datos.length * altoFila + (desglose ? 60 : compacta ? 12 : 30))}
       onEvents={clic}
       opcion={{
-        grid: { left: compacta ? 2 : 8, right: compacta ? 58 : 64, top: desglose ? 30 : compacta ? 2 : 6, bottom: compacta ? 2 : 6, containLabel: true },
+        grid: etiquetaArriba
+          ? { left: 0, right: 64, top: 18, bottom: 4, containLabel: false }
+          : { left: compacta ? 2 : 8, right: compacta ? 58 : 64, top: desglose ? 30 : compacta ? 2 : 6, bottom: compacta ? 2 : 6, containLabel: true },
         legend: desglose ? { top: 0, right: 0, itemWidth: 12, itemHeight: 12, textStyle: { color: COLORES.tintaSuave } } : undefined,
         tooltip: {
-          ...TOOLTIP, trigger: 'axis', axisPointer: { type: 'shadow' },
+          ...TOOLTIP, trigger: 'axis', axisPointer: { type: 'shadow' }, confine: true,
           formatter: (ps) => {
             const lista = Array.isArray(ps) ? ps : [ps];
             const d = datos[lista[0]?.dataIndex ?? 0];
@@ -156,6 +164,7 @@ export function BarrasHorizontales({
           type: 'category', inverse: true, data: etiquetas, triggerEvent: !!onSeleccion,
           axisLine: { show: false }, axisTick: { show: false },
           axisLabel: {
+            ...(etiquetaArriba ? { inside: true, margin: 0, align: 'left' as const, verticalAlign: 'bottom' as const, padding: [0, 0, grosor / 2 + 5, 0] } : {}),
             fontSize: fuente, formatter: (v: string) => (hayActivo && v === seleccionado ? `{activo|${corta(v)}}` : corta(v)),
             color: (v?: string | number) => (hayActivo && v !== seleccionado ? COLORES.tintaSuave : COLORES.tinta),
             rich: { activo: { fontSize: fuente, fontWeight: 700, color: COLORES.tinta } }

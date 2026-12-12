@@ -19,13 +19,18 @@ export function duracion(min: number | null): string {
   return `${f.format(min / 1440)} días`;
 }
 
-export function Panel({ titulo, detalle, children, className = '', compacto = false }: {
+export function Panel({ titulo, detalle, children, className = '', compacto = false, holgado = false }: {
   titulo: string; detalle?: React.ReactNode; children: React.ReactNode; className?: string; compacto?: boolean;
+  /** Título mediano con más margen interno (paneles en columnas angostas). */
+  holgado?: boolean;
 }) {
+  const caja = holgado ? 'p-5' : compacto ? 'px-3 py-2.5' : 'p-4';
+  const cabeza = holgado ? 'text-base font-bold leading-snug' : compacto ? 'text-[15px] font-bold leading-snug' : 'text-lg font-bold';
+  const nota = holgado ? 'mt-1 text-[13px] text-tinta-suave' : compacto ? 'truncate text-xs text-tinta-suave' : 'mt-0.5 text-sm text-tinta-suave';
   return (
-    <section className={`rounded-tarjeta border border-borde bg-superficie ${compacto ? 'px-3 py-2.5' : 'p-4'} ${className}`}>
-      <h3 className={compacto ? 'text-[15px] font-bold leading-snug' : 'text-lg font-bold'}>{titulo}</h3>
-      {detalle && <p className={compacto ? 'truncate text-xs text-tinta-suave' : 'mt-0.5 text-sm text-tinta-suave'}>{detalle}</p>}
+    <section className={`rounded-tarjeta border border-borde bg-superficie ${caja} ${className}`}>
+      <h3 className={cabeza}>{titulo}</h3>
+      {detalle && <p className={nota}>{detalle}</p>}
       {children}
     </section>
   );
