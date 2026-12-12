@@ -65,6 +65,14 @@ export {
   type ResumenUnidades, type TipoFlota, type ElementoFlota, type VistaPreviaUnidad, type CategoriaEstatus, type DatosUnidad, type DocumentoUnidad, type TipoDocumento
 } from './unidades.service';
 export {
+  PESTANAS_ANALISIS, META_VISIBILIDAD, UMBRAL_VELOCIDAD, DISTANCIA_CERCANA_M, ZONAS,
+  normalizarPestana, normalizarFiltrosOperativos, opcionesFiltros,
+  analisisIncidencias, analisisCamaras, analisisVelocidad, analisisEstadias, analisisSeguimiento,
+  type PestanaAnalisis, type FiltrosOperativos, type OpcionesFiltros, type Zona, type Conteo, type PuntoMapa,
+  type MarcadorMapa, type FilaRanking, type CicloFiscal, type DatosIncidencias, type DatosCamaras,
+  type DatosVelocidad, type DatosEstadias, type DatosSeguimiento
+} from './analisis-operativo.service';
+export {
   obtenerAnalisis, normalizarFiltros as normalizarFiltrosAnalisis, PERIODOS_ANALISIS, SIN_AREA as SIN_AREA_ANALISIS,
   type Analisis, type FiltrosAnalisis, type ClavePeriodo, type Rebanada, type TiempoAtencion
 } from './analisis.service';

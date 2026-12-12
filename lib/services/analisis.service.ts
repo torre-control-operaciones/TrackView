@@ -125,7 +125,7 @@ export function siniestroValido(v: unknown): string | null {
   return k && !VACIOS.has(k) ? k : null;
 }
 
-function responsabilidad(v: unknown): string {
+export function responsabilidad(v: unknown): string {
   const k = claveTexto(v);
   if (VACIOS.has(k)) return 'Sin dictamen';
   if (k === 'RESPONSABLE') return 'Responsable';
@@ -150,7 +150,7 @@ export const esCerrada = (e: unknown) => {
 };
 
 /** Cuenta por etiqueta (insensible a mayúsculas/acentos) y ordena de mayor a menor. */
-function contar(valores: string[], limite?: number, resto = 'Otros'): Rebanada[] {
+export function contar(valores: string[], limite?: number, resto = 'Otros'): Rebanada[] {
   const mapa = new Map<string, Rebanada>();
   for (const v of valores) {
     const k = claveTexto(v);

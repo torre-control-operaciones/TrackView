@@ -1,0 +1,890 @@
+import 'server-only';
+
+import type { FilaIncidencia, FilaSeguimiento } from '@/lib/types/operacion';
+import type { FilaAnalisis } from '@/lib/types/flota';
+import { claveEmpleado, firmaNombre } from '@/lib/utils/claves';
+import { claveMes, leerFecha, mesesEntre, nombreMes, partesFecha } from '@/lib/utils/fechas';
+import { formatearNombreOperador } from '@/lib/utils/nombres';
+import {
+  ZONAS, estadoMasCercano, estadoPorNombre, leerCoordenadas, nombreEstado, punto, zonaDeEstado, type Zona
+} from '@/lib/utils/geo-mexico';
+import {
+  SIN_AREA, VACIOS, campo, claveTexto, contar, dictamenCosto, esCerrada, esCritica, estadiaNoAutorizada, estadistica,
+  fechaFlexible, legible, minutosDuracion, momentoIncidencia, numero, porcentaje, responsabilidad, sinAcentos,
+  siniestroValido, type Rebanada
+} from './analisis.service';
+import { TABLAS, col, leerTodo } from './base';
+import { requerirContexto } from './contexto';
+import { listarOpciones } from './catalogos.service';
+import { leerTablaAnalisis, type TablaAnalisis } from './flota.service';
+import { ubicarVarios } from './geocodificacion.service';
+import { cargarIndiceOperadores, type IndiceOperadores } from './operadores.service';
+
+/**
+ * Análisis operativo: cinco pestañas con datos reales de ambos proyectos.
+ *
+ *   Incidencias  INCIDENCIAS + SEGUIMIENTOS (Operación)
+ *   Cámaras      CAMARAS (Flota)
+ *   Velocidad    VELOCIDADES (Flota)
+ *   Estadías     ESTADIAS (Flota)
+ *   Seguimiento  INCIDENCIAS + SEGUIMIENTOS en vivo, sin filtros
+ *
+ * Todo se agrega en el servidor; el navegador recibe solo series y puntos.
+ */
+
+const DIA = 86_400_000;
+/** México centro: UTC-6 todo el año desde 2022. */
+const DESFASE_MX = 6 * 3_600_000;
+
+export const PESTANAS_ANALISIS = [
+  { clave: 'incidencias', nombre: 'Incidencias' },
+  { clave: 'camaras', nombre: 'Cámaras' },
+  { clave: 'velocidad', nombre: 'Velocidad' },
+  { clave: 'estadias', nombre: 'Estadías' },
+  { clave: 'seguimiento', nombre: 'Seguimiento' }
+] as const;
+export type PestanaAnalisis = (typeof PESTANAS_ANALISIS)[number]['clave'];
+
+export const META_VISIBILIDAD = 80;
+export const UMBRAL_VELOCIDAD = 120;
+export const DISTANCIA_CERCANA_M = 500;
+
+export { ZONAS, type Zona };
+export type Conteo = Rebanada;
+
+export interface FiltrosOperativos {
+  /** AAAA-MM-DD (hora de México). */
+  desde: string;
+  hasta: string;
+  zona: Zona | null;
+  /** Área de escalamiento (solo INCIDENCIAS). */
+  area: string | null;
+  /** Nombre del operador ya limpio de comas. */
+  operador: string | null;
+}
+
+export interface PuntoMapa {
+  lat: number;
+  lng: number;
+  peso: number;
+}
+
+export interface MarcadorMapa {
+  lat: number;
+  lng: number;
+  titulo: string;
+  lineas: string[];
+}
+
+export interface FilaRanking {
+  operador: string;
+  valor: number;
+  /** Desglose secundario (críticas, excesos > 120, etc.). */
+  extra?: number;
+  detalle?: string;
+}
+
+/* ───────── Filtros ───────── */
+
+const RE_FECHA = /^\d{4}-\d{2}-\d{2}$/;
+
+function hoyMx(desplazamientoDias = 0): string {
+  const p = partesFecha(new Date(Date.now() + desplazamientoDias * DIA));
+  return `${p.anio}-${String(p.mes).padStart(2, '0')}-${String(p.dia).padStart(2, '0')}`;
+}
+
+const inicioDia = (f: string) => {
+  const [a, m, d] = f.split('-').map(Number);
+  return Date.UTC(a, m - 1, d) + DESFASE_MX;
+};
+
+export function normalizarPestana(v: unknown): PestanaAnalisis {
+  return PESTANAS_ANALISIS.find((p) => p.clave === v)?.clave ?? 'incidencias';
+}
+
+export function normalizarFiltrosOperativos(sp: Record<string, string | undefined>): FiltrosOperativos {
+  let desde = RE_FECHA.test(sp.desde ?? '') ? sp.desde! : hoyMx(-89);
+  let hasta = RE_FECHA.test(sp.hasta ?? '') ? sp.hasta! : hoyMx();
+  if (Number.isNaN(inicioDia(desde))) desde = hoyMx(-89);
+  if (Number.isNaN(inicioDia(hasta))) hasta = hoyMx();
+  if (desde > hasta) [desde, hasta] = [hasta, desde];
+  const zona = ZONAS.find((z) => z === sp.zona) ?? null;
+  const area = (sp.area ?? '').trim().slice(0, 80);
+  const operador = formatearNombreOperador((sp.operador ?? '').slice(0, 120));
+  return { desde, hasta, zona, area: area && area !== 'todas' ? area : null, operador };
+}
+
+function rango(f: FiltrosOperativos) {
+  const ini = inicioDia(f.desde);
+  const fin = inicioDia(f.hasta) + DIA - 1;
+  return { ini, fin, dentro: (t: number | null): t is number => t !== null && t >= ini && t <= fin };
+}
+
+/* ───────── Operadores ───────── */
+
+type Resolver = (nombre: unknown, empleado?: unknown) => { clave: string; nombre: string } | null;
+
+/** Nombre limpio (sin comas) y llave estable; "Operador" puede traer el NO. EMPLEADO. */
+function crearResolver(ops: IndiceOperadores | null): Resolver {
+  return (nombre, empleado) => {
+    let n = nombre == null ? '' : String(nombre).trim();
+    const e = empleado != null && String(empleado).trim() ? claveEmpleado(empleado) : '';
+    if (/^'?\d+(\.0+)?$/.test(n)) n = ops?.porClave.get(claveEmpleado(n))?.nombre ?? '';
+    if (!n && e) n = ops?.porClave.get(e)?.nombre ?? '';
+    const limpio = formatearNombreOperador(n);
+    if (!limpio) return e ? { clave: `#${e}`, nombre: `No. empleado ${e}` } : null;
+    return { clave: firmaNombre(limpio), nombre: limpio };
+  };
+}
+
+function filtroOperador(f: FiltrosOperativos, resolver: Resolver) {
+  const firma = f.operador ? firmaNombre(f.operador) : null;
+  return (nombre: unknown, empleado?: unknown) => !firma || resolver(nombre, empleado)?.clave === firma;
+}
+
+/** Agrupa por operador y ordena. */
+class Ranking {
+  private mapa = new Map<string, { operador: string; valor: number; extra: number; detalle?: string }>();
+  sumar(op: { clave: string; nombre: string } | null, valor = 1, extra = 0) {
+    if (!op) return;
+    const r = this.mapa.get(op.clave);
+    if (r) { r.valor += valor; r.extra += extra; } else this.mapa.set(op.clave, { operador: op.nombre, valor, extra });
+  }
+  maximo(op: { clave: string; nombre: string } | null, valor: number, detalle: string) {
+    if (!op) return;
+    const r = this.mapa.get(op.clave);
+    if (!r) this.mapa.set(op.clave, { operador: op.nombre, valor, extra: 1, detalle });
+    else { r.extra += 1; if (valor > r.valor) { r.valor = valor; r.detalle = detalle; } }
+  }
+  top(n = 10): FilaRanking[] {
+    return [...this.mapa.values()]
+      .sort((a, b) => b.valor - a.valor || b.extra - a.extra || a.operador.localeCompare(b.operador, 'es'))
+      .slice(0, n);
+  }
+  get tamano() { return this.mapa.size; }
+}
+
+/** Puntos de calor agregados a ~100 m para no enviar miles de duplicados. */
+class Calor {
+  private mapa = new Map<string, PuntoMapa>();
+  sumar(p: { lat: number; lng: number }, peso = 1) {
+    const k = `${p.lat.toFixed(3)},${p.lng.toFixed(3)}`;
+    const r = this.mapa.get(k);
+    if (r) r.peso += peso; else this.mapa.set(k, { lat: +p.lat.toFixed(4), lng: +p.lng.toFixed(4), peso });
+  }
+  lista() { return [...this.mapa.values()]; }
+}
+
+const fechaCorta = (t: number | null) => {
+  if (t === null) return '—';
+  const p = partesFecha(new Date(t));
+  return `${String(p.dia).padStart(2, '0')}/${String(p.mes).padStart(2, '0')}/${p.anio}`;
+};
+
+const textoCampo = (v: unknown) => {
+  const s = String(v ?? '').replace(/\s+/g, ' ').trim();
+  return s && !VACIOS.has(claveTexto(s)) ? s : null;
+};
+
+async function leerSeguro(tabla: TablaAnalisis) {
+  try {
+    return { ok: true as const, filas: await leerTablaAnalisis(tabla) };
+  } catch (e) {
+    console.error(`[analisis] ${tabla}`, e instanceof Error ? e.message : e);
+    return { ok: false as const, filas: [] as FilaAnalisis[] };
+  }
+}
+
+/* ───────── Contexto compartido (opciones de filtros) ───────── */
+
+export interface OpcionesFiltros {
+  operadores: string[];
+  areas: string[];
+}
+
+export async function opcionesFiltros(): Promise<OpcionesFiltros> {
+  await requerirContexto();
+  const [ops, areas] = await Promise.all([
+    cargarIndiceOperadores().catch(() => null),
+    listarOpciones('areas_escalamiento').catch(() => [] as string[])
+  ]);
+  const nombres = new Set<string>();
+  for (const o of ops?.operadores ?? []) {
+    const n = formatearNombreOperador(o.nombre);
+    if (n) nombres.add(n);
+  }
+  return {
+    operadores: [...nombres].sort((a, b) => a.localeCompare(b, 'es')),
+    areas: [...areas, SIN_AREA]
+  };
+}
+
+/* ═════════════════════════ 1. INCIDENCIAS ═════════════════════════ */
+
+const COLUMNAS_INC = [
+  'id', 'OPERADOR', 'NO. EMPLEADO', 'FECHA', 'HORA', 'INCIDENCIA', 'UBICACION', 'COORDENADAS', 'NO. DE SINIESTRO',
+  'RESPONSABILIDAD', 'GENERO COSTO', 'estatus', 'prioridad', 'area_escalamiento', 'creado_en'
+] as const;
+type FilaInc = Pick<FilaIncidencia, (typeof COLUMNAS_INC)[number]>;
+
+const MESES_FISCALES = ['jul', 'ago', 'sep', 'oct', 'nov', 'dic', 'ene', 'feb', 'mar', 'abr', 'may', 'jun'];
+
+export interface CicloFiscal {
+  anio: number;
+  etiqueta: string;
+  rango: string;
+  /** null en los meses que aún no ocurren. */
+  valores: (number | null)[];
+  total: number;
+}
+
+export interface DatosIncidencias {
+  kpis: {
+    total: number;
+    abiertas: number;
+    cerradas: number;
+    criticas: number;
+    operadores: number;
+    conCosto: number;
+    siniestros: number;
+    incidenciasConSiniestro: number;
+  };
+  responsabilidad: Conteo[];
+  fiscal: { meses: string[]; anterior: CicloFiscal; actual: CicloFiscal };
+  tendencia: { mes: string; valor: number }[];
+  porTipo: Conteo[];
+  percances: { meses: string[]; conCosto: number[]; sinCosto: number[]; sinDato: number[]; total: { con: number; sin: number; sinDato: number } };
+  mapa: { puntos: PuntoMapa[]; exactas: number; aproximadas: number; sinUbicar: number };
+  matriz: { celdas: [number, number, number][]; max: number; sinHora: number };
+  topOperadores: FilaRanking[];
+  sinFecha: number;
+  areas: string[];
+}
+
+/** Ciclo operativo del 30 de junio al 29 de junio: año de inicio y mes (0 = julio). */
+function cicloFiscal(t: number): { anio: number; mes: number } {
+  const p = partesFecha(new Date(t));
+  const inicia = p.mes > 6 || (p.mes === 6 && p.dia >= 30);
+  const anio = inicia ? p.anio : p.anio - 1;
+  const mes = p.mes === 6 && p.dia === 30 ? 0 : (p.mes - 7 + 12) % 12;
+  return { anio, mes };
+}
+
+/** Día (0 = lunes) y hora en México, solo si el registro trae hora real. */
+function diaHora(f: FilaInc): { dia: number; hora: number } | null {
+  const l = leerFecha(f['FECHA']);
+  let t: number | null = null;
+  if (l?.conHora) t = l.fecha.getTime();
+  else if (l) t = /^\s*\d{1,2}:\d{2}/.test(String(f['HORA'] ?? '')) ? momentoIncidencia(f) : null;
+  else if (!f['FECHA']) {
+    const c = leerFecha(f.creado_en);
+    t = c?.conHora ? c.fecha.getTime() : null;
+  }
+  if (t === null) return null;
+  const d = new Date(t - DESFASE_MX);
+  return { dia: (d.getUTCDay() + 6) % 7, hora: d.getUTCHours() };
+}
+
+export async function analisisIncidencias(f: FiltrosOperativos): Promise<DatosIncidencias> {
+  const ctx = await requerirContexto();
+  const [filas, ops, catalogoAreas] = await Promise.all([
+    leerTodo<FilaInc>(
+      (a, b) => ctx.op.from(TABLAS.incidencias).select(COLUMNAS_INC.map(col).join(',')).order('id').range(a, b).returns<FilaInc[]>(),
+      'Leer INCIDENCIAS'
+    ),
+    cargarIndiceOperadores().catch(() => null),
+    listarOpciones('areas_escalamiento').catch(() => [] as string[])
+  ]);
+  const resolver = crearResolver(ops);
+  const esOperador = filtroOperador(f, resolver);
+  const { ini, fin, dentro } = rango(f);
+  const areaDe = (x: FilaInc) => x.area_escalamiento?.trim() || SIN_AREA;
+  const areas = [...new Set([...catalogoAreas, ...filas.map(areaDe).filter((a) => a !== SIN_AREA)])].sort((a, b) => a.localeCompare(b, 'es'));
+
+  // Filtros que no dependen de la fecha (el comparativo fiscal usa todo el histórico).
+  const base = filas
+    .filter((x) => (!f.area || claveTexto(areaDe(x)) === claveTexto(f.area)) && esOperador(x['OPERADOR'], x['NO. EMPLEADO']))
+    .map((x) => ({ x, t: momentoIncidencia(x), coord: leerCoordenadas(x['COORDENADAS']) }));
+
+  // Ubicación aproximada (diccionario / Nominatim) solo para lo que no trae coordenadas.
+  const necesitan = base.filter((r) => !r.coord && textoCampo(r.x['UBICACION']) && (f.zona || dentro(r.t)));
+  const aproximadas = await ubicarVarios(necesitan.map((r) => textoCampo(r.x['UBICACION'])!));
+  const ubicados = base.map((r) => {
+    const aprox = r.coord ? null : aproximadas.get(textoCampo(r.x['UBICACION']) ?? '') ?? null;
+    const p = r.coord ?? aprox;
+    const estado = r.coord ? estadoMasCercano(r.coord) : aprox?.estado ?? null;
+    return { ...r, p, aproximada: !r.coord && !!aprox, zona: zonaDeEstado(estado) };
+  });
+  const enZona = ubicados.filter((r) => !f.zona || r.zona === f.zona);
+  const periodo = enZona.filter((r) => dentro(r.t));
+  const sinFecha = enZona.filter((r) => r.t === null).length;
+
+  // KPIs
+  const siniestros = new Set<string>();
+  const conSiniestro: FilaInc[] = [];
+  const operadores = new Set<string>();
+  const topOps = new Ranking();
+  for (const { x } of periodo) {
+    const s = siniestroValido(x['NO. DE SINIESTRO']);
+    if (s) { siniestros.add(s); conSiniestro.push(x); }
+    const op = resolver(x['OPERADOR'], x['NO. EMPLEADO']);
+    if (op) operadores.add(op.clave);
+    topOps.sumar(op, 1, esCritica(x.prioridad) ? 1 : 0);
+  }
+
+  // Comparativo fiscal (30/jun – 29/jun)
+  const actual = cicloFiscal(Date.now());
+  const ciclo = (anio: number): CicloFiscal => ({
+    anio,
+    etiqueta: `Ciclo ${anio}`,
+    rango: `30/06/${anio} – 29/06/${anio + 1}`,
+    valores: MESES_FISCALES.map((_, i) => (anio === actual.anio && i > actual.mes ? null : 0)),
+    total: 0
+  });
+  const cAnt = ciclo(actual.anio - 1);
+  const cAct = ciclo(actual.anio);
+  for (const { t } of enZona) {
+    if (t === null) continue;
+    const c = cicloFiscal(t);
+    const destino = c.anio === cAct.anio ? cAct : c.anio === cAnt.anio ? cAnt : null;
+    if (!destino || destino.valores[c.mes] === null) continue;
+    destino.valores[c.mes] = (destino.valores[c.mes] ?? 0) + 1;
+    destino.total += 1;
+  }
+
+  // Tendencia mensual y percances
+  const meses = mesesEntre(new Date(ini), new Date(fin));
+  const idxMes = new Map(meses.map((m, i) => [m, i]));
+  const tendencia = meses.map(() => 0);
+  const perc = { con: meses.map(() => 0), sin: meses.map(() => 0), nd: meses.map(() => 0) };
+  const percTotal = { con: 0, sin: 0, sinDato: 0 };
+  for (const { x, t } of periodo) {
+    const i = idxMes.get(claveMes(new Date(t!)));
+    if (i === undefined) continue;
+    tendencia[i] += 1;
+    if (!claveTexto(x['INCIDENCIA']).includes('PERCANCE')) continue;
+    const d = dictamenCosto(x['GENERO COSTO']);
+    if (d === 'Con costo') { perc.con[i] += 1; percTotal.con += 1; }
+    else if (d === 'Sin costo') { perc.sin[i] += 1; percTotal.sin += 1; }
+    else { perc.nd[i] += 1; percTotal.sinDato += 1; }
+  }
+
+  // Mapa de calor
+  const calor = new Calor();
+  let exactas = 0, aprox = 0, sinUbicar = 0;
+  for (const r of periodo) {
+    if (!r.p) { sinUbicar += 1; continue; }
+    calor.sumar(r.p);
+    if (r.aproximada) aprox += 1; else exactas += 1;
+  }
+
+  // Matriz día × hora
+  const matriz = new Map<string, number>();
+  let sinHora = 0;
+  for (const { x } of periodo) {
+    const dh = diaHora(x);
+    if (!dh) { sinHora += 1; continue; }
+    const k = `${dh.hora},${dh.dia}`;
+    matriz.set(k, (matriz.get(k) ?? 0) + 1);
+  }
+  const celdas = [...matriz.entries()].map(([k, v]) => {
+    const [h, d] = k.split(',').map(Number);
+    return [h, d, v] as [number, number, number];
+  });
+
+  return {
+    kpis: {
+      total: periodo.length,
+      abiertas: periodo.filter(({ x }) => !esCerrada(x.estatus) && !claveTexto(x.estatus).startsWith('CANCELAD')).length,
+      cerradas: periodo.filter(({ x }) => esCerrada(x.estatus)).length,
+      criticas: periodo.filter(({ x }) => esCritica(x.prioridad)).length,
+      operadores: operadores.size,
+      conCosto: periodo.filter(({ x }) => dictamenCosto(x['GENERO COSTO']) === 'Con costo').length,
+      siniestros: siniestros.size,
+      incidenciasConSiniestro: conSiniestro.length
+    },
+    responsabilidad: contar(conSiniestro.map((x) => responsabilidad(x['RESPONSABILIDAD']))),
+    fiscal: { meses: MESES_FISCALES, anterior: cAnt, actual: cAct },
+    tendencia: meses.map((m, i) => ({ mes: nombreMes(m), valor: tendencia[i] })),
+    porTipo: contar(periodo.map(({ x }) => {
+      const k = claveTexto(x['INCIDENCIA']);
+      return VACIOS.has(k) ? 'Sin tipo' : legible(String(x['INCIDENCIA']));
+    }), 15),
+    percances: { meses: meses.map(nombreMes), conCosto: perc.con, sinCosto: perc.sin, sinDato: perc.nd, total: percTotal },
+    mapa: { puntos: calor.lista(), exactas, aproximadas: aprox, sinUbicar },
+    matriz: { celdas, max: Math.max(1, ...celdas.map((c) => c[2])), sinHora },
+    topOperadores: topOps.top(10),
+    sinFecha,
+    areas
+  };
+}
+
+/* ═════════════════════════ 2. CÁMARAS ═════════════════════════ */
+
+export interface DatosCamaras {
+  disponible: boolean;
+  general: number | null;
+  meta: number;
+  evaluaciones: number;
+  cumplenMeta: number;
+  unidades: number;
+  distribucion: { nivel: number; etiqueta: string; valor: number }[];
+  semanas: { semana: string; promedio: number; evaluaciones: number }[];
+  top: FilaRanking[];
+  /** true si CAMARAS no trae columnas "Visibilidad Sxx" y se usó un % general. */
+  sinSemanas: boolean;
+  zonaNoAplica: boolean;
+}
+
+/** Lunes de la semana ISO `semana` del año en curso (o del anterior si aún no llega). */
+function inicioSemanaIso(semana: number, ahora: number): number {
+  const lunes = (anio: number) => {
+    const ene4 = Date.UTC(anio, 0, 4);
+    return ene4 - ((new Date(ene4).getUTCDay() + 6) % 7) * DIA + (semana - 1) * 7 * DIA;
+  };
+  const anio = new Date(ahora).getUTCFullYear();
+  const t = lunes(anio);
+  return t > ahora ? lunes(anio - 1) : t;
+}
+
+const RE_SEMANA = /^visibilidad\s*s(?:em(?:ana)?)?\.?\s*(\d{1,2})$/i;
+const etiquetaNivel = (n: number) =>
+  `${new Intl.NumberFormat('es-MX', { maximumFractionDigits: 2 }).format(n).replace('.', ',')} %`;
+
+export async function analisisCamaras(f: FiltrosOperativos): Promise<DatosCamaras> {
+  await requerirContexto();
+  const [{ ok, filas }, ops] = await Promise.all([leerSeguro('CAMARAS'), cargarIndiceOperadores().catch(() => null)]);
+  const resolver = crearResolver(ops);
+  const esOperador = filtroOperador(f, resolver);
+  const { ini, fin } = rango(f);
+  const ahora = Date.now();
+
+  const conSemanas = filas.some((x) => Object.keys(x).some((k) => RE_SEMANA.test(sinAcentos(k).trim())));
+  const niveles = new Map<number, number>();
+  const semanas = new Map<number, { suma: number; n: number }>();
+  const top = new Ranking();
+  const unidades = new Set<string>();
+  let suma = 0, n = 0, cumplen = 0;
+
+  for (const x of filas) {
+    const conductor = campo(x, 'Conductor principal', 'conductor_principal', 'Conductor', 'Operador');
+    const unidad = textoCampo(campo(x, 'Unidad', 'unidad', 'ECO', 'Eco'));
+    if (!esOperador(conductor)) continue;
+    const op = resolver(conductor) ?? (unidad ? { clave: `U:${unidad}`, nombre: `Unidad ${unidad}` } : null);
+    const valores: { semana: number | null; pct: number }[] = [];
+    if (conSemanas) {
+      for (const [k, v] of Object.entries(x)) {
+        const m = sinAcentos(k).trim().match(RE_SEMANA);
+        if (!m) continue;
+        const pct = porcentaje(v);
+        const s = Number(m[1]);
+        if (pct === null || s < 1 || s > 53) continue;
+        const lunes = inicioSemanaIso(s, ahora);
+        if (lunes + 7 * DIA <= ini || lunes > fin) continue;
+        valores.push({ semana: s, pct: Math.max(0, Math.min(100, pct)) });
+      }
+    } else {
+      const pct = porcentaje(campo(x, '% Visibilidad', 'Visibilidad', 'Porcentaje de visibilidad', 'pct_visibilidad'));
+      if (pct !== null) valores.push({ semana: null, pct: Math.max(0, Math.min(100, pct)) });
+    }
+    if (!valores.length) continue;
+    if (unidad) unidades.add(unidad);
+    for (const v of valores) {
+      const nivel = Math.round(v.pct * 100) / 100;
+      niveles.set(nivel, (niveles.get(nivel) ?? 0) + 1);
+      suma += v.pct; n += 1;
+      if (v.pct >= META_VISIBILIDAD) cumplen += 1;
+      if (v.semana !== null) {
+        const s = semanas.get(v.semana) ?? { suma: 0, n: 0 };
+        s.suma += v.pct; s.n += 1;
+        semanas.set(v.semana, s);
+      }
+      // Reincidencia: semanas por debajo de la meta (extra = semanas en 0 %).
+      if (v.pct < META_VISIBILIDAD) top.sumar(op, 1, v.pct === 0 ? 1 : 0);
+    }
+  }
+
+  return {
+    disponible: ok,
+    general: n ? suma / n : null,
+    meta: META_VISIBILIDAD,
+    evaluaciones: n,
+    cumplenMeta: cumplen,
+    unidades: unidades.size,
+    distribucion: [...niveles.entries()].sort((a, b) => a[0] - b[0]).map(([nivel, valor]) => ({ nivel, etiqueta: etiquetaNivel(nivel), valor })),
+    semanas: [...semanas.entries()]
+      .sort((a, b) => inicioSemanaIso(a[0], ahora) - inicioSemanaIso(b[0], ahora))
+      .map(([s, v]) => ({ semana: `S${s}`, promedio: Math.round((v.suma / v.n) * 10) / 10, evaluaciones: v.n })),
+    top: top.top(10),
+    sinSemanas: !conSemanas,
+    zonaNoAplica: !!f.zona
+  };
+}
+
+/* ═════════════════════════ 3. VELOCIDAD ═════════════════════════ */
+
+export interface DatosVelocidad {
+  disponible: boolean;
+  total: number;
+  criticos: number;
+  promedio: number | null;
+  maxima: { kmh: number; operador: string; unidad: string; fecha: string; sitio: string } | null;
+  puntos: PuntoMapa[];
+  marcadores: MarcadorMapa[];
+  sinCoordenadas: number;
+  topReincidencia: FilaRanking[];
+  topMaxima: FilaRanking[];
+  topSitios: (Conteo & { criticos: number })[];
+}
+
+const MAX_MARCADORES = 1500;
+
+/** Estado y zona de un registro de Flota: columna "Estado" (si es un estado) o coordenadas. */
+function ubicacionFlota(x: FilaAnalisis, p: { lat: number; lng: number } | null) {
+  const estado = estadoPorNombre(campo(x, 'Estado', 'estado', 'Entidad')) ?? (p ? estadoMasCercano(p) : null);
+  return { estado, zona: zonaDeEstado(estado) };
+}
+
+export async function analisisVelocidad(f: FiltrosOperativos): Promise<DatosVelocidad> {
+  await requerirContexto();
+  const [{ ok, filas }, ops] = await Promise.all([leerSeguro('VELOCIDADES'), cargarIndiceOperadores().catch(() => null)]);
+  const resolver = crearResolver(ops);
+  const esOperador = filtroOperador(f, resolver);
+  const { dentro } = rango(f);
+
+  const calor = new Calor();
+  const marcadores: (MarcadorMapa & { kmh: number })[] = [];
+  const reincidencia = new Ranking();
+  const maximas = new Ranking();
+  const sitios = new Map<string, { etiqueta: string; valor: number; criticos: number }>();
+  let total = 0, criticos = 0, suma = 0, conValor = 0, sinCoordenadas = 0;
+  let maxima: DatosVelocidad['maxima'] = null;
+
+  for (const x of filas) {
+    const t = fechaFlexible(campo(x, 'Fecha', 'fecha', 'Fecha Inicio', 'fecha_hora'));
+    if (!dentro(t)) continue;
+    const nombre = campo(x, 'Operador', 'operador', 'Conductor', 'Conductor principal');
+    const emp = campo(x, 'NO. EMPLEADO', 'No Empleado', 'no_empleado');
+    if (!esOperador(nombre, emp)) continue;
+    const p = punto(campo(x, 'Latitud', 'latitud', 'lat'), campo(x, 'Longitud', 'longitud', 'lng', 'lon'));
+    if (f.zona && ubicacionFlota(x, p).zona !== f.zona) continue;
+
+    total += 1;
+    const kmh = numero(campo(x, 'Velocidad', 'velocidad_max', 'Velocidad maxima', 'Velocidad Máxima'));
+    const op = resolver(nombre, emp);
+    const unidad = textoCampo(campo(x, 'Unidad', 'unidad', 'ECO', 'Economico')) ?? '—';
+    const sitio = textoCampo(campo(x, 'Sitio', 'sitio', 'Ubicacion', 'Ubicación', 'Tramo'));
+    const critico = kmh !== null && kmh > UMBRAL_VELOCIDAD;
+
+    if (p) calor.sumar(p); else sinCoordenadas += 1;
+    reincidencia.sumar(op, 1, critico ? 1 : 0);
+    if (sitio) {
+      const k = claveTexto(sitio);
+      const s = sitios.get(k) ?? { etiqueta: sitio, valor: 0, criticos: 0 };
+      s.valor += 1; if (critico) s.criticos += 1;
+      sitios.set(k, s);
+    }
+    if (kmh === null || kmh <= 0) continue;
+    suma += kmh; conValor += 1;
+    maximas.maximo(op, kmh, `${unidad} · ${fechaCorta(t)}`);
+    if (!maxima || kmh > maxima.kmh) {
+      maxima = { kmh, operador: op?.nombre ?? 'Sin operador', unidad, fecha: fechaCorta(t), sitio: sitio ?? '—' };
+    }
+    if (critico) {
+      criticos += 1;
+      if (p) {
+        marcadores.push({
+          lat: p.lat, lng: p.lng, kmh,
+          titulo: `${Math.round(kmh)} km/h`,
+          lineas: [`Operador: ${op?.nombre ?? '—'}`, `Unidad: ${unidad}`, `Sitio: ${sitio ?? '—'}`, `Fecha: ${fechaCorta(t)}`]
+        });
+      }
+    }
+  }
+
+  return {
+    disponible: ok,
+    total, criticos,
+    promedio: conValor ? suma / conValor : null,
+    maxima,
+    puntos: calor.lista(),
+    marcadores: marcadores.sort((a, b) => b.kmh - a.kmh).slice(0, MAX_MARCADORES).map(({ kmh: _k, ...m }) => m),
+    sinCoordenadas,
+    topReincidencia: reincidencia.top(10),
+    topMaxima: maximas.top(10),
+    topSitios: [...sitios.values()].sort((a, b) => b.valor - a.valor || b.criticos - a.criticos).slice(0, 10)
+  };
+}
+
+/* ═════════════════════════ 4. ESTADÍAS ═════════════════════════ */
+
+export interface DatosEstadias {
+  disponible: boolean;
+  registradas: number;
+  noAutorizadas: number;
+  /** true si no se pudo distinguir autorización y se analizan todas las estadías. */
+  todas: boolean;
+  promedioMin: number | null;
+  estadoTop: Conteo | null;
+  riesgo: { puntos: PuntoMapa[]; marcadores: MarcadorMapa[]; total: number; sinCoordenadas: number };
+  porEstado: Conteo[];
+  topReincidencia: FilaRanking[];
+  topProlongadas: FilaRanking[];
+  topCercanas: FilaRanking[];
+}
+
+const RE_RIESGO = /riesgo|insegur|no\s*segur|peligros|zona\s*roja/;
+
+export async function analisisEstadias(f: FiltrosOperativos): Promise<DatosEstadias> {
+  await requerirContexto();
+  const [{ ok, filas }, ops] = await Promise.all([leerSeguro('ESTADIAS'), cargarIndiceOperadores().catch(() => null)]);
+  const resolver = crearResolver(ops);
+  const esOperador = filtroOperador(f, resolver);
+  const { dentro } = rango(f);
+
+  type Reg = {
+    x: FilaAnalisis; t: number; op: ReturnType<Resolver>; p: ReturnType<typeof punto>; estado: string | null;
+    min: number | null; noAut: boolean; zonaTipo: string; distancia: number | null;
+  };
+  const registros: Reg[] = [];
+  for (const x of filas) {
+    const t = fechaFlexible(campo(x, 'Fecha Inicio', 'fecha_inicio', 'Fecha', 'fecha'));
+    if (!dentro(t)) continue;
+    const nombre = campo(x, 'Operador', 'operador', 'Conductor', 'Conductor principal');
+    const emp = campo(x, 'NO. EMPLEADO', 'No Empleado', 'no_empleado');
+    if (!esOperador(nombre, emp)) continue;
+    const p = punto(campo(x, 'Latitud', 'latitud', 'lat'), campo(x, 'Longitud', 'longitud', 'lng', 'lon'));
+    const { estado, zona } = ubicacionFlota(x, p);
+    if (f.zona && zona !== f.zona) continue;
+    const zonaTipo = sinAcentos(String(campo(x, 'Tipo de Zona', 'tipo_zona', 'Zona') ?? '')).toLowerCase();
+    const min = numero(campo(x, 'Duracion (min)', 'duracion_min')) ?? minutosDuracion(campo(x, 'Duracion (h:mm)', 'Duracion'));
+    registros.push({
+      x, t, op: resolver(nombre, emp), p, estado,
+      min: min !== null && min >= 0 ? min : null,
+      noAut: estadiaNoAutorizada(x) || /no[\s-]?autoriz/.test(zonaTipo),
+      zonaTipo,
+      distancia: numero(campo(x, 'Distancia al sitio (m)', 'distancia_sitio_m', 'Distancia al sitio'))
+    });
+  }
+
+  const noAut = registros.filter((r) => r.noAut);
+  const todas = noAut.length === 0 && registros.length > 0;
+  const universo = todas ? registros : noAut;
+
+  const porEstado = contar(universo.map((r) => nombreEstado(r.estado) ?? 'Sin estado'));
+  const conEstado = porEstado.filter((e) => e.etiqueta !== 'Sin estado');
+  const reincidencia = new Ranking();
+  const prolongadas = new Ranking();
+  const cercanas = new Ranking();
+  const duraciones: number[] = [];
+  for (const r of universo) {
+    reincidencia.sumar(r.op);
+    if (r.min !== null) {
+      duraciones.push(r.min);
+      prolongadas.maximo(r.op, r.min, `${nombreEstado(r.estado) ?? 'Sin estado'} · ${fechaCorta(r.t)}`);
+    }
+    if (r.distancia !== null && r.distancia >= 0 && r.distancia < DISTANCIA_CERCANA_M) cercanas.sumar(r.op);
+  }
+
+  // Zona de riesgo: todas las estadías (autorizadas o no) en zonas marcadas como riesgo.
+  const calor = new Calor();
+  const marcadores: MarcadorMapa[] = [];
+  let totalRiesgo = 0, sinCoord = 0;
+  for (const r of registros) {
+    if (!RE_RIESGO.test(r.zonaTipo)) continue;
+    totalRiesgo += 1;
+    if (!r.p) { sinCoord += 1; continue; }
+    calor.sumar(r.p, r.noAut ? 2 : 1);
+    if (marcadores.length < MAX_MARCADORES) {
+      marcadores.push({
+        lat: r.p.lat, lng: r.p.lng,
+        titulo: r.noAut ? 'Estadía no autorizada' : 'Estadía',
+        lineas: [
+          `Operador: ${r.op?.nombre ?? '—'}`,
+          `Duración: ${r.min === null ? '—' : `${Math.floor(Math.round(r.min) / 60)}:${String(Math.round(r.min) % 60).padStart(2, '0')} h`}`,
+          `Estado: ${nombreEstado(r.estado) ?? '—'}`,
+          `Fecha: ${fechaCorta(r.t)}`
+        ]
+      });
+    }
+  }
+
+  return {
+    disponible: ok,
+    registradas: registros.length,
+    noAutorizadas: noAut.length,
+    todas,
+    promedioMin: estadistica(duraciones).promedioMin,
+    estadoTop: conEstado[0] ?? null,
+    riesgo: { puntos: calor.lista(), marcadores, total: totalRiesgo, sinCoordenadas: sinCoord },
+    porEstado: porEstado.slice(0, 32),
+    topReincidencia: reincidencia.top(10),
+    topProlongadas: prolongadas.top(10),
+    topCercanas: cercanas.top(10)
+  };
+}
+
+/* ═════════════════════════ 5. SEGUIMIENTO (en vivo) ═════════════════════════ */
+
+const COLUMNAS_SEG_INC = [
+  'id', 'FECHA', 'HORA', '¿OP CONTESTO?', 'REPORTA', 'estatus', 'prioridad', 'area_escalamiento', 'creado_en'
+] as const;
+type FilaIncSeg = Pick<FilaIncidencia, (typeof COLUMNAS_SEG_INC)[number]>;
+
+export interface DatosSeguimiento {
+  actualizado: string;
+  kpis: { total: number; activas: number; criticasActivas: number; cerradas: number; canceladas: number; sinSeguimiento: number };
+  atencion: { promedioMin: number | null; medianaMin: number | null; muestras: number };
+  sla: { evaluados: number; dentro: number; fuera: number; vencidos: number; porVencer: number; enPlazo: number; cumplimiento: number | null };
+  contesto: Conteo[];
+  reporta: Conteo[];
+  transferencia: { categorias: string[]; abiertas: number[]; cerradas: number[]; porArea: Conteo[] };
+  coordinadores: { nombre: string; mes: number; semana: number; hoy: number }[];
+  tendencia: { dias: string[]; valores: number[] };
+}
+
+const POR_VENCER_MIN = 60;
+
+function contesto(v: unknown): string {
+  const k = claveTexto(v);
+  if (VACIOS.has(k)) return 'Sin dato';
+  if (/^(SI|S|YES|CONTESTO|SI CONTESTO)$/.test(k) || k.startsWith('SI ')) return 'Sí';
+  if (/^(NO|N|NO CONTESTO)$/.test(k) || k.startsWith('NO ')) return 'No';
+  return 'Sin dato';
+}
+
+export async function analisisSeguimiento(): Promise<DatosSeguimiento> {
+  const ctx = await requerirContexto();
+  const [incs, segs] = await Promise.all([
+    leerTodo<FilaIncSeg>(
+      (a, b) => ctx.op.from(TABLAS.incidencias).select(COLUMNAS_SEG_INC.map(col).join(',')).order('id').range(a, b).returns<FilaIncSeg[]>(),
+      'Leer INCIDENCIAS'
+    ),
+    leerTodo<Pick<FilaSeguimiento, 'id_incidencia' | 'fecha_hora' | 'coordinador' | 'fecha_limite'>>(
+      (a, b) => ctx.op.from(TABLAS.seguimientos).select('id_incidencia,fecha_hora,coordinador,fecha_limite').order('fecha_hora').range(a, b),
+      'Leer SEGUIMIENTOS'
+    )
+  ]);
+  const ahora = Date.now();
+  const estadoDe = (x: FilaIncSeg) =>
+    esCerrada(x.estatus) ? 'cerrada' : claveTexto(x.estatus).startsWith('CANCELAD') ? 'cancelada' : 'abierta';
+  const incPorId = new Map(incs.map((x) => [String(x.id), x]));
+
+  // Seguimientos por incidencia (ordenados por fecha).
+  const porInc = new Map<string, { t: number; limite: number | null }[]>();
+  for (const s of segs) {
+    const t = Date.parse(s.fecha_hora);
+    if (Number.isNaN(t)) continue;
+    const l = s.fecha_limite ? Date.parse(s.fecha_limite) : NaN;
+    const lista = porInc.get(String(s.id_incidencia)) ?? [];
+    lista.push({ t, limite: Number.isNaN(l) ? null : l });
+    porInc.set(String(s.id_incidencia), lista);
+  }
+
+  // Tiempo a primer contacto: desde creado_en (o FECHA/HORA) al primer seguimiento.
+  const primera: number[] = [];
+  let sinSeguimiento = 0;
+  for (const x of incs) {
+    const lista = porInc.get(String(x.id));
+    if (!lista?.length) { if (estadoDe(x) === 'abierta') sinSeguimiento += 1; continue; }
+    const origen = leerFecha(x.creado_en)?.fecha.getTime() ?? momentoIncidencia(x);
+    if (origen === null) continue;
+    const m = (Math.min(...lista.map((s) => s.t)) - origen) / 60_000;
+    if (m >= 0 && m < 60 * 24 * 60) primera.push(m);
+  }
+
+  // SLA: cada seguimiento con fecha_limite se cumple si el siguiente llegó a tiempo.
+  const sla = { evaluados: 0, dentro: 0, fuera: 0, vencidos: 0, porVencer: 0, enPlazo: 0 };
+  for (const [id, lista] of porInc) {
+    lista.sort((a, b) => a.t - b.t);
+    const inc = incPorId.get(id);
+    const estado = inc ? estadoDe(inc) : 'abierta';
+    lista.forEach((s, i) => {
+      if (s.limite === null) return;
+      const siguiente = lista[i + 1];
+      if (siguiente) {
+        sla.evaluados += 1;
+        if (siguiente.t <= s.limite) sla.dentro += 1; else sla.fuera += 1;
+      } else if (estado !== 'abierta') {
+        // Cerrada o cancelada después del último compromiso: se considera atendido.
+        sla.evaluados += 1;
+        sla.dentro += 1;
+      } else if (s.limite < ahora) {
+        sla.evaluados += 1;
+        sla.vencidos += 1;
+      } else if (s.limite - ahora <= POR_VENCER_MIN * 60_000) sla.porVencer += 1;
+      else sla.enPlazo += 1;
+    });
+  }
+
+  // Transferidas (con área de escalamiento) vs. atendidas directamente.
+  const trans = { abiertas: [0, 0, 0], cerradas: [0, 0, 0] };
+  const areas: string[] = [];
+  for (const x of incs) {
+    const e = estadoDe(x);
+    if (e === 'cancelada') continue;
+    const area = x.area_escalamiento?.trim();
+    const i = area ? 0 : e === 'cerrada' ? 1 : 2;
+    if (e === 'cerrada') trans.cerradas[i] += 1; else trans.abiertas[i] += 1;
+    if (area) areas.push(area);
+  }
+
+  // Carga por coordinador y tendencia diaria (14 días).
+  const hoy = partesFecha(new Date(ahora));
+  const claveDia = (t: number) => {
+    const p = partesFecha(new Date(t));
+    return `${p.anio}-${String(p.mes).padStart(2, '0')}-${String(p.dia).padStart(2, '0')}`;
+  };
+  const claveHoy = `${hoy.anio}-${String(hoy.mes).padStart(2, '0')}-${String(hoy.dia).padStart(2, '0')}`;
+  const dias = Array.from({ length: 14 }, (_, i) => claveDia(ahora - (13 - i) * DIA));
+  const idxDia = new Map(dias.map((d, i) => [d, i]));
+  const tendencia = dias.map(() => 0);
+  const coord = new Map<string, { nombre: string; mes: number; semana: number; hoy: number }>();
+  for (const s of segs) {
+    const t = Date.parse(s.fecha_hora);
+    if (Number.isNaN(t) || ahora - t > 30 * DIA) continue;
+    const d = claveDia(t);
+    const i = idxDia.get(d);
+    if (i !== undefined) tendencia[i] += 1;
+    const nombre = formatearNombreOperador(s.coordinador) ?? 'Sin coordinador';
+    const k = firmaNombre(nombre);
+    const c = coord.get(k) ?? { nombre, mes: 0, semana: 0, hoy: 0 };
+    c.mes += 1;
+    if (ahora - t <= 7 * DIA) c.semana += 1;
+    if (d === claveHoy) c.hoy += 1;
+    coord.set(k, c);
+  }
+
+  const activas = incs.filter((x) => estadoDe(x) === 'abierta');
+  const fueraTotal = sla.fuera + sla.vencidos;
+  return {
+    actualizado: new Date(ahora).toISOString(),
+    kpis: {
+      total: incs.length,
+      activas: activas.length,
+      criticasActivas: activas.filter((x) => esCritica(x.prioridad)).length,
+      cerradas: incs.filter((x) => estadoDe(x) === 'cerrada').length,
+      canceladas: incs.filter((x) => estadoDe(x) === 'cancelada').length,
+      sinSeguimiento
+    },
+    atencion: (() => {
+      const e = estadistica(primera);
+      return { promedioMin: e.promedioMin, medianaMin: e.medianaMin, muestras: e.muestras };
+    })(),
+    sla: { ...sla, cumplimiento: sla.dentro + fueraTotal ? (sla.dentro / (sla.dentro + fueraTotal)) * 100 : null },
+    contesto: (() => {
+      const c = contar(incs.map((x) => contesto(x['¿OP CONTESTO?'])));
+      const orden = ['Sí', 'No', 'Sin dato'];
+      return orden.map((o) => c.find((r) => r.etiqueta === o) ?? { etiqueta: o, valor: 0 });
+    })(),
+    reporta: contar(incs.map((x) => textoCampo(x['REPORTA'])?.toUpperCase() ?? 'Sin dato'), 12),
+    transferencia: {
+      categorias: ['Transferidas a otra área', 'Atendidas directamente', 'Pendientes sin escalar'],
+      abiertas: trans.abiertas,
+      cerradas: trans.cerradas,
+      porArea: contar(areas, 10)
+    },
+    coordinadores: [...coord.values()].sort((a, b) => b.mes - a.mes).slice(0, 12),
+    tendencia: { dias: dias.map((d) => `${d.slice(8)}/${d.slice(5, 7)}`), valores: tendencia }
+  };
+}
