@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache';
 import {
   ErrorServicio, actualizarContactoOperador, registrarDevolucion, registrarPrestamo, registrarSeguimiento
 } from '@/lib/services';
+import { CONDICIONES_PRESTAMO, EQUIPOS_PRESTAMO } from '@/lib/types/operacion';
 
 /**
  * Acciones de servidor de la Ficha 360 del operador. Los permisos se validan
@@ -86,24 +87,19 @@ export async function registrarSeguimientoFicha(entrada: {
 /* ───────── Material ───────── */
 
 export async function registrarPrestamoFicha(entrada: {
-  noEmpleado: string; material: string; fechaPrestamo: string;
-  fechaPrevistaDevolucion?: string | null; condicionesPrestamo: string; comentarios?: string | null;
+  noEmpleado: string; material: string; fechaPrestamo: string; condicionesPrestamo: string; comentarios?: string | null;
 }): Promise<ResultadoFicha> {
   return ejecutar(async () => {
     const noEmpleado = campo(entrada?.noEmpleado, 'NO. EMPLEADO', 30);
-    const material = campo(entrada?.material, 'Equipo', 120);
-    const condiciones = campo(entrada?.condicionesPrestamo, 'Condiciones del préstamo', 1000);
+    const material = EQUIPOS_PRESTAMO.find((e) => e === entrada?.material);
+    const condiciones = CONDICIONES_PRESTAMO.find((c) => c === entrada?.condicionesPrestamo);
     const fechaPrestamo = fecha(entrada?.fechaPrestamo, 'Fecha de préstamo');
-    const prevista = fecha(entrada?.fechaPrevistaDevolucion, 'Devolución prevista');
     if (!noEmpleado) throw new ErrorServicio('DATOS_INVALIDOS', 'Operador no válido.');
-    if (!material) throw new ErrorServicio('DATOS_INVALIDOS', 'Indica el equipo prestado.');
-    if (!condiciones) throw new ErrorServicio('DATOS_INVALIDOS', 'Describe las condiciones del préstamo.');
+    if (!material) throw new ErrorServicio('DATOS_INVALIDOS', `Selecciona el equipo: ${EQUIPOS_PRESTAMO.join(' o ')}.`);
+    if (!condiciones) throw new ErrorServicio('DATOS_INVALIDOS', 'Selecciona las condiciones del préstamo: Bueno o Malo.');
     if (!fechaPrestamo) throw new ErrorServicio('DATOS_INVALIDOS', 'Indica la fecha de préstamo.');
-    if (prevista && prevista < fechaPrestamo) {
-      throw new ErrorServicio('DATOS_INVALIDOS', 'La devolución prevista no puede ser anterior al préstamo.');
-    }
     await registrarPrestamo({
-      noEmpleado, material, fechaPrestamo, fechaPrevistaDevolucion: prevista,
+      noEmpleado, material, fechaPrestamo,
       condicionesPrestamo: condiciones, comentarios: campo(entrada?.comentarios, 'Comentarios', 1000)
     });
   });

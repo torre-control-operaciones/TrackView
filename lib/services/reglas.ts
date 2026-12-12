@@ -86,7 +86,7 @@ export function resumirIncidencias(lista: IncidenciaCruzada[]): ResumenIncidenci
 }
 
 /**
- * ESTATUS heredado de MATERIAL: 'Prestamo' | 'Entregado' | 'Reposicion'.
+ * ESTATUS de MATERIAL: 'Por devolver' (antes 'Prestamo') | 'Entregado' | 'Reposicion'.
  * Una entrega registrada (FECHA DE ENTREGA) también cuenta como devuelto.
  */
 export function estadoMaterial(

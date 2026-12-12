@@ -2,7 +2,8 @@
 
 import { useEffect, useId, useRef, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
-import { LoaderCircle, Pencil, Phone, X } from 'lucide-react';
+import { ChevronDown, LoaderCircle, Pencil, Phone, X } from 'lucide-react';
+import { CONDICIONES_PRESTAMO, EQUIPOS_PRESTAMO, type CondicionPrestamo, type EquipoPrestamo } from '@/lib/types/operacion';
 import type { EventoBitacora, IncidenciaCruzada, Operador, PrestamoMaterial, Viaje } from '@/lib/types/dominio';
 import {
   registrarDevolucionFicha, registrarPrestamoFicha, registrarSeguimientoFicha, type ResultadoFicha
@@ -210,10 +211,9 @@ export function ModalSeguimiento({ incidencia, onCerrar }: { incidencia: Inciden
 
 export function ModalPrestamo({ abierto, operador, onCerrar }: { abierto: boolean; operador: Operador; onCerrar: () => void }) {
   const ids = useId();
-  const [equipo, setEquipo] = useState('');
+  const [equipo, setEquipo] = useState<EquipoPrestamo | ''>('');
   const [fecha, setFecha] = useState(hoyLocal);
-  const [prevista, setPrevista] = useState('');
-  const [condiciones, setCondiciones] = useState('');
+  const [condiciones, setCondiciones] = useState<CondicionPrestamo | ''>('');
   const [comentarios, setComentarios] = useState('');
   const { error, setError, enviando, enviar } = useEnvio(onCerrar);
 
@@ -221,18 +221,18 @@ export function ModalPrestamo({ abierto, operador, onCerrar }: { abierto: boolea
   if (abierto !== previo) {
     setPrevio(abierto);
     if (abierto) {
-      setEquipo(''); setFecha(hoyLocal()); setPrevista(''); setCondiciones(''); setComentarios(''); setError(null);
+      setEquipo(''); setFecha(hoyLocal()); setCondiciones(''); setComentarios(''); setError(null);
     }
   }
 
   function guardar(e: React.FormEvent) {
     e.preventDefault();
-    if (!equipo.trim()) return setError('Indica el equipo prestado.');
-    if (!condiciones.trim()) return setError('Describe las condiciones del préstamo.');
-    if (prevista && prevista < fecha) return setError('La devolución prevista no puede ser anterior al préstamo.');
+    if (!equipo) return setError('Selecciona el equipo prestado.');
+    if (!fecha) return setError('Indica la fecha de préstamo.');
+    if (!condiciones) return setError('Selecciona las condiciones del préstamo.');
     enviar(() => registrarPrestamoFicha({
       noEmpleado: operador.noEmpleado, material: equipo, fechaPrestamo: fecha,
-      fechaPrevistaDevolucion: prevista || null, condicionesPrestamo: condiciones, comentarios: comentarios || null
+      condicionesPrestamo: condiciones, comentarios: comentarios || null
     }));
   }
 
@@ -242,28 +242,47 @@ export function ModalPrestamo({ abierto, operador, onCerrar }: { abierto: boolea
         <div className="space-y-4 overflow-y-auto px-6 pb-5">
           <div>
             <Etiqueta htmlFor={`${ids}-equipo`} requerido>Equipo</Etiqueta>
-            <input
-              id={`${ids}-equipo`} value={equipo} onChange={(e) => setEquipo(e.target.value)} maxLength={120}
-              placeholder="Radio portátil, linterna, chaleco…" className={claseCampo}
-            />
-          </div>
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <div>
-              <Etiqueta htmlFor={`${ids}-fecha`} requerido>Fecha de préstamo</Etiqueta>
-              <input id={`${ids}-fecha`} type="date" value={fecha} max={hoyLocal()} onChange={(e) => setFecha(e.target.value)} className={claseCampo} />
-            </div>
-            <div>
-              <Etiqueta htmlFor={`${ids}-prevista`}>Devolución prevista</Etiqueta>
-              <input id={`${ids}-prevista`} type="date" value={prevista} min={fecha} onChange={(e) => setPrevista(e.target.value)} className={claseCampo} />
+            <div className="relative">
+              <select
+                id={`${ids}-equipo`} value={equipo} onChange={(e) => setEquipo(e.target.value as EquipoPrestamo | '')}
+                className={`${claseCampo} appearance-none pr-10 ${equipo ? '' : 'text-tinta-suave'}`}
+              >
+                <option value="" disabled>Selecciona el equipo</option>
+                {EQUIPOS_PRESTAMO.map((e) => <option key={e} value={e} className="text-tinta">{e}</option>)}
+              </select>
+              <ChevronDown className="pointer-events-none absolute right-3 top-1/2 size-5 -translate-y-1/2 text-tinta-suave" aria-hidden />
             </div>
           </div>
           <div>
-            <Etiqueta htmlFor={`${ids}-cond`} requerido>CONDICIONES DEL PRESTAMO</Etiqueta>
-            <textarea
-              id={`${ids}-cond`} value={condiciones} onChange={(e) => setCondiciones(e.target.value)} rows={3} maxLength={1000}
-              placeholder="Estado del equipo al entregarlo" className={`${claseCampo} h-auto min-h-20 resize-y py-2.5 leading-snug`}
-            />
+            <Etiqueta htmlFor={`${ids}-fecha`} requerido>Fecha de préstamo</Etiqueta>
+            <input id={`${ids}-fecha`} type="date" value={fecha} max={hoyLocal()} onChange={(e) => setFecha(e.target.value)} className={claseCampo} />
           </div>
+          <fieldset>
+            <legend className="mb-1.5 block text-sm font-semibold text-tinta">
+              CONDICIONES DEL PRESTAMO<span className="ml-0.5 text-critico-texto" aria-hidden> *</span>
+            </legend>
+            <div role="radiogroup" className="grid grid-cols-2 gap-3">
+              {CONDICIONES_PRESTAMO.map((c) => {
+                const activo = condiciones === c;
+                return (
+                  <button
+                    key={c}
+                    type="button"
+                    role="radio"
+                    aria-checked={activo}
+                    onClick={() => setCondiciones(c)}
+                    className={`h-11 rounded-lg border text-[15px] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-marca-500 ${
+                      activo
+                        ? 'border-marca-500 bg-marca-500 text-white'
+                        : 'border-borde bg-superficie-suave text-tinta hover:border-marca-500'
+                    }`}
+                  >
+                    {c}
+                  </button>
+                );
+              })}
+            </div>
+          </fieldset>
           <div>
             <Etiqueta htmlFor={`${ids}-coment`}>Comentarios</Etiqueta>
             <input id={`${ids}-coment`} value={comentarios} onChange={(e) => setComentarios(e.target.value)} maxLength={1000} className={claseCampo} />

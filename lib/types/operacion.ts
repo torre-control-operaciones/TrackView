@@ -99,6 +99,13 @@ export interface FilaPerfil {
 export type Prioridad = 'Crítica' | 'Alta' | 'Media' | 'Baja';
 export const PRIORIDADES: Prioridad[] = ['Crítica', 'Alta', 'Media', 'Baja'];
 
+/** Equipo que se presta al operador (MATERIAL.material). */
+export const EQUIPOS_PRESTAMO = ['Manivela', 'Extintor'] as const;
+export type EquipoPrestamo = (typeof EQUIPOS_PRESTAMO)[number];
+/** MATERIAL."CONDICIONES DEL PRESTAMO". */
+export const CONDICIONES_PRESTAMO = ['Bueno', 'Malo'] as const;
+export type CondicionPrestamo = (typeof CONDICIONES_PRESTAMO)[number];
+
 export type EstatusViaje = 'Programado' | 'En curso' | 'Detenido' | 'Finalizado' | 'Cancelado';
 
 export interface FilaViaje {

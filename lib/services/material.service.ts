@@ -24,7 +24,6 @@ export interface NuevoPrestamo {
   noEmpleado: string;
   material: string;
   fechaPrestamo: string;
-  fechaPrevistaDevolucion?: string | null;
   condicionesPrestamo?: string | null;
   comentarios?: string | null;
 }
@@ -41,8 +40,7 @@ export async function registrarPrestamo(d: NuevoPrestamo): Promise<PrestamoMater
     material: d.material.trim(),
     'FECHA DE PRESTAMO': d.fechaPrestamo,
     'CONDICIONES DEL PRESTAMO': d.condicionesPrestamo ?? null,
-    fecha_prevista_devolucion: d.fechaPrevistaDevolucion ?? null,
-    ESTATUS: 'Prestamo',
+    ESTATUS: 'Por devolver',
     COMENTARIOS: d.comentarios ?? null,
     usuario_registra: ctx.sesion.nombre
   };
@@ -53,7 +51,7 @@ export async function registrarPrestamo(d: NuevoPrestamo): Promise<PrestamoMater
 
   await registrarEventoBitacora({
     tipo: 'material', titulo: `Préstamo de ${fila.material}`, noEmpleado: operador.noEmpleado,
-    detalle: d.fechaPrevistaDevolucion ? `Devolución prevista: ${d.fechaPrevistaDevolucion}` : null
+    detalle: d.condicionesPrestamo ? `Condiciones: ${d.condicionesPrestamo}` : null
   }, { silencioso: true });
 
   return aMaterial(creado);

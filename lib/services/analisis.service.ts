@@ -183,18 +183,29 @@ export function estadistica(muestras: number[]): TiempoAtencion {
 
 const claveColumna = (s: string) => sinAcentos(s).toLowerCase().replace(/[^a-z0-9%]/g, '');
 
-/** Valor de la primera columna que coincida (sin importar mayúsculas, acentos ni espacios). */
+/**
+ * Valor de la columna buscada (sin importar mayúsculas, acentos ni espacios).
+ * Respeta el orden de `nombres`: el primero que exista con valor gana, aunque
+ * en la fila aparezca después (p. ej. "Velocidad" antes que "Velocidad maxima").
+ */
 export function campo(f: FilaAnalisis, ...nombres: string[]): unknown {
-  const buscadas = nombres.map(claveColumna);
+  const porClave = new Map<string, unknown>();
   for (const [k, v] of Object.entries(f)) {
-    if (buscadas.includes(claveColumna(k)) && v !== null && v !== '') return v;
+    const c = claveColumna(k);
+    if (v !== null && v !== '' && !porClave.has(c)) porClave.set(c, v);
+  }
+  for (const n of nombres) {
+    const v = porClave.get(claveColumna(n));
+    if (v !== undefined) return v;
   }
   return null;
 }
 
 export function numero(v: unknown): number | null {
   if (typeof v === 'number') return Number.isFinite(v) ? v : null;
-  const s = String(v ?? '').replace(/[%\s,]/g, '').replace(/km\/?h$/i, '');
+  let s = String(v ?? '').replace(/[%\s]/g, '').replace(/km\/?h$/i, '');
+  // Coma decimal ("95,4") vs. separador de miles ("1,250").
+  s = /^-?\d+,\d{1,2}$/.test(s) ? s.replace(',', '.') : s.replace(/,/g, '');
   if (!s) return null;
   const n = Number(s);
   return Number.isFinite(n) ? n : null;
