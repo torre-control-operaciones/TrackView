@@ -535,7 +535,15 @@ export interface DatosVelocidad {
   topReincidencia: FilaRanking[];
   topMaxima: FilaRanking[];
   topSitios: (Conteo & { criticos: number })[];
+  /**
+   * Mapa de cada operador / sitio que aparece en algún Top 10 (clave: la etiqueta
+   * de la barra): calor de todos sus eventos y marcadores de sus excesos críticos.
+   */
+  porOperador: Record<string, SeleccionMapa>;
+  porSitio: Record<string, SeleccionMapa>;
 }
+
+export interface SeleccionMapa { puntos: PuntoMapa[]; marcadores: MarcadorMapa[]; sinCoordenadas: number }
 
 const MAX_MARCADORES = 1500;
 
@@ -559,6 +567,8 @@ export async function analisisVelocidad(f: FiltrosOperativos): Promise<DatosVelo
   const sitios = new Map<string, { etiqueta: string; valor: number; criticos: number }>();
   let total = 0, criticos = 0, suma = 0, conValor = 0, sinCoordenadas = 0;
   let maxima: DatosVelocidad['maxima'] = null;
+  /** Eventos compactos para armar después el mapa de cada operador / sitio de los Top 10. */
+  const eventos: { op: string | null; sitio: string | null; p: { lat: number; lng: number } | null; marcador: (MarcadorMapa & { kmh: number }) | null }[] = [];
 
   for (const x of filas) {
     const t = fechaFlexible(campo(x, 'Fecha', 'fecha', 'Fecha Inicio', 'fecha_hora'));
@@ -577,6 +587,8 @@ export async function analisisVelocidad(f: FiltrosOperativos): Promise<DatosVelo
     const critico = kmh !== null && kmh > UMBRAL_VELOCIDAD;
 
     if (p) calor.sumar(p); else sinCoordenadas += 1;
+    const evento = { op: op?.nombre ?? null, sitio: sitio ? claveTexto(sitio) : null, p, marcador: null as (MarcadorMapa & { kmh: number }) | null };
+    eventos.push(evento);
     reincidencia.sumar(op, 1, critico ? 1 : 0);
     if (sitio) {
       const k = claveTexto(sitio);
@@ -593,14 +605,44 @@ export async function analisisVelocidad(f: FiltrosOperativos): Promise<DatosVelo
     if (critico) {
       criticos += 1;
       if (p) {
-        marcadores.push({
+        evento.marcador = {
           lat: p.lat, lng: p.lng, kmh,
           titulo: `${Math.round(kmh)} km/h`,
           lineas: [`Operador: ${op?.nombre ?? '—'}`, `Unidad: ${unidad}`, `Sitio: ${sitio ?? '—'}`, `Fecha: ${fechaCorta(t)}`]
-        });
+        };
+        marcadores.push(evento.marcador);
       }
     }
   }
+
+  const topReincidencia = reincidencia.top(10);
+  const topMaxima = maximas.top(10);
+  const topSitios = [...sitios.values()].sort((a, b) => b.valor - a.valor || b.criticos - a.criticos).slice(0, 10);
+
+  /** Agrupa los eventos por la clave dada en el mapa de cada etiqueta seleccionable. */
+  const seleccion = (claves: Map<string, string>, claveDe: (e: (typeof eventos)[number]) => string | null) => {
+    const acum = new Map<string, { calor: Calor; marcadores: (MarcadorMapa & { kmh: number })[]; sinCoordenadas: number }>();
+    for (const e of eventos) {
+      const k = claveDe(e);
+      const etiqueta = k ? claves.get(k) : undefined;
+      if (!etiqueta) continue;
+      let a = acum.get(etiqueta);
+      if (!a) acum.set(etiqueta, (a = { calor: new Calor(), marcadores: [], sinCoordenadas: 0 }));
+      if (e.p) a.calor.sumar(e.p); else a.sinCoordenadas += 1;
+      if (e.marcador) a.marcadores.push(e.marcador);
+    }
+    const r: Record<string, SeleccionMapa> = {};
+    for (const [etiqueta, a] of acum) {
+      r[etiqueta] = {
+        puntos: a.calor.lista(),
+        marcadores: a.marcadores.sort((x, y) => y.kmh - x.kmh).slice(0, MAX_MARCADORES).map(({ kmh: _k, ...m }) => m),
+        sinCoordenadas: a.sinCoordenadas
+      };
+    }
+    return r;
+  };
+  const operadores = new Map([...topReincidencia, ...topMaxima].map((r) => [r.operador, r.operador] as const));
+  const claveSitios = new Map(topSitios.map((s) => [claveTexto(s.etiqueta), s.etiqueta] as const));
 
   return {
     disponible: ok,
@@ -610,9 +652,11 @@ export async function analisisVelocidad(f: FiltrosOperativos): Promise<DatosVelo
     puntos: calor.lista(),
     marcadores: marcadores.sort((a, b) => b.kmh - a.kmh).slice(0, MAX_MARCADORES).map(({ kmh: _k, ...m }) => m),
     sinCoordenadas,
-    topReincidencia: reincidencia.top(10),
-    topMaxima: maximas.top(10),
-    topSitios: [...sitios.values()].sort((a, b) => b.valor - a.valor || b.criticos - a.criticos).slice(0, 10)
+    topReincidencia,
+    topMaxima,
+    topSitios,
+    porOperador: seleccion(operadores, (e) => e.op),
+    porSitio: seleccion(claveSitios, (e) => e.sitio)
   };
 }
 

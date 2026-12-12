@@ -14,6 +14,7 @@ import { HallazgosPatrones } from '@/components/analisis/HallazgosPatrones';
 import { SeguimientoEnVivo } from '@/components/analisis/SeguimientoEnVivo';
 import { MapaAnalisis } from '@/components/analisis/MapaAnalisis';
 import { EstadiasInteractivas } from '@/components/analisis/EstadiasInteractivas';
+import { VelocidadInteractiva } from '@/components/analisis/VelocidadInteractiva';
 import {
   BarrasAgrupadas, BarrasHorizontales, Dona, LineaTendencia, MatrizDiaHora, type DatoBarra
 } from '@/components/analisis/Graficas';
@@ -27,7 +28,6 @@ type Busqueda = Promise<{ [k: string]: string | string[] | undefined }>;
 const uno = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
 
 /** Alto del mapa ampliado y de la gráfica que lo acompaña a la derecha. */
-const ALTO_MAPA_GRANDE = 600;
 
 const aBarras = (r: FilaRanking[]): DatoBarra[] =>
   r.map((x) => ({ etiqueta: x.operador, valor: x.valor, extra: x.extra, detalle: x.detalle }));
@@ -280,28 +280,9 @@ function VistaVelocidad({ d }: { d: DatosVelocidad }) {
         <Kpi titulo="Velocidad promedio" valor={formatear(d.promedio, 'kmh')} detalle="De los eventos con velocidad" clase="border-marca-100 bg-marca-50" />
       </div>
 
-      <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
-        <Panel titulo="Top 10 operadores con más reincidencias" detalle={`Eventos de exceso por operador (resaltados > ${UMBRAL_VELOCIDAD} km/h)`}>
-          <BarrasHorizontales datos={aBarras(d.topReincidencia)} nombreValor="Eventos"
-            desglose={{ nombre: `> ${UMBRAL_VELOCIDAD} km/h`, color: COLORES.critico, resto: 'Otros excesos' }} vacio="Sin eventos." />
-        </Panel>
-        <Panel titulo="Top 10 velocidades máximas" detalle="MAX(Velocidad) por operador">
-          <BarrasHorizontales datos={aBarras(d.topMaxima)} nombreValor="Velocidad máxima" formato="kmh" color={COLORES.critico} vacio="Sin velocidades." />
-        </Panel>
-      </div>
-
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-10">
-        <Panel titulo="Mapa de calor y puntos críticos" className="lg:col-span-7"
-          detalle={<>Calor con Latitud/Longitud de todos los eventos · <b className="text-critico-texto">● rojo: excesos &gt; {UMBRAL_VELOCIDAD} km/h</b> (clic para ver detalle){d.sinCoordenadas ? ` · ${formatear(d.sinCoordenadas)} sin coordenadas` : ''}</>}>
-          <div className="mt-3"><MapaAnalisis puntos={d.puntos} marcadores={d.marcadores} colorMarcador="#dc0000" alto={ALTO_MAPA_GRANDE} /></div>
-        </Panel>
-        <Panel titulo="Top 10 tramos / sitios" detalle="Columna Sitio con más excesos" className="lg:col-span-3">
-          <div className="mt-3">
-            <BarrasHorizontales datos={d.topSitios.map((s) => ({ etiqueta: s.etiqueta, valor: s.valor, extra: s.criticos }))} nombreValor="Eventos" alto={ALTO_MAPA_GRANDE}
-              desglose={{ nombre: `> ${UMBRAL_VELOCIDAD} km/h`, color: COLORES.critico, resto: 'Otros excesos' }} vacio="Sin sitios registrados." />
-          </div>
-        </Panel>
-      </div>
+      <VelocidadInteractiva puntos={d.puntos} marcadores={d.marcadores} sinCoordenadas={d.sinCoordenadas}
+        topReincidencia={d.topReincidencia} topMaxima={d.topMaxima} topSitios={d.topSitios}
+        porOperador={d.porOperador} porSitio={d.porSitio} umbral={UMBRAL_VELOCIDAD} />
     </>
   );
 }
