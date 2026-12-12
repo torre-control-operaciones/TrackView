@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useMemo, useState, useTransition } from 'react';
+import { useEffect, useMemo, useState, useTransition } from 'react';
 import {
   ArrowLeftRight, Check, ChevronDown, ChevronRight, LoaderCircle, MessageSquareText, SendHorizontal
 } from 'lucide-react';
@@ -14,10 +14,11 @@ import type { BorradorEntrega } from '@/lib/services/entregas-turno.service';
 import type { EntregaTurno as FilaEntrega } from '@/lib/types/dominio';
 import type { Turno } from '@/lib/types/operacion';
 import { formatearNombreOperador } from '@/lib/utils/nombres';
+import { TURNOS, turnoDe, turnoSiguiente } from '@/lib/utils/turnos';
 
-const TURNOS: Turno[] = ['Matutino', 'Vespertino', 'Nocturno'];
-const siguiente = (t: Turno): Turno => TURNOS[(TURNOS.indexOf(t) + 1) % TURNOS.length];
 const SIN_AREA = 'Sin asignar';
+/** Reevalúa el turno en curso (cambia solo a las 07:00 y 19:00, hora de México). */
+const TICK_TURNO_MS = 60_000;
 const TABLAS_TIEMPO_REAL = ['INCIDENCIAS', 'SEGUIMIENTOS', 'entregas_turno'] as const;
 const MAX_OBSERVACIONES = 2000;
 
@@ -57,17 +58,31 @@ export interface PropsEntregaTurno {
   generadoEn: string;
 }
 
-export function EntregaTurno({ borrador, incidencias, entregas, usuario, puedeEditar }: PropsEntregaTurno) {
+export function EntregaTurno({ borrador, incidencias, entregas, usuario, puedeEditar, generadoEn }: PropsEntregaTurno) {
   const [versionDatos, setVersionDatos] = useState(0);
   const conexion = useTiempoReal('entrega-turno', TABLAS_TIEMPO_REAL, () => setVersionDatos((v) => v + 1));
 
   const pendiente = entregas.find((e) => e.estatus === 'Pendiente de recepción') ?? null;
-  const [saliente, setSaliente] = useState<Turno>(borrador.turnoSaliente);
+  // Turno en curso según la hora de México; se revisa cada minuto.
+  const [turnoActual, setTurnoActual] = useState<Turno>(() => turnoDe(new Date(generadoEn)).saliente);
+  // Selección manual (solo para registrar una entrega atrasada); null = seguir el turno en curso.
+  const [manual, setManual] = useState<Turno | null>(null);
+  const saliente = manual ?? turnoActual;
   const [observaciones, setObservaciones] = useState('');
   const [abierta, setAbierta] = useState<IncidenciaCentro | null>(null);
   const [mensaje, setMensaje] = useState<{ tipo: 'ok' | 'error'; texto: string } | null>(null);
   const [registrando, iniciarRegistro] = useTransition();
   const [recibiendo, iniciarRecepcion] = useTransition();
+
+  useEffect(() => {
+    const revisar = () => setTurnoActual(turnoDe().saliente);
+    revisar();
+    const id = setInterval(revisar, TICK_TURNO_MS);
+    return () => clearInterval(id);
+  }, []);
+
+  // Al dar las 07:00 / 19:00 se descarta cualquier selección manual y vuelve al automático.
+  useEffect(() => { setManual(null); }, [turnoActual]);
 
   const porFolio = useMemo(() => {
     const m = new Map<string, IncidenciaCentro>();
@@ -81,7 +96,7 @@ export function EntregaTurno({ borrador, incidencias, entregas, usuario, puedeEd
 
   const turnoMostrado = pendiente
     ? { saliente: pendiente.turno_saliente, entrante: pendiente.turno_entrante }
-    : { saliente, entrante: siguiente(saliente) };
+    : { saliente, entrante: turnoSiguiente(saliente) };
 
   const soyQuienEntrego = !!pendiente?.entrega_usuario_id && pendiente.entrega_usuario_id === usuario.id;
   const puedeRegistrar = puedeEditar && !pendiente && !registrando;
@@ -139,16 +154,27 @@ export function EntregaTurno({ borrador, incidencias, entregas, usuario, puedeEd
             <span className="relative">
               <select
                 value={saliente}
-                onChange={(e) => setSaliente(e.target.value as Turno)}
+                onChange={(e) => {
+                  const t = e.target.value as Turno;
+                  setManual(t === turnoActual ? null : t);
+                }}
                 disabled={!puedeEditar}
                 aria-label="Turno saliente"
                 className="appearance-none rounded-lg bg-transparent py-0.5 pl-1 pr-8 font-semibold outline-none hover:bg-fondo focus:bg-fondo disabled:hover:bg-transparent"
               >
-                {TURNOS.map((t) => <option key={t} value={t}>{t} → {siguiente(t)}</option>)}
+                {TURNOS.map((t) => <option key={t} value={t}>{t} → {turnoSiguiente(t)}</option>)}
               </select>
               {puedeEditar && <ChevronDown className="pointer-events-none absolute right-1.5 top-1/2 size-5 -translate-y-1/2 text-tinta-suave" aria-hidden />}
             </span>
           </label>
+        )}
+        {!pendiente && manual && (
+          <span className="flex flex-wrap items-center gap-2 text-[14px] text-alerta-texto sm:ml-auto">
+            Registro manual (turno en curso: {turnoActual})
+            <button type="button" onClick={() => setManual(null)} className="font-semibold text-marca-500 underline underline-offset-2">
+              Volver al turno actual
+            </button>
+          </span>
         )}
         {pendiente && (
           <span className="text-[14px] text-tinta-suave sm:ml-auto">
@@ -177,9 +203,9 @@ export function EntregaTurno({ borrador, incidencias, entregas, usuario, puedeEd
             </thead>
             <tbody>
               {borrador.pendientesPorArea.map((p) => (
-                <tr key={p.area} className="border-b border-borde-suave last:border-0">
+                <tr key={p.area} className="border-b border-borde-suave align-top last:border-0">
                   <td className={`py-2.5 pl-5 pr-3 font-semibold ${p.area === SIN_AREA ? 'text-critico-texto' : ''}`}>
-                    {p.area === SIN_AREA ? 'Sin área asignada' : p.area}
+                    {p.area === SIN_AREA ? 'Sin asignar' : p.area}
                   </td>
                   <td className="px-3 py-2.5 text-center font-semibold tabular-nums">{p.pendientes}</td>
                   <td className="px-3 py-2">

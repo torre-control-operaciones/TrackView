@@ -2,10 +2,9 @@
 
 import { revalidatePath } from 'next/cache';
 import {
-  ErrorServicio, TURNOS, confirmarRecepcionTurno, prepararEntregaTurno, registrarEntregaTurno,
-  turnoSiguiente
+  ErrorServicio, confirmarRecepcionTurno, prepararEntregaTurno, registrarEntregaTurno
 } from '@/lib/services';
-import type { Turno } from '@/lib/types/operacion';
+import { esTurno, turnoSiguiente } from '@/lib/utils/turnos';
 import type { Resultado } from '../acciones';
 
 const MAX_OBSERVACIONES = 2000;
@@ -26,8 +25,8 @@ export async function registrarEntrega(datos: {
   turnoSaliente: string;
   observaciones: string;
 }): Promise<Resultado<{ id: number }>> {
-  const saliente = datos?.turnoSaliente as Turno;
-  if (!TURNOS.includes(saliente)) return { ok: false, error: 'Selecciona un turno válido.' };
+  const saliente = datos?.turnoSaliente;
+  if (!esTurno(saliente)) return { ok: false, error: 'Selecciona un turno válido.' };
   const obs = typeof datos?.observaciones === 'string' ? datos.observaciones.trim() : '';
   if (obs.length > MAX_OBSERVACIONES) {
     return { ok: false, error: `Las observaciones no pueden pasar de ${MAX_OBSERVACIONES} caracteres.` };

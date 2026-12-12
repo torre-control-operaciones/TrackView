@@ -144,7 +144,8 @@ export interface FilaBitacoraEvento {
   creado_por: string | null;
 }
 
-export type Turno = 'Matutino' | 'Vespertino' | 'Nocturno';
+/** Dos turnos de 12 h: Diurno 07:00–18:59, Nocturno 19:00–06:59 (ver lib/utils/turnos.ts). */
+export type Turno = 'Diurno' | 'Nocturno';
 
 export interface PendienteArea {
   area: string;
@@ -155,8 +156,9 @@ export interface PendienteArea {
 export interface FilaEntregaTurno {
   id: number;
   fecha: string;
-  turno_saliente: Turno;
-  turno_entrante: Turno;
+  /** Registros anteriores al esquema de dos turnos pueden traer otros valores. */
+  turno_saliente: Turno | (string & {});
+  turno_entrante: Turno | (string & {});
   entrega_usuario_id: string | null;
   entrega_nombre: string | null;
   recibe_usuario_id: string | null;

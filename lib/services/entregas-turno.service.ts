@@ -2,32 +2,12 @@ import 'server-only';
 
 import type { FilaEntregaTurno, PendienteArea, Turno } from '@/lib/types/operacion';
 import type { EntregaTurno, IncidenciaCruzada } from '@/lib/types/dominio';
-import { ZONA_OPERACION } from '@/lib/utils/formato';
+import { turnoDe } from '@/lib/utils/turnos';
 import { ErrorServicio, TABLAS, texto, verificar } from './base';
 import { requerirContexto } from './contexto';
 import { listarIncidencias } from './incidencias.service';
 
-export const TURNOS: Turno[] = ['Matutino', 'Vespertino', 'Nocturno'];
-
-const fmtHoraOperacion = new Intl.DateTimeFormat('en-US', {
-  timeZone: ZONA_OPERACION, hour: 'numeric', hourCycle: 'h23'
-});
-
-/** Turno que sigue a `t` (Matutino -> Vespertino -> Nocturno -> Matutino). */
-export function turnoSiguiente(t: Turno): Turno {
-  return TURNOS[(TURNOS.indexOf(t) + 1) % TURNOS.length];
-}
-
-/**
- * Turno según la hora de la operación (America/Mexico_City, no la del
- * servidor, que suele estar en UTC): 06-14 Matutino, 14-22 Vespertino,
- * 22-06 Nocturno.
- */
-export function turnoDe(fecha = new Date()): { saliente: Turno; entrante: Turno } {
-  const h = Number(fmtHoraOperacion.format(fecha)) % 24;
-  const saliente: Turno = h >= 6 && h < 14 ? 'Matutino' : h >= 14 && h < 22 ? 'Vespertino' : 'Nocturno';
-  return { saliente, entrante: turnoSiguiente(saliente) };
-}
+export { TURNOS, turnoDe, turnoSiguiente } from '@/lib/utils/turnos';
 
 export const SIN_AREA_ENTREGA = 'Sin asignar';
 
@@ -44,7 +24,7 @@ export function armarBorradorEntrega(abiertas: IncidenciaCruzada[], ahora = new 
   const porArea = new Map<string, string[]>();
   for (const i of abiertas) {
     if (i.estatus !== 'abierta') continue;
-    const area = i.areaEscalamiento ?? SIN_AREA_ENTREGA;
+    const area = i.areaEscalamiento?.trim() || SIN_AREA_ENTREGA;
     const lista = porArea.get(area) ?? [];
     lista.push(i.folio ?? i.id);
     porArea.set(area, lista);

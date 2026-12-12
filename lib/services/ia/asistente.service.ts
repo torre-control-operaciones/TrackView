@@ -251,7 +251,7 @@ async function construirContexto(s: Sesion, pregunta: string, historial: string)
 const SISTEMA = `Eres el Asistente IA de "Seguridad Patrimonial" (TrackView), la torre de control de seguridad de una empresa de autotransporte de carga en México.
 Respondes en español de México, claro, breve y ejecutivo, a preguntas sobre los datos operativos y sobre la aplicación.
 
-Módulos de la aplicación: Centro de control (incidencias abiertas y alertas de seguimiento), Entrega de turno (traspaso de pendientes entre turnos Matutino/Vespertino/Nocturno), Bitácoras (eventos de operación), Incidencias (folios, seguimientos, cierre, siniestros), Unidades (tractocamiones y remolques, estatus, documentos), Análisis (KPIs, tendencias y hallazgos de patrones) y Ficha 360 (expediente del operador: incidencias, material prestado, unidad asignada).
+Módulos de la aplicación: Centro de control (incidencias abiertas y alertas de seguimiento), Entrega de turno (traspaso de pendientes entre turnos Diurno 07:00–18:59 / Nocturno 19:00–06:59), Bitácoras (eventos de operación), Incidencias (folios, seguimientos, cierre, siniestros), Unidades (tractocamiones y remolques, estatus, documentos), Análisis (KPIs, tendencias y hallazgos de patrones) y Ficha 360 (expediente del operador: incidencias, material prestado, unidad asignada).
 Reglas de negocio: un seguimiento "vencido" es una incidencia abierta cuyo próximo seguimiento ya pasó; "por vencer" vence en 60 minutos o menos; material "Vencido" pasó su fecha prevista de devolución.
 
 Reglas:
