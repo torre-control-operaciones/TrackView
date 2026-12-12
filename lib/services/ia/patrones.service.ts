@@ -13,6 +13,7 @@ import {
   fechaFlexible, legible, minutosDuracion, momentoIncidencia, numero, siniestroValido
 } from '../analisis.service';
 import { generarConGemini, geminiConfigurado, parsearJson } from './gemini';
+import { formatearNombreOperador } from '@/lib/utils/nombres';
 
 /**
  * Detector de patrones repetitivos (últimos 30 días, ambos proyectos):
@@ -192,7 +193,7 @@ export async function calcularAgregadosPatrones(dias = DIAS_PATRONES): Promise<A
     porTipo.sumar(tipo);
     const eco = textoCorto(f['UNIDAD'], 30);
     porUnidad.sumar(eco, { siniestros: siniestro ? 1 : 0, conCosto: costo ? 1 : 0, criticas: esCritica(f.prioridad) ? 1 : 0 });
-    const nombreOp = textoCorto(f['OPERADOR'], 60);
+    const nombreOp = textoCorto(formatearNombreOperador(f['OPERADOR'] == null ? null : String(f['OPERADOR'])), 60);
     const noEmp = f['NO. EMPLEADO'] != null ? String(f['NO. EMPLEADO']).trim() : '';
     porOperador.sumar(noEmp || nombreOp ? `${nombreOp ?? 'Operador'}${noEmp ? ` (${noEmp})` : ''}` : null, { siniestros: siniestro ? 1 : 0 });
     const ubic = textoCorto(f['UBICACION'], 70);

@@ -99,7 +99,7 @@ export function etiquetaEmpleado(noEmpleado: string): string {
 
 /** Normaliza para búsqueda: mayúsculas, sin acentos ni separadores ("T-204" ≈ "t204"). */
 export function normalizarBusqueda(v: string | null | undefined): string {
-  return (v ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().replace(/[\s\-_.\/·]/g, '');
+  return (v ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().replace(/[\s\-_.\/·,;]/g, '');
 }
 
 /**

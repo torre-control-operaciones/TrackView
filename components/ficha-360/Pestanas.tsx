@@ -293,7 +293,8 @@ export function PestanaIncidencias({
         <table className="w-full min-w-[640px] overflow-hidden rounded-lg text-left text-[15px]">
           <thead className="bg-superficie-suave text-sm font-semibold text-tinta-suave">
             <tr>
-              <th className="px-4 py-3">Folio / Tipo</th>
+              <th className="px-4 py-3">Folio</th>
+              <th className="px-4 py-3">Incidencia</th>
               <th className="px-4 py-3">Fecha</th>
               <th className="px-4 py-3">Prioridad</th>
               <th className="px-4 py-3">Estado</th>
@@ -307,8 +308,9 @@ export function PestanaIncidencias({
                 id={`incidencia-${i.id}`}
                 className={i.id === resaltada ? 'bg-marca-50 ring-2 ring-inset ring-marca-500' : i.estatus === 'abierta' ? 'bg-marca-50/60' : ''}
               >
+                <td className="whitespace-nowrap px-4 py-3 font-bold">{i.folio ?? 'Sin folio'}</td>
                 <td className="px-4 py-3">
-                  <span className="font-bold">{i.folio ?? 'Sin folio'}</span> · {i.tipo ?? 'Incidencia'}
+                  {i.tipo ?? 'Incidencia'}
                   {i.ultimoSeguimientoTexto && (
                     <span className="block max-w-[360px] truncate text-sm text-tinta-suave">{i.ultimoSeguimientoTexto}</span>
                   )}

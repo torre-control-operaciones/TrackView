@@ -15,6 +15,7 @@ import { resumirIncidencias } from '../reglas';
 import { siniestroValido } from '../analisis.service';
 import { generarConGemini, type MensajeGemini } from './gemini';
 import { calcularAgregadosPatrones, detectarPatrones, patronesEnCache, type ResultadoPatrones } from './patrones.service';
+import { formatearNombreOperador } from '@/lib/utils/nombres';
 
 /**
  * Asistente IA global: arma una fotografía en tiempo real de ambos proyectos
@@ -52,7 +53,7 @@ function inc(i: IncidenciaCruzada) {
     estado: i.estadoVisual,
     area: i.areaEscalamiento ?? 'Sin asignar',
     unidad: corto(i.unidad, 20),
-    operador: corto(i.operadorFicha?.nombre ?? i.operador, 60),
+    operador: corto(formatearNombreOperador(i.operadorFicha?.nombre ?? i.operador), 60),
     noEmpleado: i.noEmpleado ?? undefined,
     ubicacion: corto(i.ubicacion, 80),
     alerta: i.alerta?.texto,
@@ -83,7 +84,7 @@ function estadoLicencia(o: Operador, hoy: number): string | undefined {
 
 function operador(o: Operador, hoy: number, eco?: string) {
   return {
-    noEmpleado: o.noEmpleado, nombre: o.nombre, estatus: o.estatus,
+    noEmpleado: o.noEmpleado, nombre: formatearNombreOperador(o.nombre) ?? o.nombre, estatus: o.estatus,
     vigenciaLicencia: o.vigenciaLicencia ?? undefined, alertaLicencia: estadoLicencia(o, hoy),
     antiguedad: o.antiguedad ?? undefined, unidadAsignada: eco
   };
@@ -218,7 +219,7 @@ async function construirContexto(s: Sesion, pregunta: string, historial: string)
       vencidos: pendientes.filter((m) => m.estado === 'Vencido').length,
       reposiciones: material.v.filter((m) => m.estado === 'Reposición').length,
       pendientes: pendientes.slice(0, 60).map((m) => ({
-        operador: corto(m.operador, 60), noEmpleado: m.noEmpleado ?? undefined, material: corto(m.material, 60),
+        operador: corto(formatearNombreOperador(m.operador), 60), noEmpleado: m.noEmpleado ?? undefined, material: corto(m.material, 60),
         fechaPrestamo: m.fechaPrestamo ?? undefined, devolucionPrevista: m.fechaPrevistaDevolucion ?? undefined, estado: m.estado
       }))
     };

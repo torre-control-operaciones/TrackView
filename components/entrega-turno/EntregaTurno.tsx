@@ -13,6 +13,7 @@ import { fechaHoraOperacion } from '@/lib/utils/formato';
 import type { BorradorEntrega } from '@/lib/services/entregas-turno.service';
 import type { EntregaTurno as FilaEntrega } from '@/lib/types/dominio';
 import type { Turno } from '@/lib/types/operacion';
+import { formatearNombreOperador } from '@/lib/utils/nombres';
 
 const TURNOS: Turno[] = ['Matutino', 'Vespertino', 'Nocturno'];
 const siguiente = (t: Turno): Turno => TURNOS[(TURNOS.indexOf(t) + 1) % TURNOS.length];
@@ -190,7 +191,7 @@ export function EntregaTurno({ borrador, incidencias, entregas, usuario, puedeEd
                             key={f}
                             type="button"
                             onClick={() => setAbierta(inc)}
-                            title={[inc.tipo, inc.operador, inc.unidad].filter(Boolean).join(' · ')}
+                            title={[inc.tipo, formatearNombreOperador(inc.operador), inc.unidad].filter(Boolean).join(' · ')}
                             className="rounded-md bg-marca-50 px-2.5 py-1 text-[13.5px] font-semibold text-marca-500 transition-colors hover:bg-marca-100 focus-visible:outline-2 focus-visible:outline-marca-500"
                           >
                             {inc.folio ?? 'Sin folio'}

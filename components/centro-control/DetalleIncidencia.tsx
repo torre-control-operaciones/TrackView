@@ -7,6 +7,7 @@ import type { TipoAlerta } from '@/lib/types/dominio';
 import { Pildora, tonoAlerta, tonoEstado } from './Pildoras';
 import { PanelSeguimiento } from './PanelSeguimiento';
 import type { IncidenciaConAlerta } from './CentroControl';
+import { formatearNombreOperador } from '@/lib/utils/nombres';
 
 const CAJA_ALERTA: Record<TipoAlerta, { caja: string; titulo: string; texto: string; encabezado: string }> = {
   por_vencer: {
@@ -89,7 +90,7 @@ export function DetalleIncidencia({ incidencia: i, ahora, puedeEditar, versionDa
 
         <p className="mt-2 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[13.5px]">
           <User className="size-4 shrink-0 text-tinta-suave" strokeWidth={1.75} aria-hidden />
-          <span>{i.operador ?? 'Operador sin registrar'}</span>
+          <span>{formatearNombreOperador(i.operador) ?? 'Operador sin registrar'}</span>
           {i.unidad && <><span className="text-tinta-suave">·</span><span>{i.unidad}</span></>}
         </p>
 

@@ -13,6 +13,7 @@ import { ModalContacto, ModalDevolucion, ModalPrestamo, ModalSeguimiento, ModalV
 import {
   PestanaBitacora, PestanaDatos, PestanaEvaluacion, PestanaIncidencias, PestanaMaterial, PestanaResumen, PestanaViajes
 } from './Pestanas';
+import { formatearNombreOperador } from '@/lib/utils/nombres';
 
 const TABLAS_TIEMPO_REAL = ['INCIDENCIAS', 'SEGUIMIENTOS', 'bitacora_eventos', 'viajes'] as const;
 const sinAccion = () => {};
@@ -100,7 +101,7 @@ export function Ficha360Operador({
             </Link>
             <p className="mt-2 text-[26px] font-bold leading-tight tracking-tight">Ficha 360 del operador</p>
             <h1 className="text-[26px] font-bold leading-tight tracking-tight">
-              {operador.nombre} · <span title={`NO. EMPLEADO ${operador.noEmpleado}`}>{etiqueta}</span>
+              {formatearNombreOperador(operador.nombre)} · <span title={`NO. EMPLEADO ${operador.noEmpleado}`}>{etiqueta}</span>
             </h1>
             <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-[16px]">
               <span className="inline-flex items-center gap-2"><Truck className="size-5 text-tinta-suave" aria-hidden /> Unidad: {unidad ?? 'sin asignar'}</span>

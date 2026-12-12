@@ -9,6 +9,7 @@ import { PanelSeguimiento } from '@/components/centro-control/PanelSeguimiento';
 import { fechaHoraCompletaOperacion } from '@/lib/utils/formato';
 import type { TipoAlerta } from '@/lib/types/dominio';
 import { tonoEstadoModulo, type IncidenciaModulo } from './estado';
+import { formatearNombreOperador } from '@/lib/utils/nombres';
 
 /** Caja "estado del tiempo de seguimiento" según la alerta calculada. */
 const CAJA_TIEMPO: Record<TipoAlerta, { caja: string; titulo: string; encabezado: string; pildora: string }> = {
@@ -187,7 +188,7 @@ export function DetalleIncidenciaModulo({ incidencia: i, vencidas, puedeEditar, 
         <ul className="mt-2 flex flex-wrap items-center gap-y-1 text-[13.5px] [&>li+li]:ml-2.5 [&>li+li]:border-l [&>li+li]:border-borde [&>li+li]:pl-2.5">
           <li className="flex items-center gap-2">
             <UserRound className="size-4 shrink-0 text-tinta-suave" strokeWidth={1.75} aria-hidden />
-            {i.operador ?? 'Operador sin registrar'}
+            {formatearNombreOperador(i.operador) ?? 'Operador sin registrar'}
           </li>
           {i.unidad && (
             <li className="flex items-center gap-2">

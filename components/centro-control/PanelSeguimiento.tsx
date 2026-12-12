@@ -10,6 +10,7 @@ import { alertaSeguimiento } from '@/lib/services/reglas';
 import type { Seguimiento } from '@/lib/types/dominio';
 import { Pildora, tonoAlerta, tonoEstado, tonoPrioridad } from './Pildoras';
 import type { IncidenciaCentro } from './tipos';
+import { formatearNombreOperador } from '@/lib/utils/nombres';
 
 /**
  * Historial de SEGUIMIENTOS de la incidencia + alta de una actualización.
@@ -172,7 +173,7 @@ function Resumen({ incidencia: i }: { incidencia: IncidenciaCentro }) {
       </div>
       <p className="flex items-center gap-2 text-[14px]">
         <User className="size-4 shrink-0 text-tinta-suave" aria-hidden />
-        {[i.operador ?? 'Operador sin registrar', i.unidad].filter(Boolean).join(' · ')}
+        {[formatearNombreOperador(i.operador) ?? 'Operador sin registrar', i.unidad].filter(Boolean).join(' · ')}
       </p>
       <p className="flex items-center gap-2 text-[14px]">
         <Settings className="size-4 shrink-0 text-tinta-suave" aria-hidden />

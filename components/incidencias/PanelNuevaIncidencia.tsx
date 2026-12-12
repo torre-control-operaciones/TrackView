@@ -11,6 +11,7 @@ import {
 import {
   OPCIONES_CONTESTO, coincideOperador, normalizarBusqueda, type CatalogosNuevaIncidencia, type OpcionContesto, type OperadorIncidencia
 } from '@/lib/types/bitacoras';
+import { formatearNombreOperador } from '@/lib/utils/nombres';
 
 /**
  * Formulario deslizable "Nueva incidencia" (referencia 10). Reutilizable desde
@@ -249,7 +250,7 @@ function Formulario({
             <div className="min-w-0 flex-1">
               {operador ? (
                 <>
-                  <p className="truncate text-xl font-bold">{operador.nombre} · {operador.etiqueta}</p>
+                  <p className="truncate text-xl font-bold">{formatearNombreOperador(operador.nombre)} · {operador.etiqueta}</p>
                   <div className="mt-2 flex flex-wrap gap-2 text-sm">
                     <span className="inline-flex items-center gap-1.5 rounded-full border border-borde bg-superficie px-3 py-1">
                       <Truck className="size-4 text-tinta-suave" aria-hidden /> Unidad {operador.unidad ?? 'sin asignar'}
@@ -298,7 +299,7 @@ function Formulario({
                       onClick={() => elegirOperador(o)}
                       className="flex w-full items-center justify-between gap-3 px-3 py-2 text-left text-sm hover:bg-marca-50"
                     >
-                      <span className="truncate font-semibold">{o.nombre} · {o.etiqueta}</span>
+                      <span className="truncate font-semibold">{formatearNombreOperador(o.nombre)} · {o.etiqueta}</span>
                       <span className="shrink-0 text-xs text-tinta-suave">{[o.unidad, o.viaje].filter(Boolean).join(' · ')}</span>
                     </button>
                   </li>

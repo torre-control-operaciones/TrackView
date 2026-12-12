@@ -9,6 +9,7 @@ import type { AlertaSeguimiento } from '@/lib/types/dominio';
 import { Pildora, tonoAlerta, tonoEstado, tonoPrioridad } from './Pildoras';
 import { DetalleIncidencia } from './DetalleIncidencia';
 import type { FiltroRapido, IncidenciaCentro } from './tipos';
+import { formatearNombreOperador } from '@/lib/utils/nombres';
 
 export type IncidenciaConAlerta = IncidenciaCentro & { alerta: AlertaSeguimiento | null };
 
@@ -155,7 +156,7 @@ export function CentroControl({ incidencias, areas, generadoEn, puedeEditar }: P
       if ((filtro === 'por_vencer' || filtro === 'vencido') && i.alerta?.tipo !== filtro) return false;
       if (area === SIN_AREA ? i.areaEscalamiento : area && i.areaEscalamiento !== area) return false;
       if (prioridad && i.prioridad !== prioridad) return false;
-      if (q && ![i.folio, i.operador, i.unidad, i.tipo].some((v) => (v ?? '').toUpperCase().includes(q))) return false;
+      if (q && ![i.folio, i.operador, formatearNombreOperador(i.operador), i.unidad, i.tipo].some((v) => (v ?? '').toUpperCase().includes(q))) return false;
       return true;
     });
   }, [conAlerta, filtro, busqueda, area, prioridad]);
@@ -207,18 +208,8 @@ export function CentroControl({ incidencias, areas, generadoEn, puedeEditar }: P
       <div className="mt-4 grid flex-1 grid-cols-1 gap-2.5 lg:grid-cols-[minmax(0,1fr)_300px] xl:grid-cols-[minmax(0,1fr)_338px]">
         {/* Columna principal */}
         <div className="flex min-w-0 flex-col">
-          {/* Barra de filtros: Todas + buscador + selectores */}
+          {/* Barra de filtros: buscador + selectores (el filtro de KPI se quita pulsando de nuevo la tarjeta) */}
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2.5">
-            <button
-              type="button"
-              onClick={() => setFiltro('todas')}
-              aria-pressed={filtro === 'todas'}
-              className={`h-10 rounded-lg px-6 text-[16px] font-medium transition-colors ${
-                filtro === 'todas' ? 'bg-marca-500 text-white' : 'bg-neutro-pildora text-neutro-texto hover:bg-borde'
-              }`}
-            >
-              Todas
-            </button>
             <label className="relative min-w-[220px] flex-1 basis-[250px]">
               <span className="sr-only">Buscar operador, unidad o folio</span>
               <Search className="pointer-events-none absolute left-3.5 top-1/2 size-5 -translate-y-1/2 text-tinta" aria-hidden />
@@ -242,11 +233,13 @@ export function CentroControl({ incidencias, areas, generadoEn, puedeEditar }: P
           {/* Tabla */}
           <div className="mt-4 min-h-[320px] flex-1 overflow-hidden rounded-[10px] border border-borde bg-superficie shadow-[0_1px_3px_rgba(6,18,36,0.05)]">
             <div className="h-full overflow-x-auto">
-              <table className="w-full min-w-[640px] border-collapse text-left text-[13px] tracking-[-0.01em]">
+              <table className="w-full min-w-[760px] border-collapse text-left text-[13px] tracking-[-0.01em]">
                 <thead>
                   <tr className="h-[47px] border-b border-borde bg-superficie-suave text-[13px] font-medium text-tinta">
-                    <th scope="col" className="pl-3 pr-1.5 font-medium">Folio / Incidencia</th>
-                    <th scope="col" className="px-1 font-medium">Operador / Unidad</th>
+                    <th scope="col" className="pl-3 pr-1.5 font-medium">Folio</th>
+                    <th scope="col" className="px-1 font-medium">Incidencia</th>
+                    <th scope="col" className="px-1 font-medium">Operador</th>
+                    <th scope="col" className="px-1 font-medium">Unidad</th>
                     <th scope="col" className="px-1 font-medium">Área</th>
                     <th scope="col" className="px-1 text-center font-medium">Prioridad</th>
                     <th scope="col" className="px-1 text-center font-medium">Estado</th>
@@ -269,13 +262,10 @@ export function CentroControl({ incidencias, areas, generadoEn, puedeEditar }: P
                           activa ? 'bg-marca-100' : 'hover:bg-superficie-suave'
                         }`}
                       >
-                        <td className="whitespace-nowrap pl-3 pr-1.5">
-                          <span className="font-bold">{i.folio ?? 'Sin folio'}</span>
-                          {i.tipo && <span> · {i.tipo}</span>}
-                        </td>
-                        <td className="whitespace-nowrap px-1">
-                          {[i.operador, i.unidad].filter(Boolean).join(' · ') || '—'}
-                        </td>
+                        <td className="whitespace-nowrap pl-3 pr-1.5 font-bold">{i.folio ?? 'Sin folio'}</td>
+                        <td className="whitespace-nowrap px-1">{i.tipo ?? '—'}</td>
+                        <td className="whitespace-nowrap px-1">{formatearNombreOperador(i.operador) ?? '—'}</td>
+                        <td className="whitespace-nowrap px-1">{i.unidad ?? '—'}</td>
                         <td className="whitespace-nowrap px-1">{i.areaEscalamiento ?? 'Sin asignar'}</td>
                         <td className="px-1 text-center"><Pildora tono={tonoPrioridad[i.prioridad]}>{i.prioridad}</Pildora></td>
                         <td className="px-1 text-center"><Pildora tono={tonoEstado[i.estadoVisual]}>{i.estadoVisual}</Pildora></td>
@@ -289,7 +279,7 @@ export function CentroControl({ incidencias, areas, generadoEn, puedeEditar }: P
                   })}
                   {!visibles.length && (
                     <tr>
-                      <td colSpan={6} className="px-4 py-14 text-center text-tinta-suave">
+                      <td colSpan={8} className="px-4 py-14 text-center text-tinta-suave">
                         {incidencias.length ? 'Ninguna incidencia coincide con los filtros.' : 'No hay incidencias abiertas.'}
                       </td>
                     </tr>

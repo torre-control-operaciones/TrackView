@@ -10,6 +10,7 @@ import {
 import { PanelNuevaIncidencia } from '@/components/incidencias/PanelNuevaIncidencia';
 import { IndicadorVivo, useTiempoReal } from '@/components/tiempo-real/TiempoReal';
 import { usePermisos } from '@/components/layout/SesionCliente';
+import { formatearNombreOperador } from '@/lib/utils/nombres';
 
 /** Cambios que alteran KPIs, estados, unidades o viajes de la tabla. */
 const TABLAS_TIEMPO_REAL = ['INCIDENCIAS', 'SEGUIMIENTOS', 'bitacora_eventos', 'viajes'] as const;
@@ -125,7 +126,7 @@ export function TablaBitacoras({ tablero, catalogos }: { tablero: TableroBitacor
                       href={rutaFicha360(f.noEmpleado)}
                       className="font-semibold text-tinta decoration-marca-500 underline-offset-2 hover:text-marca-500 hover:underline"
                     >
-                      {f.nombre} · {f.etiqueta}
+                      {formatearNombreOperador(f.nombre)} · {f.etiqueta}
                     </Link>
                   </td>
                   <td className="px-3 py-3 whitespace-nowrap">{f.unidad ?? <Vacio />}</td>
