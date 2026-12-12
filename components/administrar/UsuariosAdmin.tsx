@@ -10,9 +10,14 @@ import {
   claseBotonSecundario, claseCampo, claseTd, claseTh, useAccionAdmin
 } from './comunes';
 
-const ROLES_TOTALES = new Set(['desarrollador', 'admin']);
 
-export function UsuariosAdmin({ usuarios, miId, soyTotal }: { usuarios: UsuarioAdmin[]; miId: string; soyTotal: boolean }) {
+/**
+ * La lista ya llega filtrada desde el servidor: un perfil que no es
+ * Desarrollador nunca recibe las cuentas Desarrollador.
+ */
+export function UsuariosAdmin({ usuarios, miId, soyTotal, soyDesarrollador }: {
+  usuarios: UsuarioAdmin[]; miId: string; soyTotal: boolean; soyDesarrollador: boolean;
+}) {
   const [editando, setEditando] = useState<UsuarioAdmin | 'nuevo' | null>(null);
   const { error, pendiente, ejecutar } = useAccionAdmin();
   const [enCurso, setEnCurso] = useState<string | null>(null);
@@ -97,14 +102,15 @@ export function UsuariosAdmin({ usuarios, miId, soyTotal }: { usuarios: UsuarioA
       <FormularioUsuario
         usuario={editando}
         soyTotal={soyTotal}
+        soyDesarrollador={soyDesarrollador}
         onCerrar={() => setEditando(null)}
       />
     </Tarjeta>
   );
 }
 
-function FormularioUsuario({ usuario, soyTotal, onCerrar }: {
-  usuario: UsuarioAdmin | 'nuevo' | null; soyTotal: boolean; onCerrar: () => void;
+function FormularioUsuario({ usuario, soyTotal, soyDesarrollador, onCerrar }: {
+  usuario: UsuarioAdmin | 'nuevo' | null; soyTotal: boolean; soyDesarrollador: boolean; onCerrar: () => void;
 }) {
   const ids = useId();
   const nuevo = usuario === 'nuevo';
@@ -116,7 +122,9 @@ function FormularioUsuario({ usuario, soyTotal, onCerrar }: {
   const [previo, setPrevio] = useState(usuario);
   if (usuario !== previo) { setPrevio(usuario); setError(null); setVerClave(false); }
 
-  const roles = ROLES_USUARIO.filter((r) => soyTotal || !ROLES_TOTALES.has(r));
+  // Desarrollador solo lo asigna otro Desarrollador; Administrador, un perfil de acceso total.
+  const roles = ROLES_USUARIO.filter((r) =>
+    r === 'desarrollador' ? soyDesarrollador : r === 'admin' ? soyTotal : true);
 
   function guardar(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();

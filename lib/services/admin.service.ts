@@ -3,7 +3,7 @@ import 'server-only';
 import type { PostgrestError } from '@supabase/supabase-js';
 import { crearAdminOperacion } from '@/lib/supabase/operacion';
 import { normalizarPerfil } from '@/lib/auth/perfil';
-import { CLAVE_ADMINISTRAR, MODULOS_APP, esRolTotal, modulosPermitidos } from '@/lib/auth/modulos';
+import { CLAVE_ADMINISTRAR, MODULOS_APP, esDesarrollador, esRolTotal, modulosPermitidos } from '@/lib/auth/modulos';
 import { ErrorServicio, TABLAS, verificar } from './base';
 import { requerirContexto, type Contexto } from './contexto';
 import { CACHE, invalidarCache } from './cache';
@@ -116,10 +116,16 @@ function aUsuarioAdmin(p: ReturnType<typeof normalizarPerfil>): UsuarioAdmin {
   };
 }
 
-/** Usuarios registrados en "PERFILES" (sin contraseñas). */
+/**
+ * Usuarios registrados en "PERFILES" (sin contraseñas). Las cuentas con rol
+ * Desarrollador solo las ve otro Desarrollador: para cualquier otro perfil se
+ * excluyen por completo de la respuesta.
+ */
 export async function listarUsuarios(): Promise<UsuarioAdmin[]> {
-  await contextoAdmin();
+  const ctx = await contextoAdmin();
+  const veDesarrolladores = esDesarrollador(ctx.sesion.rol);
   return (await leerPerfiles())
+    .filter((p) => veDesarrolladores || !esDesarrollador(p.rol))
     .map(aUsuarioAdmin)
     .sort((a, b) => Number(b.activo) - Number(a.activo) || a.nombre.localeCompare(b.nombre, 'es'));
 }
@@ -151,19 +157,37 @@ function seccionesDe(claves: unknown): { secciones: string[]; administrar: boole
   return { secciones: modulos.map((m) => m.nombre), administrar: set.has(CLAVE_ADMINISTRAR) };
 }
 
-/** Solo un rol desarrollador/admin puede otorgar o tocar un rol desarrollador/admin. */
+/**
+ * - Rol Desarrollador: solo otro Desarrollador puede verlo, crearlo, asignarlo,
+ *   editarlo, cambiar su contraseña o permisos y darlo de baja (403 si no).
+ * - Rol Administrador: solo un Desarrollador o Administrador puede otorgarlo o tocarlo.
+ */
 function exigirRolTotal(ctx: Contexto, rolDestino: string | null | undefined, accion: string) {
-  if (esRolTotal(rolDestino) && !esRolTotal(ctx.sesion.rol)) {
-    throw new ErrorServicio('SIN_PERMISO', `Solo un perfil Desarrollador puede ${accion} un usuario con rol Desarrollador o Administrador.`);
+  if (esDesarrollador(rolDestino) && !esDesarrollador(ctx.sesion.rol)) {
+    throw new ErrorServicio('SIN_PERMISO', 'No tienes permiso para realizar esta operación.');
   }
+  if (esRolTotal(rolDestino) && !esRolTotal(ctx.sesion.rol)) {
+    throw new ErrorServicio('SIN_PERMISO', `Solo un perfil Desarrollador puede ${accion} un usuario con rol Administrador.`);
+  }
+}
+
+/** Perfil objetivo; la cuenta Desarrollador es intocable para cualquier otro rol (403). */
+async function perfilObjetivo(ctx: Contexto, id: string) {
+  const perfiles = await leerPerfiles();
+  const actual = perfiles.find((p) => p.id === id);
+  if (!actual) throw new ErrorServicio('NO_ENCONTRADO', 'El usuario no existe.');
+  if (esDesarrollador(actual.rol) && !esDesarrollador(ctx.sesion.rol)) {
+    throw new ErrorServicio('SIN_PERMISO', 'No tienes permiso para realizar esta operación.');
+  }
+  return { perfiles, actual };
 }
 
 function duplicado(perfiles: ReturnType<typeof normalizarPerfil>[], usuario: string, email: string, excepto?: string) {
   const otros = perfiles.filter((p) => p.id !== excepto);
   if (otros.some((p) => p.usuario?.trim().toUpperCase() === usuario)) {
-    throw new ErrorServicio('DATOS_INVALIDOS', `El usuario ${usuario} ya existe.`);
+    throw new ErrorServicio('DATOS_INVALIDOS', 'Ese usuario no está disponible. Elige otro.');
   }
-  if (otros.some((p) => p.email === email)) throw new ErrorServicio('DATOS_INVALIDOS', `El correo ${email} ya está registrado.`);
+  if (otros.some((p) => p.email === email)) throw new ErrorServicio('DATOS_INVALIDOS', 'Ese correo no está disponible. Usa otro.');
 }
 
 /**
@@ -228,9 +252,7 @@ export async function crearUsuario(d: DatosUsuario): Promise<UsuarioAdmin> {
 /** Edita datos y rol (y, si se indica, la contraseña). Sincroniza el correo en Auth. */
 export async function editarUsuario(id: string, d: DatosUsuario): Promise<void> {
   const ctx = await contextoAdmin();
-  const perfiles = await leerPerfiles();
-  const actual = perfiles.find((p) => p.id === id);
-  if (!actual) throw new ErrorServicio('NO_ENCONTRADO', 'El usuario no existe.');
+  const { perfiles, actual } = await perfilObjetivo(ctx, id);
   const v = validarUsuario(d, false);
   exigirRolTotal(ctx, actual.rol, 'editar');
   exigirRolTotal(ctx, v.rol, 'asignar el rol a');
@@ -268,8 +290,7 @@ export async function editarUsuario(id: string, d: DatosUsuario): Promise<void> 
  */
 export async function cambiarEstatusUsuario(id: string, activo: boolean): Promise<void> {
   const ctx = await contextoAdmin();
-  const actual = (await leerPerfiles()).find((p) => p.id === id);
-  if (!actual) throw new ErrorServicio('NO_ENCONTRADO', 'El usuario no existe.');
+  const { actual } = await perfilObjetivo(ctx, id);
   if (!activo) {
     if (id === ctx.sesion.usuarioId) throw new ErrorServicio('DATOS_INVALIDOS', 'No puedes darte de baja a ti mismo.');
     if (esRolTotal(actual.rol)) {
@@ -293,8 +314,7 @@ export async function cambiarEstatusUsuario(id: string, activo: boolean): Promis
 /** Matriz de acceso: guarda los módulos visibles en "PERFILES".secciones. */
 export async function guardarSecciones(id: string, modulos: string[]): Promise<void> {
   const ctx = await contextoAdmin();
-  const actual = (await leerPerfiles()).find((p) => p.id === id);
-  if (!actual) throw new ErrorServicio('NO_ENCONTRADO', 'El usuario no existe.');
+  const { actual } = await perfilObjetivo(ctx, id);
   if (esRolTotal(actual.rol)) {
     throw new ErrorServicio('DATOS_INVALIDOS', 'El rol Desarrollador / Administrador ve todos los módulos siempre.');
   }

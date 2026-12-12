@@ -39,6 +39,11 @@ export function esRolTotal(rol: string | null | undefined): boolean {
   return !!rol && ROLES_TOTALES.has(llave(rol));
 }
 
+/** rol = 'desarrollador': cuenta protegida, invisible para cualquier otro rol en Administrar. */
+export function esDesarrollador(rol: string | null | undefined): boolean {
+  return !!rol && llave(rol) === 'desarrollador';
+}
+
 export interface AccesoSecciones {
   /** null = sin configurar (todos los módulos operativos); [] = ninguno. */
   secciones: string[] | null;

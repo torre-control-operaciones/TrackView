@@ -1,6 +1,6 @@
 import { redirect } from 'next/navigation';
 import { listarEstadosConfigurados, listarTiposIncidencia, listarUsuarios, obtenerSesion } from '@/lib/services';
-import { MODULOS_APP, RUTA_INICIO, esRolTotal } from '@/lib/auth/modulos';
+import { MODULOS_APP, RUTA_INICIO, esDesarrollador, esRolTotal } from '@/lib/auth/modulos';
 import { PestanaEnlace } from '@/components/analisis/PestanaEnlace';
 import { UsuariosAdmin } from '@/components/administrar/UsuariosAdmin';
 import { MatrizAcceso } from '@/components/administrar/MatrizAcceso';
@@ -56,7 +56,12 @@ export default async function Administrar({ searchParams }: { searchParams: Busq
 
       <div className="mt-5">
         {pestana === 'usuarios' && (
-          <UsuariosAdmin usuarios={usuarios} miId={sesion.usuarioId} soyTotal={esRolTotal(sesion.rol)} />
+          <UsuariosAdmin
+            usuarios={usuarios}
+            miId={sesion.usuarioId}
+            soyTotal={esRolTotal(sesion.rol)}
+            soyDesarrollador={esDesarrollador(sesion.rol)}
+          />
         )}
         {pestana === 'acceso' && (
           <MatrizAcceso
