@@ -16,7 +16,8 @@ import { COLORES, formatear } from './formato';
 import { Panel } from './Desglose';
 
 const COLOR_EXCESO = '#dc0000';
-const ALTO_MAPA = 600;
+/** Alto del mapa a todo el ancho en escritorio (lg+); en móvil, más bajo. */
+const ALTO_MAPA = 520;
 const ALTO_MAPA_MOVIL = 380;
 
 function useAltoMapa() {
@@ -45,9 +46,9 @@ export function VelocidadInteractiva({ puntos, marcadores, sinCoordenadas, topRe
   const elegido = (tipo: 'operador' | 'sitio') => (filtro?.tipo === tipo ? filtro.etiqueta : null);
 
   const mapa = useMemo(() => {
-    if (!filtro) return { puntos, marcadores, sinCoordenadas };
+    if (!filtro) return { puntos, marcadores, sinCoordenadas, criticos: marcadores.length };
     const sel = (filtro.tipo === 'operador' ? porOperador : porSitio)[filtro.etiqueta];
-    return sel ?? { puntos: [], marcadores: [], sinCoordenadas: 0 };
+    return sel ?? { puntos: [], marcadores: [], sinCoordenadas: 0, criticos: 0 };
   }, [filtro, puntos, marcadores, sinCoordenadas, porOperador, porSitio]);
 
   const sitios = useMemo(() => topSitios.map((s) => ({ etiqueta: s.etiqueta, valor: s.valor, extra: s.criticos })), [topSitios]);
@@ -57,7 +58,8 @@ export function VelocidadInteractiva({ puntos, marcadores, sinCoordenadas, topRe
     <>
       <MapPinned className="mr-1 inline size-4" aria-hidden />
       {filtro ? (filtro.tipo === 'operador' ? 'Eventos del operador seleccionado' : 'Eventos del tramo seleccionado') : 'Calor con Latitud/Longitud de todos los eventos'}
-      {' · '}<b className="text-critico-texto">● rojo: excesos &gt; {UMBRAL_VELOCIDAD} km/h</b> (clic para ver detalle)
+      {' · '}<b className="text-critico-texto">● rojo: excesos &gt; {UMBRAL_VELOCIDAD} km/h</b>
+      {filtro && <> · <b style={{ color: COLORES.marca }}>● azul: otros excesos</b></>} (clic para ver detalle)
       {mapa.sinCoordenadas ? ` · ${formatear(mapa.sinCoordenadas)} sin coordenadas` : ''}
     </>
   );
@@ -79,14 +81,16 @@ export function VelocidadInteractiva({ puntos, marcadores, sinCoordenadas, topRe
         </Panel>
       </div>
 
-      <Panel titulo="Mapa de calor y puntos críticos" detalle={detalleMapa}>
+      <Panel titulo="Mapa de calor y puntos críticos" detalle={detalleMapa} className="col-span-full w-full">
         {filtro && (
           <div className="mt-3 flex flex-wrap items-center gap-2">
             <span className="inline-flex items-center gap-1.5 rounded-full border border-marca-100 bg-marca-50 px-3 py-0.5 text-sm font-semibold text-tinta">
               <span className="size-2 rounded-full" style={{ background: COLOR_EXCESO }} aria-hidden />
               {filtro.tipo === 'operador' ? 'Operador' : 'Tramo'}: {filtro.etiqueta}
             </span>
-            <span className="text-sm text-tinta-suave">{formatear(mapa.marcadores.length)} excesos &gt; {UMBRAL_VELOCIDAD} km/h con coordenadas</span>
+            <span className="text-sm text-tinta-suave">
+              {formatear(mapa.marcadores.length)} excesos con coordenadas · {formatear(mapa.criticos)} &gt; {UMBRAL_VELOCIDAD} km/h
+            </span>
             <button type="button" onClick={() => setFiltro(null)}
               className="inline-flex items-center gap-1 rounded-full border border-borde px-3 py-0.5 text-sm text-tinta-suave hover:bg-superficie-suave hover:text-tinta">
               <X className="size-3.5" aria-hidden />Limpiar filtro
@@ -94,13 +98,13 @@ export function VelocidadInteractiva({ puntos, marcadores, sinCoordenadas, topRe
           </div>
         )}
         <div className="mt-3">
-          {filtro && !mapa.puntos.length ? (
+          {filtro && !mapa.marcadores.length ? (
             <div style={{ height: altoMapa }} className="flex items-center justify-center rounded-xl border border-dashed border-borde text-sm text-tinta-suave">
               Los eventos seleccionados no tienen coordenadas.
             </div>
           ) : (
             <MapaAnalisis puntos={mapa.puntos} marcadores={mapa.marcadores} colorMarcador={COLOR_EXCESO} alto={altoMapa}
-              maxZoomEncuadre={filtro ? 12 : 9} />
+              maxZoomEncuadre={filtro ? 14 : 9} margenEncuadre={filtro ? 0.05 : 0.08} />
           )}
         </div>
       </Panel>

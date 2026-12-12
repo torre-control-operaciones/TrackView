@@ -61,6 +61,15 @@ function Encuadre({ puntos, marcadores, maxZoom, alto, margen }: {
     const limites = new LatLngBounds(todos.map((p) => [p.lat, p.lng] as [number, number]));
     mapa.fitBounds(limites.pad(margen), { maxZoom, animate: false });
   }, [mapa, puntos, marcadores, maxZoom, alto, margen]);
+  // Si el contenedor cambia de tamaño (rejilla, ventana, pestaña), Leaflet debe volver a medirlo
+  // para pintar todos los mosaicos.
+  useEffect(() => {
+    const contenedor = mapa.getContainer();
+    const obs = new ResizeObserver(() => mapa.invalidateSize({ animate: false }));
+    obs.observe(contenedor);
+    const t = setTimeout(() => mapa.invalidateSize({ animate: false }), 200);
+    return () => { obs.disconnect(); clearTimeout(t); };
+  }, [mapa]);
   return null;
 }
 
@@ -80,10 +89,10 @@ export default function MapaCalor({ puntos, marcadores = [], colorMarcador = '#d
             key={`${m.lat},${m.lng},${i}`}
             center={[m.lat, m.lng]}
             radius={6}
-            pathOptions={{ color: '#ffffff', weight: 1.5, fillColor: colorMarcador, fillOpacity: 0.95 }}
+            pathOptions={{ color: '#ffffff', weight: 1.5, fillColor: m.color ?? colorMarcador, fillOpacity: 0.95 }}
           >
             <Popup>
-              <p style={{ margin: 0, fontWeight: 700, color: colorMarcador, fontSize: 15 }}>{m.titulo}</p>
+              <p style={{ margin: 0, fontWeight: 700, color: m.color ?? colorMarcador, fontSize: 15 }}>{m.titulo}</p>
               {m.lineas.map((l) => <p key={l} style={{ margin: '2px 0 0' }}>{l}</p>)}
             </Popup>
           </CircleMarker>

@@ -74,6 +74,8 @@ export interface MarcadorMapa {
   lng: number;
   titulo: string;
   lineas: string[];
+  /** Color propio del marcador (si no, el del mapa). */
+  color?: string;
 }
 
 export interface FilaRanking {
@@ -174,6 +176,12 @@ class Calor {
   }
   lista() { return [...this.mapa.values()]; }
 }
+
+const fechaHora = (t: number | null) => {
+  if (t === null) return '—';
+  const p = partesFecha(new Date(t));
+  return `${String(p.dia).padStart(2, '0')}/${String(p.mes).padStart(2, '0')}/${p.anio} ${p.hora}:${p.minuto}`;
+};
 
 const fechaCorta = (t: number | null) => {
   if (t === null) return '—';
@@ -543,9 +551,17 @@ export interface DatosVelocidad {
   porSitio: Record<string, SeleccionMapa>;
 }
 
-export interface SeleccionMapa { puntos: PuntoMapa[]; marcadores: MarcadorMapa[]; sinCoordenadas: number }
+export interface SeleccionMapa {
+  puntos: PuntoMapa[];
+  /** Todos sus eventos con coordenadas: rojos > umbral, azules el resto. */
+  marcadores: MarcadorMapa[];
+  sinCoordenadas: number;
+  criticos: number;
+}
 
 const MAX_MARCADORES = 1500;
+/** Azul de marca para los excesos por debajo del umbral crítico. */
+const COLOR_OTRO_EXCESO = '#0048f0';
 
 /** Estado y zona de un registro de Flota: columna "Estado" (si es un estado) o coordenadas. */
 function ubicacionFlota(x: FilaAnalisis, p: { lat: number; lng: number } | null) {
@@ -568,7 +584,7 @@ export async function analisisVelocidad(f: FiltrosOperativos): Promise<DatosVelo
   let total = 0, criticos = 0, suma = 0, conValor = 0, sinCoordenadas = 0;
   let maxima: DatosVelocidad['maxima'] = null;
   /** Eventos compactos para armar después el mapa de cada operador / sitio de los Top 10. */
-  const eventos: { op: string | null; sitio: string | null; p: { lat: number; lng: number } | null; marcador: (MarcadorMapa & { kmh: number }) | null }[] = [];
+  const eventos: { op: string | null; sitio: string | null; p: { lat: number; lng: number } | null; marcador: (MarcadorMapa & { kmh: number }) | null; critico: boolean }[] = [];
 
   for (const x of filas) {
     const t = fechaFlexible(campo(x, 'Fecha', 'fecha', 'Fecha Inicio', 'fecha_hora'));
@@ -587,7 +603,15 @@ export async function analisisVelocidad(f: FiltrosOperativos): Promise<DatosVelo
     const critico = kmh !== null && kmh > UMBRAL_VELOCIDAD;
 
     if (p) calor.sumar(p); else sinCoordenadas += 1;
-    const evento = { op: op?.nombre ?? null, sitio: sitio ? claveTexto(sitio) : null, p, marcador: null as (MarcadorMapa & { kmh: number }) | null };
+    const evento = {
+      op: op?.nombre ?? null, sitio: sitio ? claveTexto(sitio) : null, p, critico,
+      marcador: p ? {
+        lat: p.lat, lng: p.lng, kmh: kmh ?? 0,
+        titulo: kmh !== null ? `${Math.round(kmh)} km/h` : 'Exceso de velocidad',
+        lineas: [`Velocidad: ${kmh !== null ? `${Math.round(kmh)} km/h` : '—'}`, `Unidad: ${unidad}`, `Operador: ${op?.nombre ?? '—'}`, `Sitio: ${sitio ?? '—'}`, `Fecha y hora: ${fechaHora(t)}`],
+        ...(critico ? {} : { color: COLOR_OTRO_EXCESO })
+      } : null
+    };
     eventos.push(evento);
     reincidencia.sumar(op, 1, critico ? 1 : 0);
     if (sitio) {
@@ -604,14 +628,7 @@ export async function analisisVelocidad(f: FiltrosOperativos): Promise<DatosVelo
     }
     if (critico) {
       criticos += 1;
-      if (p) {
-        evento.marcador = {
-          lat: p.lat, lng: p.lng, kmh,
-          titulo: `${Math.round(kmh)} km/h`,
-          lineas: [`Operador: ${op?.nombre ?? '—'}`, `Unidad: ${unidad}`, `Sitio: ${sitio ?? '—'}`, `Fecha: ${fechaCorta(t)}`]
-        };
-        marcadores.push(evento.marcador);
-      }
+      if (evento.marcador) marcadores.push(evento.marcador);
     }
   }
 
@@ -621,22 +638,25 @@ export async function analisisVelocidad(f: FiltrosOperativos): Promise<DatosVelo
 
   /** Agrupa los eventos por la clave dada en el mapa de cada etiqueta seleccionable. */
   const seleccion = (claves: Map<string, string>, claveDe: (e: (typeof eventos)[number]) => string | null) => {
-    const acum = new Map<string, { calor: Calor; marcadores: (MarcadorMapa & { kmh: number })[]; sinCoordenadas: number }>();
+    const acum = new Map<string, { calor: Calor; marcadores: (MarcadorMapa & { kmh: number })[]; sinCoordenadas: number; criticos: number }>();
     for (const e of eventos) {
       const k = claveDe(e);
       const etiqueta = k ? claves.get(k) : undefined;
       if (!etiqueta) continue;
       let a = acum.get(etiqueta);
-      if (!a) acum.set(etiqueta, (a = { calor: new Calor(), marcadores: [], sinCoordenadas: 0 }));
+      if (!a) acum.set(etiqueta, (a = { calor: new Calor(), marcadores: [], sinCoordenadas: 0, criticos: 0 }));
       if (e.p) a.calor.sumar(e.p); else a.sinCoordenadas += 1;
       if (e.marcador) a.marcadores.push(e.marcador);
+      if (e.critico && e.marcador) a.criticos += 1;
     }
     const r: Record<string, SeleccionMapa> = {};
     for (const [etiqueta, a] of acum) {
       r[etiqueta] = {
         puntos: a.calor.lista(),
-        marcadores: a.marcadores.sort((x, y) => y.kmh - x.kmh).slice(0, MAX_MARCADORES).map(({ kmh: _k, ...m }) => m),
-        sinCoordenadas: a.sinCoordenadas
+        // Los más rápidos primero para el recorte; luego se invierte para que los rojos queden encima.
+        marcadores: a.marcadores.sort((x, y) => y.kmh - x.kmh).slice(0, MAX_MARCADORES).reverse().map(({ kmh: _k, ...m }) => m),
+        sinCoordenadas: a.sinCoordenadas,
+        criticos: a.criticos
       };
     }
     return r;
