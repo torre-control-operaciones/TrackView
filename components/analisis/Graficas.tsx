@@ -37,8 +37,11 @@ const TOOLTIP = {
   extraCssText: 'box-shadow: 0 6px 20px rgba(6,18,36,.12); border-radius: 10px;'
 };
 
-function Grafica({ opcion, alto = 300, vacio, hayDatos = true }: {
+type Evento = { componentType?: string; dataIndex?: number; value?: unknown };
+
+function Grafica({ opcion, alto = 300, vacio, hayDatos = true, onEvents }: {
   opcion: EChartsOption; alto?: number; vacio?: string; hayDatos?: boolean;
+  onEvents?: Record<string, (e: Evento) => void>;
 }) {
   if (!hayDatos) {
     return <p className="flex items-center justify-center text-center text-sm text-tinta-suave" style={{ height: alto }}>{vacio ?? 'Sin datos en el período.'}</p>;
@@ -51,6 +54,7 @@ function Grafica({ opcion, alto = 300, vacio, hayDatos = true }: {
       lazyUpdate
       style={{ height: alto, width: '100%' }}
       opts={{ renderer: 'canvas' }}
+      onEvents={onEvents}
     />
   );
 }
@@ -66,7 +70,8 @@ export interface DatoBarra {
 }
 
 export function BarrasHorizontales({
-  datos, formato = 'numero', color = COLORES.marca, desglose, nombreValor = 'Total', vacio, altoFila = 30
+  datos, formato = 'numero', color = COLORES.marca, desglose, nombreValor = 'Total', vacio, altoFila = 30,
+  onSeleccion, seleccionado
 }: {
   datos: DatoBarra[];
   formato?: Formato;
@@ -76,18 +81,32 @@ export function BarrasHorizontales({
   nombreValor?: string;
   vacio?: string;
   altoFila?: number;
+  /** Si se da, las barras (y sus etiquetas) son clicables y devuelven la etiqueta. */
+  onSeleccion?: (etiqueta: string) => void;
+  /** Etiqueta resaltada: el resto de las barras se atenúa. */
+  seleccionado?: string | null;
 }) {
   const etiquetas = datos.map((d) => d.etiqueta);
+  const hayActivo = !!seleccionado && etiquetas.includes(seleccionado);
+  const atenuar = (i: number) => (hayActivo && etiquetas[i] !== seleccionado ? 0.3 : 1);
+  const clic = onSeleccion
+    ? {
+        click: (e: Evento) => {
+          const etiqueta = e.componentType === 'yAxis' ? String(e.value ?? '') : etiquetas[e.dataIndex ?? -1];
+          if (etiqueta) onSeleccion(etiqueta);
+        }
+      }
+    : undefined;
   const corta = (s: string) => (s.length > 28 ? `${s.slice(0, 27)}…` : s);
   const series: EChartsOption['series'] = desglose
     ? [
         {
           name: desglose.resto, type: 'bar', stack: 't', barMaxWidth: 18, itemStyle: { color, borderRadius: [0, 0, 0, 0] },
-          data: datos.map((d) => d.valor - (d.extra ?? 0))
+          data: datos.map((d, i) => ({ value: d.valor - (d.extra ?? 0), itemStyle: { opacity: atenuar(i) } }))
         },
         {
           name: desglose.nombre, type: 'bar', stack: 't', barMaxWidth: 18, itemStyle: { color: desglose.color, borderRadius: [0, 6, 6, 0] },
-          data: datos.map((d) => d.extra ?? 0),
+          data: datos.map((d, i) => ({ value: d.extra ?? 0, itemStyle: { opacity: atenuar(i) } })),
           label: {
             show: true, position: 'right', color: COLORES.tinta, fontWeight: 600,
             formatter: (p) => formatear(datos[p.dataIndex]?.valor, formato)
@@ -98,7 +117,8 @@ export function BarrasHorizontales({
         {
           name: nombreValor, type: 'bar', barMaxWidth: 18, itemStyle: { color, borderRadius: [0, 6, 6, 0] },
           showBackground: true, backgroundStyle: { color: '#f1f4f9', borderRadius: [0, 6, 6, 0] },
-          data: datos.map((d) => d.valor),
+          data: datos.map((d, i) => ({ value: d.valor, itemStyle: { opacity: atenuar(i) } })),
+          cursor: onSeleccion ? 'pointer' : 'default',
           label: { show: true, position: 'right', color: COLORES.tinta, fontWeight: 600, formatter: (p) => formatear(Number(p.value), formato) }
         }
       ];
@@ -107,6 +127,7 @@ export function BarrasHorizontales({
       hayDatos={datos.length > 0}
       vacio={vacio}
       alto={Math.max(160, datos.length * altoFila + (desglose ? 60 : 30))}
+      onEvents={clic}
       opcion={{
         grid: { left: 8, right: 64, top: desglose ? 30 : 6, bottom: 6, containLabel: true },
         legend: desglose ? { top: 0, right: 0, itemWidth: 12, itemHeight: 12, textStyle: { color: COLORES.tintaSuave } } : undefined,
@@ -124,9 +145,13 @@ export function BarrasHorizontales({
         },
         xAxis: { type: 'value', show: false, max: (v) => v.max * 1.08 },
         yAxis: {
-          type: 'category', inverse: true, data: etiquetas,
+          type: 'category', inverse: true, data: etiquetas, triggerEvent: !!onSeleccion,
           axisLine: { show: false }, axisTick: { show: false },
-          axisLabel: { color: COLORES.tinta, fontSize: 12, formatter: corta }
+          axisLabel: {
+            fontSize: 12, formatter: (v: string) => (hayActivo && v === seleccionado ? `{activo|${corta(v)}}` : corta(v)),
+            color: (v?: string | number) => (hayActivo && v !== seleccionado ? COLORES.tintaSuave : COLORES.tinta),
+            rich: { activo: { fontSize: 12, fontWeight: 700, color: COLORES.tinta } }
+          }
         },
         series
       }}

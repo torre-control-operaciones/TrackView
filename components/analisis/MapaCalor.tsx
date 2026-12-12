@@ -20,6 +20,8 @@ export interface PropsMapa {
   marcadores?: MarcadorMapa[];
   colorMarcador?: string;
   alto?: number;
+  /** Zoom máximo al encuadrar los datos (más alto para ver ubicaciones exactas). */
+  maxZoomEncuadre?: number;
 }
 
 const CENTRO_MX: [number, number] = [23.6, -102.5];
@@ -42,18 +44,18 @@ function CapaCalor({ puntos }: { puntos: PuntoMapa[] }) {
   return null;
 }
 
-function Encuadre({ puntos, marcadores }: { puntos: PuntoMapa[]; marcadores: MarcadorMapa[] }) {
+function Encuadre({ puntos, marcadores, maxZoom }: { puntos: PuntoMapa[]; marcadores: MarcadorMapa[]; maxZoom: number }) {
   const mapa = useMap();
   useEffect(() => {
     const todos = [...puntos, ...marcadores];
     if (!todos.length) return;
     const limites = new LatLngBounds(todos.map((p) => [p.lat, p.lng] as [number, number]));
-    mapa.fitBounds(limites.pad(0.08), { maxZoom: 9, animate: false });
-  }, [mapa, puntos, marcadores]);
+    mapa.fitBounds(limites.pad(0.08), { maxZoom, animate: false });
+  }, [mapa, puntos, marcadores, maxZoom]);
   return null;
 }
 
-export default function MapaCalor({ puntos, marcadores = [], colorMarcador = '#dc0000', alto = 420 }: PropsMapa) {
+export default function MapaCalor({ puntos, marcadores = [], colorMarcador = '#dc0000', alto = 420, maxZoomEncuadre = 9 }: PropsMapa) {
   return (
     <div className="relative overflow-hidden rounded-xl border border-borde" style={{ height: alto }}>
       <MapContainer center={CENTRO_MX} zoom={5} minZoom={4} scrollWheelZoom={false} className="h-full w-full" attributionControl>
@@ -77,7 +79,7 @@ export default function MapaCalor({ puntos, marcadores = [], colorMarcador = '#d
             </Popup>
           </CircleMarker>
         ))}
-        <Encuadre puntos={puntos} marcadores={marcadores} />
+        <Encuadre puntos={puntos} marcadores={marcadores} maxZoom={maxZoomEncuadre} />
       </MapContainer>
       <div className="pointer-events-none absolute bottom-2 left-2 z-[400] rounded-lg bg-white/90 px-2.5 py-1.5 text-xs text-tinta-suave shadow-sm">
         <span className="mb-1 block font-semibold text-tinta">Concentración</span>

@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { unstable_rethrow } from 'next/navigation';
-import { Info, MapPinned } from 'lucide-react';
+import { Info } from 'lucide-react';
 import {
   DISTANCIA_CERCANA_M, ErrorServicio, META_VISIBILIDAD, PESTANAS_ANALISIS, SIN_AREA_ANALISIS, UMBRAL_VELOCIDAD, ZONAS,
   analisisCamaras, analisisEstadias, analisisIncidencias, analisisSeguimiento, analisisVelocidad,
@@ -13,6 +13,7 @@ import { FiltrosOperativos } from '@/components/analisis/FiltrosOperativos';
 import { HallazgosPatrones } from '@/components/analisis/HallazgosPatrones';
 import { SeguimientoEnVivo } from '@/components/analisis/SeguimientoEnVivo';
 import { MapaAnalisis } from '@/components/analisis/MapaAnalisis';
+import { EstadiasInteractivas } from '@/components/analisis/EstadiasInteractivas';
 import {
   BarrasAgrupadas, BarrasHorizontales, Dona, LineaTendencia, MatrizDiaHora, type DatoBarra
 } from '@/components/analisis/Graficas';
@@ -314,28 +315,8 @@ function VistaEstadias({ d }: { d: DatosEstadias }) {
         <Kpi titulo="En zona de riesgo" valor={formatear(d.riesgo.total)} detalle='"Tipo de Zona" marcada como riesgo' clase="border-borde bg-superficie" />
       </div>
 
-      <Panel titulo="Mapa de calor: estadías en zona de riesgo"
-        detalle={<><MapPinned className="mr-1 inline size-4" aria-hidden />Filtrado por &quot;Tipo de Zona&quot; de riesgo · ● naranja: estadía (clic para detalle){d.riesgo.sinCoordenadas ? ` · ${formatear(d.riesgo.sinCoordenadas)} sin coordenadas` : ''}</>}>
-        <div className="mt-3"><MapaAnalisis puntos={d.riesgo.puntos} marcadores={d.riesgo.marcadores} colorMarcador="#ea580c" alto={460} /></div>
-      </Panel>
-
-      <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
-        <Panel titulo="Estadías por Estado de la República" detalle="Columna Estado o, si no es un estado, por coordenadas">
-          <BarrasHorizontales datos={d.porEstado} nombreValor="Estadías" vacio="Sin estadías en el rango." altoFila={26} />
-        </Panel>
-        <Panel titulo="Top 10 operadores que más reinciden en detenerse" detalle="Conteo de estadías no autorizadas">
-          <BarrasHorizontales datos={aBarras(d.topReincidencia)} nombreValor="Estadías" vacio="Sin estadías." />
-        </Panel>
-      </div>
-
-      <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
-        <Panel titulo="Top 10 estadías más prolongadas" detalle='Mayor "Duracion (min)" por operador (h:mm)'>
-          <BarrasHorizontales datos={aBarras(d.topProlongadas)} nombreValor="Duración máxima" formato="hmm" color={COLORES.alerta} vacio="Sin duraciones registradas." />
-        </Panel>
-        <Panel titulo={`Top 10 reincidencias dentro de los primeros ${DISTANCIA_CERCANA_M} m`} detalle={`"Distancia al sitio (m)" < ${DISTANCIA_CERCANA_M}`}>
-          <BarrasHorizontales datos={aBarras(d.topCercanas)} nombreValor="Estadías" vacio={`Sin estadías a menos de ${DISTANCIA_CERCANA_M} m.`} />
-        </Panel>
-      </div>
+      <EstadiasInteractivas riesgo={d.riesgo} topReincidencia={d.topReincidencia} topProlongadas={d.topProlongadas}
+        topCercanas={d.topCercanas} porOperador={d.porOperador} porEstado={d.porEstado} distanciaCercana={DISTANCIA_CERCANA_M} />
     </>
   );
 }

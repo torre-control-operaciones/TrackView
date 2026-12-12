@@ -631,8 +631,15 @@ export interface DatosEstadias {
   topReincidencia: FilaRanking[];
   topProlongadas: FilaRanking[];
   topCercanas: FilaRanking[];
+  /**
+   * Estadías con coordenadas de cada operador que aparece en algún Top 10,
+   * indexadas por su nombre (FilaRanking.operador): el mapa las muestra al
+   * seleccionar la barra del operador.
+   */
+  porOperador: Record<string, MarcadorMapa[]>;
 }
 
+const MAX_MARCADORES_OPERADOR = 400;
 const RE_RIESGO = /riesgo|insegur|no\s*segur|peligros|zona\s*roja/;
 
 export async function analisisEstadias(f: FiltrosOperativos): Promise<DatosEstadias> {
@@ -709,6 +716,30 @@ export async function analisisEstadias(f: FiltrosOperativos): Promise<DatosEstad
     }
   }
 
+  const topReincidencia = reincidencia.top(10);
+  const topProlongadas = prolongadas.top(10);
+  const topCercanas = cercanas.top(10);
+  const seleccionables = new Set([...topReincidencia, ...topProlongadas, ...topCercanas].map((r) => r.operador));
+  const porOperador: Record<string, MarcadorMapa[]> = {};
+  for (const r of universo) {
+    const nombre = r.op?.nombre;
+    if (!nombre || !r.p || !seleccionables.has(nombre)) continue;
+    const lista = (porOperador[nombre] ??= []);
+    if (lista.length >= MAX_MARCADORES_OPERADOR) continue;
+    lista.push({
+      lat: r.p.lat, lng: r.p.lng,
+      titulo: r.noAut ? 'Estadía no autorizada' : 'Estadía',
+      lineas: [
+        `Operador: ${nombre}`,
+        `Duración: ${r.min === null ? '—' : `${Math.floor(Math.round(r.min) / 60)}:${String(Math.round(r.min) % 60).padStart(2, '0')} h`}`,
+        `Estado: ${nombreEstado(r.estado) ?? '—'}`,
+        `Distancia al sitio: ${r.distancia === null ? '—' : `${Math.round(r.distancia)} m`}`,
+        `Tipo de zona: ${textoCampo(campo(r.x, 'Tipo de Zona', 'tipo_zona', 'Zona')) ?? '—'}`,
+        `Fecha: ${fechaCorta(r.t)}`
+      ]
+    });
+  }
+
   return {
     disponible: ok,
     registradas: registros.length,
@@ -718,9 +749,10 @@ export async function analisisEstadias(f: FiltrosOperativos): Promise<DatosEstad
     estadoTop: conEstado[0] ?? null,
     riesgo: { puntos: calor.lista(), marcadores, total: totalRiesgo, sinCoordenadas: sinCoord },
     porEstado: porEstado.slice(0, 32),
-    topReincidencia: reincidencia.top(10),
-    topProlongadas: prolongadas.top(10),
-    topCercanas: cercanas.top(10)
+    topReincidencia,
+    topProlongadas,
+    topCercanas,
+    porOperador
   };
 }
 
