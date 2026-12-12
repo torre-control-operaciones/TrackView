@@ -58,10 +58,10 @@ export default function MapaCalor({ puntos, marcadores = [], colorMarcador = '#d
     <div className="relative overflow-hidden rounded-xl border border-borde" style={{ height: alto }}>
       <MapContainer center={CENTRO_MX} zoom={5} minZoom={4} scrollWheelZoom={false} className="h-full w-full" attributionControl>
         <TileLayer
-          url="https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png"
-          attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>'
-          subdomains="abcd"
+          url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
+          attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
           maxZoom={19}
+          className="tiles-claros"
         />
         <CapaCalor puntos={puntos} />
         {marcadores.map((m, i) => (
