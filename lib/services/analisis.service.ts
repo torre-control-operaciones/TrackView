@@ -215,7 +215,7 @@ export function minutosDuracion(v: unknown): number | null {
   return numero(s);
 }
 
-function porcentaje(v: unknown): number | null {
+export function porcentaje(v: unknown): number | null {
   const s = String(v ?? '').trim();
   const n = numero(s);
   if (n === null) return null;

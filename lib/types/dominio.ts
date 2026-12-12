@@ -178,6 +178,8 @@ export interface Ficha360 {
   seguimientos: Seguimiento[];
   material: PrestamoMaterial[];
   bitacora: EventoBitacora[];
+  /** ESTADIAS, VELOCIDADES y CAMARAS del operador (último año, Flota). */
+  telemetria: TelemetriaOperador;
   resumen: {
     incidenciasAbiertas: number;
     incidenciasCerradas: number;
@@ -187,6 +189,16 @@ export interface Ficha360 {
     materialDevuelto: number;
     datosFaltantes: string[];
   };
+}
+
+/** Registros mínimos de telemetría (t = marca de tiempo en ms) para filtrar por período en pantalla. */
+export interface TelemetriaOperador {
+  estadias: { t: number; minutos: number | null; noAutorizada: boolean; distanciaM: number | null; zonaRiesgo: boolean }[];
+  velocidades: { t: number; kmh: number | null }[];
+  /** Una entrada por columna semanal "Visibilidad SNN" con valor. */
+  camaras: { t: number; semana: number; pct: number }[];
+  /** Tablas que no se pudieron leer. */
+  noDisponibles: string[];
 }
 
 export interface FichaUnidad {

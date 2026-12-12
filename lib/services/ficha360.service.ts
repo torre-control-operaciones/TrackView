@@ -11,6 +11,7 @@ import { cargarIndiceOperadores } from './operadores.service';
 import { listarSeguimientosDe } from './seguimientos.service';
 import { listarEventosBitacora } from './bitacora.service';
 import { elegirViajeActual, listarViajes } from './viajes.service';
+import { leerTelemetria, telemetriaDeOperador } from './telemetria-operador.service';
 
 /**
  * Ficha 360 del operador: cruza por NO. EMPLEADO las tablas de Operación
@@ -24,12 +25,13 @@ export async function obtenerFicha360(noEmpleado: string): Promise<Ficha360 | nu
   const operador = (await cargarIndiceOperadores()).porClave.get(clave);
   if (!operador) return null;
 
-  const [incidencias, material, viajes, bitacora, flota] = await Promise.all([
+  const [incidencias, material, viajes, bitacora, flota, lecturaTelemetria] = await Promise.all([
     listarIncidencias({ noEmpleado: operador.noEmpleado, estatus: 'todas', limite: 1000 }),
     listarMaterial({ noEmpleado: operador.noEmpleado }),
     listarViajes({ noEmpleado: operador.noEmpleado, limite: 200 }),
     listarEventosBitacora({ noEmpleado: operador.noEmpleado, limite: 300 }),
-    cargarIndiceFlota()
+    cargarIndiceFlota(),
+    leerTelemetria()
   ]);
   const seguimientos = await listarSeguimientosDe(incidencias.map((i) => i.id));
   const viajeActual = elegirViajeActual(viajes);
@@ -40,6 +42,12 @@ export async function obtenerFicha360(noEmpleado: string): Promise<Ficha360 | nu
     (viajeActual?.unidadEco ? flota.unidadPorEco.get(claveEco(viajeActual.unidadEco)) : undefined) ??
     incidencias.find((i) => i.unidadFicha)?.unidadFicha ??
     null;
+
+  const telemetria = telemetriaDeOperador(lecturaTelemetria, {
+    nombre: operador.nombre,
+    noEmpleado: operador.noEmpleado,
+    unidadEco: unidadBase?.eco ?? viajeActual?.unidadEco ?? null
+  });
 
   const datosFaltantes = calidadDatosOperador(operador).map((h) => `${h.etiqueta}: ${h.estado}`);
 
@@ -52,6 +60,7 @@ export async function obtenerFicha360(noEmpleado: string): Promise<Ficha360 | nu
     seguimientos,
     material,
     bitacora,
+    telemetria,
     resumen: {
       incidenciasAbiertas: incidencias.filter((i) => i.estatus === 'abierta').length,
       incidenciasCerradas: incidencias.filter((i) => i.estatus === 'cerrada').length,

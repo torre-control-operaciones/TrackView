@@ -3,11 +3,11 @@
 import { useId, useMemo, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import {
-  AlertTriangle, CalendarCheck, CheckCircle2, ChevronDown, Info, LoaderCircle, MapPin, Package, Pencil,
-  Phone, Plus, ShieldCheck, Truck, UserRound
+  AlertTriangle, CalendarCheck, CheckCircle2, ChevronDown, Gauge, Info, LoaderCircle, MapPin, MapPinOff, Package, Pencil,
+  Phone, PhoneCall, Plus, ShieldAlert, ShieldCheck, Timer, Truck, UserRound, Video
 } from 'lucide-react';
 import type { Ficha360, IncidenciaCruzada, Operador, PrestamoMaterial, Seguimiento, Viaje } from '@/lib/types/dominio';
-import type { TipoEventoBitacora } from '@/lib/types/operacion';
+import { PRIORIDADES, type TipoEventoBitacora } from '@/lib/types/operacion';
 import { calidadDatosOperador, type HallazgoCalidad } from '@/lib/services/reglas';
 import { guardarDatosOperador } from '@/lib/acciones/ficha360';
 import {
@@ -511,11 +511,167 @@ export function PestanaEvaluacion({ ficha, onVerIncidencia }: { ficha: Ficha360;
         </div>
       </div>
 
+      <KpisTelemetria ficha={ficha} dias={dias} />
+
       <p className="mt-4 flex gap-2 rounded-lg bg-marca-50 px-3 py-2.5 text-sm text-tinta-suave">
         <Info className="mt-0.5 size-4 shrink-0 text-marca-500" aria-hidden />
         Indicadores informativos calculados con los registros del período. No generan calificaciones ni penalizaciones.
       </p>
     </Tarjeta>
+  );
+}
+
+/* ───────── KPIs operativos y telemetría ───────── */
+
+const SIN_REGISTROS = 'Sin registros';
+const pctTexto = (n: number, d: number) => `${Math.round((n / d) * 100)}%`;
+const fmtNum = (n: number) => n.toLocaleString('es-MX');
+
+/** 135 -> "2h 15m"; 45 -> "0h 45m". */
+function horasMinutos(min: number): string {
+  const total = Math.round(min);
+  return `${Math.floor(total / 60)}h ${total % 60}m`;
+}
+
+/** "Sí" / "Si" / "SI" -> true; "No" -> false; otro valor ("No intentado", vacío) -> null. */
+function contesto(v: string | null): boolean | null {
+  const k = (v ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toUpperCase();
+  if (k === 'SI') return true;
+  if (k === 'NO') return false;
+  return null;
+}
+
+function TarjetaKpi({ titulo, valor, detalle, icono }: {
+  titulo: string; valor: string; detalle?: React.ReactNode; icono: React.ReactNode;
+}) {
+  const vacio = valor === SIN_REGISTROS;
+  return (
+    <div className="flex min-w-0 flex-col rounded-tarjeta border border-borde bg-superficie p-4">
+      <div className="flex items-start gap-2">
+        <span className="mt-0.5 text-marca-500 [&>svg]:size-5">{icono}</span>
+        <p className="text-[15px] font-medium leading-snug">{titulo}</p>
+      </div>
+      <p className={vacio ? 'mt-2 text-xl font-semibold text-tinta-suave' : 'mt-1 text-3xl font-bold tabular-nums'}>{valor}</p>
+      {detalle && <div className="mt-1 text-sm leading-snug text-tinta-suave">{detalle}</div>}
+    </div>
+  );
+}
+
+function KpisTelemetria({ ficha, dias }: { ficha: Ficha360; dias: number }) {
+  const k = useMemo(() => {
+    const ahora = Date.now();
+    const desde = ahora - dias * 86_400_000;
+    const enPeriodo = (t: number | null) => t !== null && t >= desde && t <= ahora + 86_400_000;
+    const tel = ficha.telemetria;
+
+    // 1 y 5 · INCIDENCIAS (Operación)
+    const incidencias = ficha.incidencias.filter((i) => enPeriodo(tiempo(i.fecha) ?? tiempo(i.creadoEn)));
+    const porPrioridad = PRIORIDADES.map((p) => ({ p, n: incidencias.filter((i) => i.prioridad === p).length })).filter((x) => x.n);
+    const tipos = new Map<string, number>();
+    for (const i of incidencias) {
+      const t = i.tipo?.trim() || 'Sin tipo';
+      tipos.set(t, (tipos.get(t) ?? 0) + 1);
+    }
+    const topTipos = [...tipos.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'es')).slice(0, 3);
+    const respuestas = incidencias.map((i) => contesto(i.contesto)).filter((x): x is boolean => x !== null);
+
+    // 2 · CAMARAS
+    const camaras = tel.camaras.filter((c) => enPeriodo(c.t));
+    const semanas = [...new Set(camaras.map((c) => c.semana))].sort((a, b) => a - b);
+
+    // 3 · VELOCIDADES
+    const velocidades = tel.velocidades.filter((v) => enPeriodo(v.t));
+    const conKmh = velocidades.map((v) => v.kmh).filter((v): v is number => v !== null);
+
+    // 4, 6, 7 y 8 · ESTADIAS
+    const estadias = tel.estadias.filter((e) => enPeriodo(e.t));
+    const duraciones = estadias.map((e) => e.minutos).filter((m): m is number => m !== null);
+
+    return {
+      incidencias: incidencias.length, porPrioridad, topTipos,
+      contesto: { si: respuestas.filter(Boolean).length, total: respuestas.length },
+      camaras: camaras.length ? { pct: camaras.reduce((s, c) => s + c.pct, 0) / camaras.length, semanas } : null,
+      velocidades: { total: velocidades.length, maxima: conKmh.length ? Math.max(...conKmh) : null },
+      estadias: {
+        total: estadias.length,
+        noAutorizadas: estadias.filter((e) => e.noAutorizada).length,
+        maxMin: duraciones.length ? Math.max(...duraciones) : null,
+        cerca: estadias.filter((e) => e.distanciaM !== null && e.distanciaM < 500).length,
+        riesgo: estadias.filter((e) => e.zonaRiesgo).length
+      }
+    };
+  }, [dias, ficha.incidencias, ficha.telemetria]);
+
+  const e = k.estadias;
+  const rangoSemanas = k.camaras?.semanas.length
+    ? k.camaras.semanas.length === 1
+      ? `semana S${k.camaras.semanas[0]}`
+      : `${k.camaras.semanas.length} semanas (S${k.camaras.semanas[0]}–S${k.camaras.semanas[k.camaras.semanas.length - 1]})`
+    : '';
+
+  return (
+    <section aria-labelledby="titulo-kpis-telemetria" className="mt-4 rounded-tarjeta border border-borde p-4">
+      <h4 id="titulo-kpis-telemetria" className="text-lg font-bold">KPIs operativos y telemetría del operador</h4>
+      <div className="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <TarjetaKpi
+          titulo="Incidencias presentadas"
+          icono={<AlertTriangle aria-hidden />}
+          valor={k.incidencias ? fmtNum(k.incidencias) : '0'}
+          detalle={k.incidencias ? (
+            <>
+              <p>{k.porPrioridad.map((x) => `${x.p} ${x.n}`).join(' · ')}</p>
+              <p className="truncate" title={k.topTipos.map(([t, n]) => `${t} (${n})`).join(', ')}>
+                {k.topTipos.map(([t, n]) => `${t} (${n})`).join(', ')}
+              </p>
+            </>
+          ) : 'Sin incidencias en el período.'}
+        />
+        <TarjetaKpi
+          titulo="Cámaras visibles"
+          icono={<Video aria-hidden />}
+          valor={k.camaras ? `${Math.round(k.camaras.pct)}%` : SIN_REGISTROS}
+          detalle={k.camaras ? `Promedio de visibilidad · ${rangoSemanas}` : 'Sin semanas de visibilidad en el período.'}
+        />
+        <TarjetaKpi
+          titulo="Excesos de velocidad"
+          icono={<Gauge aria-hidden />}
+          valor={fmtNum(k.velocidades.total)}
+          detalle={k.velocidades.maxima !== null
+            ? <>Velocidad máxima: <span className="font-semibold text-tinta">{fmtNum(Math.round(k.velocidades.maxima))} km/h</span></>
+            : 'Velocidad máxima: sin registros'}
+        />
+        <TarjetaKpi
+          titulo="Estadías no autorizadas"
+          icono={<MapPinOff aria-hidden />}
+          valor={e.total ? pctTexto(e.noAutorizadas, e.total) : SIN_REGISTROS}
+          detalle={e.total ? `${fmtNum(e.noAutorizadas)} de ${fmtNum(e.total)} estadías` : undefined}
+        />
+        <TarjetaKpi
+          titulo="Respuesta telefónica (¿OP contestó?)"
+          icono={<PhoneCall aria-hidden />}
+          valor={k.contesto.total ? pctTexto(k.contesto.si, k.contesto.total) : SIN_REGISTROS}
+          detalle={k.contesto.total ? `Contestó ${fmtNum(k.contesto.si)} de ${fmtNum(k.contesto.total)} intentos` : undefined}
+        />
+        <TarjetaKpi
+          titulo="Tiempo máximo detenido"
+          icono={<Timer aria-hidden />}
+          valor={e.maxMin !== null ? horasMinutos(e.maxMin) : SIN_REGISTROS}
+          detalle={e.maxMin !== null ? `Mayor estadía de ${fmtNum(e.total)} registradas` : undefined}
+        />
+        <TarjetaKpi
+          titulo="Estadías a menos de 500 m del sitio"
+          icono={<MapPin aria-hidden />}
+          valor={e.total ? fmtNum(e.cerca) : SIN_REGISTROS}
+          detalle={e.total ? `${pctTexto(e.cerca, e.total)} de ${fmtNum(e.total)} estadías` : undefined}
+        />
+        <TarjetaKpi
+          titulo="Estadías en zonas de riesgo"
+          icono={<ShieldAlert aria-hidden />}
+          valor={e.total ? fmtNum(e.riesgo) : SIN_REGISTROS}
+          detalle={e.total ? `De ${fmtNum(e.total)} estadías en el período` : undefined}
+        />
+      </div>
+    </section>
   );
 }
 
