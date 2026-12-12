@@ -231,33 +231,33 @@ function VistaCamaras({ d }: { d: DatosCamaras }) {
             <div className={`h-full rounded-full ${cumple ? 'bg-exito-texto' : 'bg-critico-texto'}`} style={{ width: `${Math.min(100, d.general ?? 0)}%` }} />
             <span className="absolute -top-1 h-5 w-0.5 bg-tinta" style={{ left: `${d.meta}%` }} title={`Meta ${d.meta}%`} />
           </div>
-          <p className="mt-1.5 text-sm opacity-80">Promedio de visibilidad de {formatear(d.evaluaciones)} evaluaciones semanales</p>
+          <p className="mt-1.5 text-sm opacity-80">Promedio de visibilidad de {formatear(d.evaluaciones)} operadores / unidades ({formatear(d.semanasValidas)} semanas válidas)</p>
         </section>
         <Kpi titulo="Evaluaciones en meta" valor={pct(d.cumplenMeta, d.evaluaciones)}
-          detalle={`${formatear(d.cumplenMeta)} de ${formatear(d.evaluaciones)} con ≥ ${META_VISIBILIDAD}% de visibilidad`} clase="border-marca-100 bg-marca-50" />
-        <Kpi titulo="Unidades evaluadas" valor={formatear(d.unidades)} detalle={d.sinSemanas ? 'Sin columnas semanales: % general por registro' : 'Unidades con visibilidad en el rango'} clase="border-borde bg-superficie" />
+          detalle={`${formatear(d.cumplenMeta)} de ${formatear(d.evaluaciones)} operadores / unidades con ≥ ${META_VISIBILIDAD}% de visibilidad`} clase="border-marca-100 bg-marca-50" />
+        <Kpi titulo="Unidades evaluadas" valor={formatear(d.evaluaciones)} detalle={d.sinSemanas ? 'CAMARAS no tiene columnas "Visibilidad Sxx"' : 'Operadores / unidades con al menos 1 semana válida'} clase="border-borde bg-superficie" />
       </div>
 
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
-        <Panel titulo="Distribución de % de visibilidad" detalle="Cuántas evaluaciones (unidad × semana) caen en cada nivel de visibilidad">
+        <Panel titulo="Distribución de % de visibilidad" detalle="Operadores / unidades por su % de cumplimiento (semanas sin «Obstruida» ÷ semanas válidas)">
           <p className="mt-2 text-center text-xs font-semibold text-tinta">% Visibilidad de las cámaras</p>
-          <Dona datos={d.distribucion} alto={380} vacio="Sin evaluaciones de cámaras en el rango." />
+          <Dona datos={d.distribucion} alto={380} vacio="Sin semanas válidas en CAMARAS." />
         </Panel>
-        <Panel titulo="Tendencia semanal de visibilidad" detalle={`Promedio por semana frente a la meta del ${META_VISIBILIDAD}%`}>
+        <Panel titulo="Tendencia semanal de visibilidad" detalle={`% de registros válidos sin «Obstruida» por semana frente a la meta del ${META_VISIBILIDAD}%`}>
           <LineaTendencia
             etiquetas={d.semanas.map((s) => s.semana)}
             valores={d.semanas.map((s) => s.promedio)}
             formato="pct" nombre="Visibilidad" min={0} max={100} alto={380}
             meta={{ valor: META_VISIBILIDAD, etiqueta: `Meta ${META_VISIBILIDAD}%` }}
-            vacio={d.sinSemanas ? 'CAMARAS no tiene columnas "Visibilidad Sxx".' : 'Sin semanas evaluadas dentro del rango de fechas.'}
+            vacio={d.sinSemanas ? 'CAMARAS no tiene columnas "Visibilidad Sxx".' : 'Sin semanas válidas en CAMARAS.'}
           />
         </Panel>
       </div>
 
       <Panel titulo="Top 10 operadores con baja visibilidad / cámaras cubiertas"
-        detalle={`Semanas por debajo del ${META_VISIBILIDAD}% por conductor principal (resaltadas las semanas en 0%)`}>
-        <BarrasHorizontales datos={aBarras(d.top)} nombreValor="Semanas bajo meta"
-          desglose={{ nombre: 'Semanas en 0%', color: COLORES.critico, resto: 'Bajo meta' }} vacio="Ningún operador por debajo de la meta." />
+        detalle="Menor % de cumplimiento primero, por conductor principal (al pasar el cursor: semanas con «Obstruida»)">
+        <BarrasHorizontales datos={aBarras(d.top)} nombreValor="Cumplimiento" formato="pct" color={COLORES.critico}
+          vacio="Ningún operador con semanas «Obstruida»." />
       </Panel>
       {d.zonaNoAplica && <Aviso>CAMARAS no tiene ubicación: el filtro de Zona no se aplica en esta pestaña.</Aviso>}
     </>

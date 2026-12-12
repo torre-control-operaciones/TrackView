@@ -10,7 +10,7 @@ import {
 } from '@/lib/utils/geo-mexico';
 import {
   SIN_AREA, VACIOS, campo, claveTexto, contar, dictamenCosto, esCerrada, esCritica, estadiaNoAutorizada, estadistica,
-  fechaFlexible, legible, minutosDuracion, momentoIncidencia, numero, porcentaje, responsabilidad, sinAcentos,
+  fechaFlexible, legible, minutosDuracion, momentoIncidencia, numero, responsabilidad, sinAcentos,
   siniestroValido, type Rebanada
 } from './analisis.service';
 import { TABLAS, col, leerTodo } from './base';
@@ -431,15 +431,19 @@ export async function analisisIncidencias(f: FiltrosOperativos): Promise<DatosIn
 
 export interface DatosCamaras {
   disponible: boolean;
+  /** Promedio del % de cumplimiento de los operadores / unidades evaluables. */
   general: number | null;
   meta: number;
+  /** Operadores / unidades con al menos una semana válida. */
   evaluaciones: number;
   cumplenMeta: number;
-  unidades: number;
+  /** Semanas válidas evaluadas (suma de todos los registros). */
+  semanasValidas: number;
   distribucion: { nivel: number; etiqueta: string; valor: number }[];
   semanas: { semana: string; promedio: number; evaluaciones: number }[];
+  /** Menor cumplimiento primero: valor = %, extra = semanas obstruidas. */
   top: FilaRanking[];
-  /** true si CAMARAS no trae columnas "Visibilidad Sxx" y se usó un % general. */
+  /** true si CAMARAS no trae columnas "Visibilidad Sxx". */
   sinSemanas: boolean;
   zonaNoAplica: boolean;
 }
@@ -457,74 +461,104 @@ function inicioSemanaIso(semana: number, ahora: number): number {
 
 const RE_SEMANA = /^visibilidad\s*s(?:em(?:ana)?)?\.?\s*(\d{1,2})$/i;
 const etiquetaNivel = (n: number) =>
-  `${new Intl.NumberFormat('es-MX', { maximumFractionDigits: 2 }).format(n).replace('.', ',')} %`;
+  `${new Intl.NumberFormat('es-MX', { maximumFractionDigits: 2 }).format(n)} %`;
+
+/**
+ * Estado de una semana de CAMARAS. Se normaliza (sin acentos, minúsculas y sin
+ * caracteres mal codificados, p. ej. "Corraln" / "Revisin") antes de comparar.
+ * - null: excluida (vacía, "En Taller / Corralón", "Sin dato", "Necesita Revisión").
+ * - 'obstruida': contiene la palabra "Obstruida".
+ * - 'ok': cualquier otro valor (visibilidad limpia).
+ */
+export function estadoSemanaCamara(v: unknown): 'ok' | 'obstruida' | null {
+  if (v === null || v === undefined) return null;
+  const t = sinAcentos(String(v)).toLowerCase().replace(/[^a-z0-9%/ ]+/g, ' ').replace(/\s+/g, ' ').trim();
+  if (!t || t === '-' || t === 'null' || t === 'n a' || t === 'na') return null;
+  if (/taller|corral|sin dato|revisi/.test(t)) return null;
+  return /obstruid/.test(t) ? 'obstruida' : 'ok';
+}
 
 export async function analisisCamaras(f: FiltrosOperativos): Promise<DatosCamaras> {
   await requerirContexto();
   const [{ ok, filas }, ops] = await Promise.all([leerSeguro('CAMARAS'), cargarIndiceOperadores().catch(() => null)]);
   const resolver = crearResolver(ops);
   const esOperador = filtroOperador(f, resolver);
-  const { ini, fin } = rango(f);
   const ahora = Date.now();
 
-  const conSemanas = filas.some((x) => Object.keys(x).some((k) => RE_SEMANA.test(sinAcentos(k).trim())));
-  const niveles = new Map<number, number>();
-  const semanas = new Map<number, { suma: number; n: number }>();
-  const top = new Ranking();
-  const unidades = new Set<string>();
-  let suma = 0, n = 0, cumplen = 0;
-
+  // Columnas semanales ("Visibilidad S40" … "Visibilidad S48" o las que existan).
+  const columnas = new Map<string, number>();
   for (const x of filas) {
-    const conductor = campo(x, 'Conductor principal', 'conductor_principal', 'Conductor', 'Operador');
-    const unidad = textoCampo(campo(x, 'Unidad', 'unidad', 'ECO', 'Eco'));
-    if (!esOperador(conductor)) continue;
-    const op = resolver(conductor) ?? (unidad ? { clave: `U:${unidad}`, nombre: `Unidad ${unidad}` } : null);
-    const valores: { semana: number | null; pct: number }[] = [];
-    if (conSemanas) {
-      for (const [k, v] of Object.entries(x)) {
-        const m = sinAcentos(k).trim().match(RE_SEMANA);
-        if (!m) continue;
-        const pct = porcentaje(v);
-        const s = Number(m[1]);
-        if (pct === null || s < 1 || s > 53) continue;
-        const lunes = inicioSemanaIso(s, ahora);
-        if (lunes + 7 * DIA <= ini || lunes > fin) continue;
-        valores.push({ semana: s, pct: Math.max(0, Math.min(100, pct)) });
-      }
-    } else {
-      const pct = porcentaje(campo(x, '% Visibilidad', 'Visibilidad', 'Porcentaje de visibilidad', 'pct_visibilidad'));
-      if (pct !== null) valores.push({ semana: null, pct: Math.max(0, Math.min(100, pct)) });
-    }
-    if (!valores.length) continue;
-    if (unidad) unidades.add(unidad);
-    for (const v of valores) {
-      const nivel = Math.round(v.pct * 100) / 100;
-      niveles.set(nivel, (niveles.get(nivel) ?? 0) + 1);
-      suma += v.pct; n += 1;
-      if (v.pct >= META_VISIBILIDAD) cumplen += 1;
-      if (v.semana !== null) {
-        const s = semanas.get(v.semana) ?? { suma: 0, n: 0 };
-        s.suma += v.pct; s.n += 1;
-        semanas.set(v.semana, s);
-      }
-      // Reincidencia: semanas por debajo de la meta (extra = semanas en 0 %).
-      if (v.pct < META_VISIBILIDAD) top.sumar(op, 1, v.pct === 0 ? 1 : 0);
+    for (const k of Object.keys(x)) {
+      if (columnas.has(k)) continue;
+      const m = sinAcentos(k).trim().match(RE_SEMANA);
+      if (m && Number(m[1]) >= 1 && Number(m[1]) <= 53) columnas.set(k, Number(m[1]));
     }
   }
 
+  // CAMARAS no tiene fecha diaria: se leen todos los registros (sin filtro de rango);
+  // solo se aplica el filtro de Operador. Se agrupa por operador (o por unidad si no hay conductor).
+  const registros = new Map<string, { nombre: string; validas: number; obstruidas: number }>();
+  const semanas = new Map<number, { validas: number; limpias: number }>();
+
+  for (const x of filas) {
+    const conductor = String(campo(x, 'Conductor principal', 'conductor_principal', 'Conductor', 'Operador') ?? '')
+      .replace(/,/g, ' ').replace(/\s+/g, ' ').trim();
+    if (!esOperador(conductor)) continue;
+    const unidad = textoCampo(campo(x, 'Unidad', 'unidad', 'ECO', 'Eco'));
+    const op = resolver(conductor) ?? (unidad ? { clave: `U:${unidad}`, nombre: `Unidad ${unidad}` } : null);
+    let validas = 0, obstruidas = 0;
+    for (const [k, s] of columnas) {
+      const estado = estadoSemanaCamara(x[k]);
+      if (!estado) continue;
+      validas += 1;
+      const sem = semanas.get(s) ?? { validas: 0, limpias: 0 };
+      sem.validas += 1;
+      if (estado === 'obstruida') obstruidas += 1; else sem.limpias += 1;
+      semanas.set(s, sem);
+    }
+    if (!validas) continue;
+    const clave = op?.clave ?? `#fila${registros.size}`;
+    const r = registros.get(clave) ?? { nombre: op?.nombre ?? 'Sin operador', validas: 0, obstruidas: 0 };
+    r.validas += validas; r.obstruidas += obstruidas;
+    registros.set(clave, r);
+  }
+
+  const lista = [...registros.values()].map((r) => ({ ...r, pct: ((r.validas - r.obstruidas) / r.validas) * 100 }));
+  const niveles = new Map<number, number>();
+  let suma = 0, cumplen = 0, semanasValidas = 0;
+  for (const r of lista) {
+    const nivel = Math.round(r.pct * 100) / 100;
+    niveles.set(nivel, (niveles.get(nivel) ?? 0) + 1);
+    suma += r.pct;
+    semanasValidas += r.validas;
+    if (r.pct >= META_VISIBILIDAD) cumplen += 1;
+  }
+
+  const top: FilaRanking[] = lista
+    .filter((r) => r.obstruidas > 0)
+    .sort((a, b) => a.pct - b.pct || b.obstruidas - a.obstruidas || a.nombre.localeCompare(b.nombre, 'es'))
+    .slice(0, 10)
+    .map((r) => ({
+      operador: r.nombre,
+      valor: Math.round(r.pct * 100) / 100,
+      extra: r.obstruidas,
+      detalle: `${etiquetaNivel(Math.round(r.pct * 100) / 100)} · ${r.obstruidas} de ${r.validas} semanas válidas con "Obstruida"`
+    }));
+
   return {
     disponible: ok,
-    general: n ? suma / n : null,
+    general: lista.length ? suma / lista.length : null,
     meta: META_VISIBILIDAD,
-    evaluaciones: n,
+    evaluaciones: lista.length,
     cumplenMeta: cumplen,
-    unidades: unidades.size,
-    distribucion: [...niveles.entries()].sort((a, b) => a[0] - b[0]).map(([nivel, valor]) => ({ nivel, etiqueta: etiquetaNivel(nivel), valor })),
+    semanasValidas,
+    distribucion: [...niveles.entries()].sort((a, b) => b[0] - a[0]).map(([nivel, valor]) => ({ nivel, etiqueta: etiquetaNivel(nivel), valor })),
     semanas: [...semanas.entries()]
+      .filter(([, v]) => v.validas > 0)
       .sort((a, b) => inicioSemanaIso(a[0], ahora) - inicioSemanaIso(b[0], ahora))
-      .map(([s, v]) => ({ semana: `S${s}`, promedio: Math.round((v.suma / v.n) * 10) / 10, evaluaciones: v.n })),
-    top: top.top(10),
-    sinSemanas: !conSemanas,
+      .map(([s, v]) => ({ semana: `S${s}`, promedio: Math.round((v.limpias / v.validas) * 1000) / 10, evaluaciones: v.validas })),
+    top,
+    sinSemanas: !columnas.size,
     zonaNoAplica: !!f.zona
   };
 }
