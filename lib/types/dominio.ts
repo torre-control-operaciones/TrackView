@@ -109,6 +109,8 @@ export interface Incidencia {
   creadoPor: string | null;
   /** El tipo (cat_tipos_incidencia) no tiene tiempo de seguimiento: solo registro, sin SLA. */
   soloRegistro?: boolean;
+  /** INCIDENCIAS.estado_operativo (estado elegido en el panel SEGUIMIENTO). */
+  estadoOperativo?: string | null;
 }
 
 /** Incidencia con los cruces resueltos (NO. EMPLEADO, UNIDAD, REMOLQUE 1/2). */

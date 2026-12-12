@@ -3,11 +3,11 @@
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useId, useRef, useState, useTransition } from 'react';
 import { createPortal } from 'react-dom';
-import { CalendarClock, FileText, LoaderCircle, Settings, User, X } from 'lucide-react';
+import { CalendarClock, CircleCheck, FileText, LoaderCircle, Settings, User, X } from 'lucide-react';
 import { historialSeguimientos, nuevoSeguimiento, opcionesPanelSeguimiento } from '@/app/(app)/acciones';
 import { TEXTO_SOLO_REGISTRO, esSinSeguimiento, textoRegla } from '@/lib/services/catalogos-reglas';
 import { fechaHoraOperacion } from '@/lib/utils/formato';
-import { alertaSeguimiento } from '@/lib/services/reglas';
+import { TEXTO_SEGUIMIENTO_FINALIZADO, alertaSeguimiento, esCerrada } from '@/lib/services/reglas';
 import type { Seguimiento } from '@/lib/types/dominio';
 import { Pildora, tonoAlerta, tonoEstado, tonoPrioridad } from './Pildoras';
 import { faltanDatosAseguradora, involucraAseguradora, type IncidenciaCentro } from './tipos';
@@ -30,7 +30,9 @@ export function PanelSeguimiento({ incidencia, puedeEditar, versionDatos, alCerr
   const [errorCarga, setErrorCarga] = useState<string | null>(null);
   const [errorAlta, setErrorAlta] = useState<string | null>(null);
   // Estados del tipo de incidencia y regla de tiempo (cat_tipos_incidencia).
-  const [opciones, setOpciones] = useState<{ estados: string[]; estadoActual: string | null; reglaMinutos: number } | null>(null);
+  const [opciones, setOpciones] = useState<{ estados: string[]; estadoActual: string | null; reglaMinutos: number; finalizada: boolean } | null>(null);
+  // Cerrada (estatus o estado elegido): el reloj de seguimiento está detenido.
+  const finalizada = incidencia.estatus !== 'abierta' || esCerrada(opciones?.estadoActual) || !!opciones?.finalizada;
   const [guardando, iniciar] = useTransition();
   const formRef = useRef<HTMLFormElement>(null);
   // Lo guardado en esta sesión del panel, para ocultar la captura sin esperar a que llegue la incidencia actualizada.
@@ -130,7 +132,7 @@ export function PanelSeguimiento({ incidencia, puedeEditar, versionDatos, alCerr
         {selector}
 
         <div className="flex-1 overflow-y-auto px-5 py-4">
-          <Resumen incidencia={incidencia} estadoOperativo={opciones?.estadoActual ?? null} />
+          <Resumen incidencia={incidencia} estadoOperativo={opciones?.estadoActual ?? null} finalizada={finalizada} />
           {mostrarAseguradora && (
             <SiniestroAseguradora
               noSiniestro={datos.noSiniestro}
@@ -188,6 +190,12 @@ export function PanelSeguimiento({ incidencia, puedeEditar, versionDatos, alCerr
                   </select>
                 </label>
               )}
+              {finalizada ? (
+                <p className="flex items-center gap-1.5 text-[13px] text-tinta-suave">
+                  <CircleCheck className="size-3.5 shrink-0 text-exito-texto" aria-hidden />
+                  {TEXTO_SEGUIMIENTO_FINALIZADO}: no se programa próximo seguimiento. Elegir otro estado la reabre.
+                </p>
+              ) : (
               <p className="flex items-center gap-1.5 text-[13px] text-tinta-suave">
                 <CalendarClock className="size-3.5 shrink-0" aria-hidden />
                 {opciones && esSinSeguimiento(opciones.reglaMinutos)
@@ -196,6 +204,7 @@ export function PanelSeguimiento({ incidencia, puedeEditar, versionDatos, alCerr
                   ? `Próximo seguimiento automático: ${textoRegla(opciones.reglaMinutos)} después de registrar (regla del tipo de incidencia).`
                   : 'El próximo seguimiento se programa automáticamente según el tipo de incidencia.'}
               </p>
+              )}
               {errorAlta && <p role="alert" className="text-sm text-critico-texto">{errorAlta}</p>}
               <button type="submit" disabled={guardando}
                 className="flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-marca-500 font-medium text-white hover:bg-marca-600 disabled:opacity-60">
@@ -263,13 +272,19 @@ function SiniestroAseguradora({ noSiniestro, ajustador, capturar, idForm }: {
 }
 
 /** Datos clave de la incidencia (se abre también desde Entrega de turno). */
-function Resumen({ incidencia: i, estadoOperativo }: { incidencia: IncidenciaCentro; estadoOperativo: string | null }) {
-  const alerta = alertaSeguimiento(i);
+function Resumen({ incidencia: i, estadoOperativo, finalizada }: {
+  incidencia: IncidenciaCentro;
+  estadoOperativo: string | null;
+  finalizada: boolean;
+}) {
+  const alerta = finalizada ? null : alertaSeguimiento(i);
   return (
     <section aria-label="Detalle de la incidencia" className="space-y-2.5 rounded-[10px] border border-borde bg-superficie-suave px-4 py-3">
       <div className="flex flex-wrap gap-1.5">
         <Pildora tono={tonoEstado[i.estadoVisual]}>{i.estadoVisual}</Pildora>
-        {estadoOperativo && estadoOperativo !== i.estadoVisual && <Pildora tono="neutro">{estadoOperativo}</Pildora>}
+        {estadoOperativo && estadoOperativo !== i.estadoVisual && !(finalizada && esCerrada(estadoOperativo) && i.estadoVisual === 'Cerrada') && (
+          <Pildora tono="neutro">{estadoOperativo}</Pildora>
+        )}
         <Pildora tono={tonoPrioridad[i.prioridad]}>{i.prioridad}</Pildora>
         {alerta && <Pildora tono={tonoAlerta[alerta.tipo]} className="rounded-full px-2.5">{alerta.texto}</Pildora>}
       </div>
@@ -281,7 +296,12 @@ function Resumen({ incidencia: i, estadoOperativo }: { incidencia: IncidenciaCen
         <Settings className="size-4 shrink-0 text-tinta-suave" aria-hidden />
         {i.areaEscalamiento ? `Área asignada: ${i.areaEscalamiento}` : 'Sin área asignada'}
       </p>
-      {i.proximoSeguimiento && !i.soloRegistro && (
+      {finalizada ? (
+        <p className="flex items-center gap-2 rounded-lg border border-exito-borde bg-exito-fondo px-3 py-2 text-[14px] font-semibold text-exito-texto">
+          <CircleCheck className="size-4 shrink-0" aria-hidden />
+          {TEXTO_SEGUIMIENTO_FINALIZADO}
+        </p>
+      ) : i.proximoSeguimiento && !i.soloRegistro && (
         <p className="flex items-center gap-2 text-[14px]">
           <CalendarClock className="size-4 shrink-0 text-tinta-suave" aria-hidden />
           Hora límite: {fechaHoraOperacion(i.proximoSeguimiento)}

@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useDeferredValue, useEffect, useMemo, useState } from 'react';
+import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { CheckCircle2, ChevronDown, History, Plus, Search } from 'lucide-react';
 import {
@@ -9,6 +9,7 @@ import {
 } from '@/lib/types/bitacoras';
 import { PanelNuevaIncidencia } from '@/components/incidencias/PanelNuevaIncidencia';
 import { PanelSeguimiento } from '@/components/centro-control/PanelSeguimiento';
+import type { IncidenciaCentro } from '@/components/centro-control/tipos';
 import { IndicadorVivo, useTiempoReal } from '@/components/tiempo-real/TiempoReal';
 import { usePermisos } from '@/components/layout/SesionCliente';
 import { formatearNombreOperador } from '@/lib/utils/nombres';
@@ -56,9 +57,21 @@ export function TablaBitacoras({ tablero, catalogos }: { tablero: TableroBitacor
 
   // Se resuelve contra el tablero vigente para reflejar en vivo los cambios (router.refresh).
   const filaSeguimiento = seguimiento ? tablero.filas.find((f) => f.noEmpleado === seguimiento.noEmpleado) : undefined;
-  const abiertasSeguimiento = filaSeguimiento?.abiertas ?? [];
-  const incidenciaSeguimiento =
-    abiertasSeguimiento.find((i) => i.id === seguimiento?.idIncidencia) ?? abiertasSeguimiento[0] ?? null;
+  // Solo incidencias abiertas: una "Cerrada" (estatus o estado elegido) nunca aparece en el selector.
+  const abiertasSeguimiento = (filaSeguimiento?.abiertas ?? []).filter((i) => i.estatus === 'abierta');
+  // Al cerrar la incidencia que se está viendo, sale de las abiertas: el panel la conserva
+  // (mostrando "Seguimiento finalizado") hasta que se elija otra o se cierre el panel.
+  const ultimaSeguimiento = useRef<IncidenciaCentro | null>(null);
+  const elegida = abiertasSeguimiento.find((i) => i.id === seguimiento?.idIncidencia);
+  const conservada = seguimiento?.idIncidencia && ultimaSeguimiento.current?.id === seguimiento.idIncidencia
+    ? { ...ultimaSeguimiento.current, estatus: 'cerrada' as const, estadoVisual: 'Cerrada' as const, proximoSeguimiento: null }
+    : null;
+  const incidenciaSeguimiento = seguimiento ? (elegida ?? conservada ?? abiertasSeguimiento[0] ?? null) : null;
+  const seguimientoFinalizado = !!incidenciaSeguimiento && !elegida && incidenciaSeguimiento === conservada;
+  useEffect(() => {
+    if (elegida) ultimaSeguimiento.current = elegida;
+    else if (!seguimiento) ultimaSeguimiento.current = null;
+  }, [elegida, seguimiento]);
   const cerrarSeguimiento = useCallback(() => setSeguimiento(null), []);
 
   return (
@@ -166,7 +179,7 @@ export function TablaBitacoras({ tablero, catalogos }: { tablero: TableroBitacor
                       {f.abiertas.length > 0 && (
                         <button
                           type="button"
-                          onClick={() => setSeguimiento({ noEmpleado: f.noEmpleado, idIncidencia: null })}
+                          onClick={() => setSeguimiento({ noEmpleado: f.noEmpleado, idIncidencia: f.abiertas.find((i) => i.estatus === 'abierta')?.id ?? null })}
                           aria-label={`Ver seguimiento de ${formatearNombreOperador(f.nombre) ?? f.etiqueta}`}
                           className={`inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-sm font-semibold transition-colors ${
                             enSeguimiento
@@ -230,7 +243,7 @@ export function TablaBitacoras({ tablero, catalogos }: { tablero: TableroBitacor
           puedeEditar={puedeEditar}
           versionDatos={versionDatos}
           alCerrar={cerrarSeguimiento}
-          selector={abiertasSeguimiento.length > 1 && (
+          selector={(abiertasSeguimiento.length > 1 || (seguimientoFinalizado && abiertasSeguimiento.length > 0)) && (
             <div className="border-b border-borde bg-superficie-suave px-5 py-3">
               <label className="block text-[13px] font-medium text-tinta-suave">
                 Incidencias abiertas del operador ({abiertasSeguimiento.length})
@@ -240,6 +253,9 @@ export function TablaBitacoras({ tablero, catalogos }: { tablero: TableroBitacor
                     onChange={(e) => setSeguimiento((s) => s && { ...s, idIncidencia: e.target.value })}
                     className="h-10 w-full appearance-none truncate rounded-lg border border-borde bg-superficie pl-3 pr-10 text-[15px] font-semibold text-tinta outline-none focus:border-marca-500 focus:ring-2 focus:ring-marca-100"
                   >
+                    {seguimientoFinalizado && (
+                      <option value={incidenciaSeguimiento.id} disabled hidden>Elige otra incidencia abierta…</option>
+                    )}
                     {abiertasSeguimiento.map((i) => (
                       <option key={i.id} value={i.id}>
                         {[i.folio ?? 'Sin folio', i.tipo, i.estadoVisual].filter(Boolean).join(' · ')}

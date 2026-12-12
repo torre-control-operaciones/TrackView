@@ -12,11 +12,16 @@ import type {
 } from '@/lib/types/dominio';
 import { claveEco, claveEmpleado, normalizarNumeroEmpleado } from '@/lib/utils/claves';
 import { texto } from './base';
-import { estadoMaterial } from './reglas';
+import { esCerrada, estadoMaterial } from './reglas';
 
-function estatusIncidencia(valor: unknown): EstatusIncidencia {
+/**
+ * estatus (sin importar mayúsculas) -> EstatusIncidencia. Si en el panel
+ * SEGUIMIENTO se eligió el estado "Cerrada" (estado_operativo), la incidencia
+ * también se considera cerrada aunque estatus no se haya actualizado.
+ */
+function estatusIncidencia(valor: unknown, estadoOperativo?: unknown): EstatusIncidencia {
   const v = String(valor ?? '').trim().toLowerCase();
-  if (v.startsWith('cerrad') || v === 'atendida' || v === 'atendido') return 'cerrada';
+  if (esCerrada(v) || v === 'atendida' || v === 'atendido' || esCerrada(estadoOperativo)) return 'cerrada';
   if (v.startsWith('cancelad')) return 'cancelada';
   return 'abierta';
 }
@@ -48,15 +53,17 @@ export function aIncidencia(f: FilaIncidencia): Incidencia {
     ajustador: texto(f['AJUSTADOR']),
     responsabilidad: texto(f['RESPONSABILIDAD']),
     generoCosto: texto(f['GENERO COSTO']),
-    estatus: estatusIncidencia(f.estatus),
+    estatus: estatusIncidencia(f.estatus, f.estado_operativo),
     areaEscalamiento: texto(f.area_escalamiento),
     prioridad: prioridad(f.prioridad),
     viajeCodigo: texto(f.viaje_codigo),
-    proximoSeguimiento: texto(f.proximo_seguimiento),
+    // Cerrada: el reloj se detiene (sin hora límite activa).
+    proximoSeguimiento: estatusIncidencia(f.estatus, f.estado_operativo) === 'abierta' ? texto(f.proximo_seguimiento) : null,
     ultimoSeguimientoFecha: texto(f.ultimo_seguimiento_fecha),
     ultimoSeguimientoTexto: texto(f.ultimo_seguimiento_texto),
     creadoEn: texto(f.creado_en),
-    creadoPor: texto(f.creado_por)
+    creadoPor: texto(f.creado_por),
+    estadoOperativo: texto(f.estado_operativo)
   };
 }
 

@@ -6,7 +6,7 @@ import { IndicadorVivo, useTiempoReal } from '@/components/tiempo-real/TiempoRea
 import { alertaSeguimiento } from '@/lib/services/reglas';
 import { PRIORIDADES } from '@/lib/types/operacion';
 import type { AlertaSeguimiento } from '@/lib/types/dominio';
-import { Pildora, tonoAlerta, tonoEstado, tonoPrioridad } from './Pildoras';
+import { Pildora, PildoraAlerta, tonoEstado, tonoPrioridad } from './Pildoras';
 import { DetalleIncidencia } from './DetalleIncidencia';
 import type { FiltroRapido, IncidenciaCentro } from './tipos';
 import { formatearNombreOperador } from '@/lib/utils/nombres';
@@ -270,9 +270,7 @@ export function CentroControl({ incidencias, areas, generadoEn, puedeEditar }: P
                         <td className="px-1 text-center"><Pildora tono={tonoPrioridad[i.prioridad]}>{i.prioridad}</Pildora></td>
                         <td className="px-1 text-center"><Pildora tono={tonoEstado[i.estadoVisual]}>{i.estadoVisual}</Pildora></td>
                         <td className="pl-1.5 pr-3 text-center">
-                          {i.alerta
-                            ? <Pildora tono={tonoAlerta[i.alerta.tipo]} className="rounded-full px-2.5">{i.alerta.texto}</Pildora>
-                            : '—'}
+                          <PildoraAlerta estatus={i.estatus} alerta={i.alerta} />
                         </td>
                       </tr>
                     );

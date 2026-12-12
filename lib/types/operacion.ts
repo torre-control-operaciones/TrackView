@@ -35,6 +35,8 @@ export interface FilaIncidencia {
   proximo_seguimiento: string | null;
   ultimo_seguimiento_fecha: string | null;
   ultimo_seguimiento_texto: string | null;
+  /** Estado elegido en el panel SEGUIMIENTO (supabase/administrar_y_reglas_tiempo.sql). */
+  estado_operativo?: string | null;
 }
 
 export interface FilaSeguimiento {

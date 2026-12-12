@@ -8,6 +8,13 @@ import { aSeguimiento } from './mapeos';
 import { registrarEventoBitacora } from './bitacora.service';
 import { CACHE, invalidarCache } from './cache';
 import { calcularProximoSeguimiento, estadosParaTipo, minutosSeguimientoDe } from './catalogos.service';
+import { esCerrada } from './reglas';
+
+/** La incidencia ya no tiene reloj de seguimiento: estatus o estado operativo "Cerrada", o cancelada. */
+function incidenciaFinalizada(estatusFila: unknown, estadoOperativo: unknown): boolean {
+  const estatus = String(estatusFila ?? '').trim().toLowerCase();
+  return esCerrada(estatus) || estatus.startsWith('cancelad') || estatus.startsWith('atendid') || esCerrada(estadoOperativo);
+}
 
 /** Columnas que lee aSeguimiento (en lugar de `select('*')`). */
 const COLUMNAS_SEGUIMIENTO = 'id,id_incidencia,fecha_hora,coordinador,siguiente_paso,fecha_limite,creado_por';
@@ -67,6 +74,10 @@ const vacio = (v: unknown) => v === null || v === undefined || String(v).trim() 
  * regla de tiempo del tipo de incidencia (cat_tipos_incidencia.
  * tiempo_seguimiento_minutos). El trigger de la base actualiza en la
  * incidencia ultimo_seguimiento_fecha/texto y proximo_seguimiento (= fecha_limite).
+ *
+ * Estado "Cerrada": detiene el seguimiento (estatus = 'cerrada', sin fecha
+ * límite y proximo_seguimiento = null). En una incidencia ya cerrada, una nota
+ * "sin cambio" no reinicia el reloj; elegir otro estado la reabre.
  */
 export async function registrarSeguimiento(datos: NuevoSeguimiento): Promise<Seguimiento> {
   const ctx = await requerirContexto('editar');
@@ -75,20 +86,27 @@ export async function registrarSeguimiento(datos: NuevoSeguimiento): Promise<Seg
   const fechaHora = datos.fechaHora ? new Date(datos.fechaHora) : new Date();
   if (Number.isNaN(fechaHora.getTime())) throw new ErrorServicio('DATOS_INVALIDOS', 'La fecha no es válida.');
 
+  // select('*'): estado_operativo solo existe tras supabase/administrar_y_reglas_tiempo.sql.
   const incidencia = verificar(
-    await ctx.op.from(TABLAS.incidencias)
-      .select('id, folio, "INCIDENCIA", "NO. EMPLEADO", "UNIDAD", viaje_codigo, estatus, "NO. DE SINIESTRO", "AJUSTADOR"')
-      .eq('id', datos.idIncidencia).maybeSingle(),
+    await ctx.op.from(TABLAS.incidencias).select('*').eq('id', datos.idIncidencia).maybeSingle(),
     'Leer incidencia'
-  ) as Pick<FilaIncidencia, 'id' | 'folio' | 'INCIDENCIA' | 'NO. EMPLEADO' | 'UNIDAD' | 'viaje_codigo' | 'estatus' | 'NO. DE SINIESTRO' | 'AJUSTADOR'> | null;
+  ) as Pick<FilaIncidencia, 'id' | 'folio' | 'INCIDENCIA' | 'NO. EMPLEADO' | 'UNIDAD' | 'viaje_codigo' | 'estatus' | 'NO. DE SINIESTRO' | 'AJUSTADOR' | 'estado_operativo'> | null;
   if (!incidencia) throw new ErrorServicio('NO_ENCONTRADO', 'La incidencia no existe.');
 
   // Estado operativo: debe existir (activo) en el catálogo del tipo.
   const estado = datos.estado?.trim() || null;
+  const cierra = esCerrada(estado);
+  const yaFinalizada = incidenciaFinalizada(incidencia.estatus, incidencia.estado_operativo);
+  const reabre = yaFinalizada && !!estado && !cierra;
+  // Sin reloj: se cierra ahora, o ya estaba cerrada y no se reabre.
+  const detener = cierra || (yaFinalizada && !reabre);
   if (estado) {
     const permitidos = await estadosParaTipo(incidencia['INCIDENCIA']);
     if (!permitidos.includes(estado)) throw new ErrorServicio('DATOS_INVALIDOS', 'El estado no está disponible para este tipo de incidencia.');
-    const r = await ctx.op.from(TABLAS.incidencias).update({ estado_operativo: estado }).eq('id', incidencia.id);
+    const cambios: Record<string, unknown> = { estado_operativo: estado };
+    if (cierra) Object.assign(cambios, { estatus: 'cerrada', proximo_seguimiento: null });
+    else if (reabre) cambios.estatus = 'abierta';
+    const r = await ctx.op.from(TABLAS.incidencias).update(cambios).eq('id', incidencia.id);
     if (r.error) {
       console.error('[seguimiento] estado_operativo:', r.error.message);
       throw new ErrorServicio('BASE_DE_DATOS', 'No se pudo guardar el estado. Verifica que se ejecutó supabase/administrar_y_reglas_tiempo.sql.');
@@ -119,7 +137,8 @@ export async function registrarSeguimiento(datos: NuevoSeguimiento): Promise<Seg
     // El estado elegido queda también en el historial.
     siguiente_paso: estado ? `[${estado}] ${paso}` : paso,
     // Hora límite automática: fecha del seguimiento + regla del tipo de incidencia.
-    fecha_limite: await calcularProximoSeguimiento(incidencia['INCIDENCIA'], fechaHora)
+    // Cerrada: sin fecha límite (el trigger deja proximo_seguimiento en null).
+    fecha_limite: detener ? null : await calcularProximoSeguimiento(incidencia['INCIDENCIA'], fechaHora)
   };
   const creado = verificar(
     await ctx.op.from(TABLAS.seguimientos).insert(fila).select('*').single(),
@@ -147,6 +166,8 @@ export interface OpcionesSeguimiento {
   estadoActual: string | null;
   /** Regla de tiempo del tipo (minutos). */
   reglaMinutos: number;
+  /** Estatus o estado "Cerrada" (o cancelada): el seguimiento ya no tiene reloj. */
+  finalizada: boolean;
 }
 
 /** Datos del formulario del panel SEGUIMIENTO: estados por tipo y regla de tiempo. */
@@ -161,5 +182,5 @@ export async function opcionesSeguimiento(idIncidencia: string): Promise<Opcione
   const tipo = fila['INCIDENCIA'] ?? null;
   const [estados, minutos] = await Promise.all([estadosParaTipo(tipo), minutosSeguimientoDe(tipo)]);
   const actual = typeof fila.estado_operativo === 'string' && fila.estado_operativo.trim() ? fila.estado_operativo.trim() : null;
-  return { estados, estadoActual: actual, reglaMinutos: minutos };
+  return { estados, estadoActual: actual, reglaMinutos: minutos, finalizada: incidenciaFinalizada(fila.estatus, fila.estado_operativo) };
 }

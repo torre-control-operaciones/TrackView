@@ -10,6 +10,7 @@ import type { Ficha360, IncidenciaCruzada, Operador, PrestamoMaterial, Seguimien
 import { PRIORIDADES, type TipoEventoBitacora } from '@/lib/types/operacion';
 import { calidadDatosOperador, type HallazgoCalidad } from '@/lib/services/reglas';
 import { guardarDatosOperador } from '@/lib/acciones/ficha360';
+import { PildoraAlerta } from '@/components/centro-control/Pildoras';
 import { etiquetaEmpleado } from '@/lib/types/bitacoras';
 import {
   BarraAvance, Dato, Etiqueta, IconoTarjeta, Pildora, Tarjeta, Vacio, aFechaInput, claseBotonFila,
@@ -291,7 +292,7 @@ export function PestanaIncidencias({
       </div>
 
       <div className="overflow-x-auto px-5 pb-5">
-        <table className="w-full min-w-[640px] overflow-hidden rounded-lg text-left text-[15px]">
+        <table className="w-full min-w-[800px] overflow-hidden rounded-lg text-left text-[15px]">
           <thead className="bg-superficie-suave text-sm font-semibold text-tinta-suave">
             <tr>
               <th className="px-4 py-3">Folio</th>
@@ -299,6 +300,7 @@ export function PestanaIncidencias({
               <th className="px-4 py-3">Fecha</th>
               <th className="px-4 py-3">Prioridad</th>
               <th className="px-4 py-3">Estado</th>
+              <th className="px-4 py-3">Alerta de seguimiento</th>
               <th className="px-4 py-3"><span className="sr-only">Acciones</span></th>
             </tr>
           </thead>
@@ -319,6 +321,7 @@ export function PestanaIncidencias({
                 <td className="whitespace-nowrap px-4 py-3">{fechaIncidencia(i.fecha, i.hora, i.creadoEn)}</td>
                 <td className="px-4 py-3"><Pildora tono={tonoPrioridad(i.prioridad)}>{i.prioridad}</Pildora></td>
                 <td className="px-4 py-3"><Pildora tono={tonoEstadoIncidencia(i.estadoVisual)}>{i.estadoVisual}</Pildora></td>
+                <td className="whitespace-nowrap px-4 py-3"><PildoraAlerta estatus={i.estatus} alerta={i.alerta} /></td>
                 <td className="px-4 py-3 text-right">
                   {i.estatus === 'abierta' && puedeEditar && (
                     <button type="button" onClick={() => onSeguimiento(i)} className={claseBotonFila}>Registrar seguimiento</button>

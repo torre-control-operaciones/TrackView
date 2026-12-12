@@ -5,7 +5,7 @@
  */
 import { TEXTO_SOLO_REGISTRO } from './catalogos-reglas';
 import type {
-  AlertaSeguimiento, EstadoMaterial, EstadoVisualIncidencia, Incidencia, IncidenciaCruzada,
+  AlertaSeguimiento, EstadoMaterial, EstadoVisualIncidencia, EstatusIncidencia, Incidencia, IncidenciaCruzada,
   Operador, PrestamoMaterial
 } from '@/lib/types/dominio';
 
@@ -25,6 +25,21 @@ export function umbralPorVencer(limiteMs: number, inicio: string | null | undefi
   if (Number.isNaN(desde) || desde >= limiteMs) return UMBRAL_POR_VENCER_MIN;
   const plazo = (limiteMs - desde) / 60_000;
   return Math.min(UMBRAL_POR_VENCER_MIN, Math.max(UMBRAL_POR_VENCER_MIN_MINIMO, Math.round(plazo / 4)));
+}
+
+const sinAcentos = (v: unknown) =>
+  String(v ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
+
+/** "Cerrada" / "CERRADA" / "cerrado"… (estatus o estado operativo), sin importar mayúsculas. */
+export function esCerrada(valor: unknown): boolean {
+  return sinAcentos(valor).startsWith('cerrad');
+}
+
+export const TEXTO_SEGUIMIENTO_FINALIZADO = 'Seguimiento finalizado (Cerrada)';
+
+/** Texto de la columna "Alerta de seguimiento" cuando la incidencia ya no tiene reloj. */
+export function textoSinPendiente(estatus: EstatusIncidencia): string {
+  return estatus === 'cancelada' ? 'Cancelada / Sin pendiente' : 'Cerrada / Sin pendiente';
 }
 
 export function estadoVisual(i: Pick<Incidencia, 'estatus' | 'ultimoSeguimientoFecha'>): EstadoVisualIncidencia {

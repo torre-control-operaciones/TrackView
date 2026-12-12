@@ -71,11 +71,21 @@ const COLUMNAS_LISTA = [
   'proximo_seguimiento', 'ultimo_seguimiento_fecha', 'ultimo_seguimiento_texto', 'creado_en', 'creado_por'
 ] as const satisfies readonly (keyof FilaIncidencia)[];
 const SELECT_LISTA = COLUMNAS_LISTA.map(col).join(',');
+/** Con estado_operativo (estado "Cerrada" elegido en el panel SEGUIMIENTO). */
+const SELECT_LISTA_ESTADO = `${SELECT_LISTA},estado_operativo`;
 
-/** Consulta base con filtros que PostgREST puede resolver en la base. */
-function consultaIncidencias(ctx: Contexto, f: FiltrosIncidencias) {
-  let q = ctx.op.from(TABLAS.incidencias).select(SELECT_LISTA);
-  if (f.estatus && f.estatus !== 'todas') q = q.eq('estatus', f.estatus);
+/**
+ * Consulta base con filtros que PostgREST puede resolver en la base.
+ * El estatus se compara sin importar mayúsculas; además, el estado operativo
+ * "Cerrada" cuenta como cerrada (se descarta de las abiertas en memoria).
+ */
+function consultaIncidencias(ctx: Contexto, f: FiltrosIncidencias, conEstado: boolean) {
+  let q = ctx.op.from(TABLAS.incidencias).select(conEstado ? SELECT_LISTA_ESTADO : SELECT_LISTA);
+  if (f.estatus === 'abierta') q = q.ilike('estatus', 'abierta');
+  else if (f.estatus === 'cancelada') q = q.ilike('estatus', 'cancelad*');
+  else if (f.estatus === 'cerrada') {
+    q = conEstado ? q.or('estatus.ilike.cerrad*,estatus.ilike.atendid*,estado_operativo.ilike.cerrad*') : q.or('estatus.ilike.cerrad*,estatus.ilike.atendid*');
+  }
   if (f.prioridad) q = q.eq('prioridad', f.prioridad);
   if (f.area === 'sin_asignar') q = q.is('area_escalamiento', null);
   else if (f.area) q = q.eq('area_escalamiento', f.area);
@@ -97,15 +107,18 @@ export async function listarIncidencias(filtros: FiltrosIncidencias = {}): Promi
 async function leerIncidencias(filtros: FiltrosIncidencias): Promise<IncidenciaCruzada[]> {
   const ctx = await requerirContexto();
   const limite = Math.min(Math.max(filtros.limite ?? 500, 1), 5000);
-  const filas = verificar(
-    await consultaIncidencias(ctx, filtros)
-      .order('creado_en', { ascending: false, nullsFirst: false })
-      .limit(limite)
-      .returns<FilaIncidencia[]>(),
-    'Leer INCIDENCIAS'
-  ) ?? [];
+  const leer = (conEstado: boolean) => consultaIncidencias(ctx, filtros, conEstado)
+    .order('creado_en', { ascending: false, nullsFirst: false })
+    .limit(limite)
+    .returns<FilaIncidencia[]>();
+  let r = await leer(true);
+  // estado_operativo solo existe tras supabase/administrar_y_reglas_tiempo.sql.
+  if (r.error?.code === '42703') r = await leer(false);
+  const filas = verificar(r, 'Leer INCIDENCIAS') ?? [];
 
   let lista = await cruzarIncidencias(filas.map(aIncidencia));
+  // Estatus normalizado (incluye estado operativo "Cerrada" y mayúsculas/minúsculas).
+  if (filtros.estatus && filtros.estatus !== 'todas') lista = lista.filter((i) => i.estatus === filtros.estatus);
 
   // Filtros que dependen del cruce o de normalización (se aplican en memoria).
   if (filtros.unidad) {

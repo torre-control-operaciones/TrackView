@@ -1,4 +1,5 @@
-import type { EstadoVisualIncidencia, TipoAlerta } from '@/lib/types/dominio';
+import type { AlertaSeguimiento, EstadoVisualIncidencia, EstatusIncidencia, TipoAlerta } from '@/lib/types/dominio';
+import { textoSinPendiente } from '@/lib/services/reglas';
 import type { Prioridad } from '@/lib/types/operacion';
 
 const BASE = 'inline-flex items-center justify-center whitespace-nowrap rounded-md px-1.5 py-[3px] text-[12px] font-medium leading-tight';
@@ -27,3 +28,17 @@ export const tonoEstado: Record<EstadoVisualIncidencia, Tono> = {
 export const tonoAlerta: Record<TipoAlerta, Tono> = {
   vencido: 'critico', por_vencer: 'alerta', critica_sin_area: 'critico', en_plazo: 'neutro', solo_registro: 'neutro'
 };
+
+/**
+ * Celda "Alerta de seguimiento". Una incidencia cerrada (o cancelada) ya no
+ * tiene reloj: se muestra "Cerrada / Sin pendiente" en gris, nunca tiempo vencido.
+ */
+export function PildoraAlerta({ estatus, alerta, className = 'rounded-full px-2.5' }: {
+  estatus: EstatusIncidencia;
+  alerta: AlertaSeguimiento | null;
+  className?: string;
+}) {
+  if (estatus !== 'abierta') return <Pildora tono="neutro" className={className}>{textoSinPendiente(estatus)}</Pildora>;
+  if (!alerta) return <>—</>;
+  return <Pildora tono={tonoAlerta[alerta.tipo]} className={className}>{alerta.texto}</Pildora>;
+}
