@@ -8,6 +8,8 @@ import {
 
 export interface EstadoFormUnidad {
   error: string | null;
+  /** Marca de tiempo del último guardado correcto (la edición ocurre en un modal, sin redirigir). */
+  guardado?: number;
 }
 
 function leer(form: FormData): DatosUnidad {
@@ -45,7 +47,8 @@ export async function registrarUnidadAccion(_: EstadoFormUnidad, form: FormData)
     return { error: mensaje(e) };
   }
   revalidatePath('/unidades');
-  redirect(`/unidades/${encodeURIComponent(eco)}`);
+  // Ya no hay pantalla de ficha: se vuelve al listado con la unidad nueva filtrada.
+  redirect(`/unidades?tipo=tractos&q=${encodeURIComponent(eco)}`);
 }
 
 export async function editarUnidadAccion(
@@ -53,15 +56,13 @@ export async function editarUnidadAccion(
   _: EstadoFormUnidad,
   form: FormData
 ): Promise<EstadoFormUnidad> {
-  let eco: string;
   try {
-    eco = (await editarUnidad(ecoActual, leer(form))).eco;
+    await editarUnidad(ecoActual, leer(form));
   } catch (e) {
     return { error: mensaje(e) };
   }
   revalidatePath('/unidades');
-  revalidatePath(`/unidades/${encodeURIComponent(eco)}`);
-  redirect(`/unidades/${encodeURIComponent(eco)}`);
+  return { error: null, guardado: Date.now() };
 }
 
 /** Foto y documentos (URLs firmadas) para el panel lateral del listado. */

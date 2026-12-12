@@ -61,7 +61,7 @@ export {
   resumenUnidades, buscarUnidades, exportarUnidadesCsv, crearUnidad, editarUnidad, documentosUnidad,
   subirFotoUnidad, subirDocumentoUnidad, categoriaEstatus, ESTATUS_UNIDAD, DOCUMENTOS,
   LIMITE_FOTO_MB, LIMITE_DOC_MB, vistaPreviaUnidad, vistaPreviaRemolque, buscarRemolques, buscarFlota,
-  documentosRemolque,
+  type DatosVistaFlota, type ViajeVista,
   type ResumenUnidades, type TipoFlota, type ElementoFlota, type VistaPreviaUnidad, type CategoriaEstatus, type DatosUnidad, type DocumentoUnidad, type TipoDocumento
 } from './unidades.service';
 export {

@@ -3,13 +3,15 @@ import 'server-only';
 import { randomUUID } from 'node:crypto';
 import { BUCKET_DOCUMENTOS, BUCKET_FOTOS, urlFirmadaFlota } from '@/lib/supabase/flota';
 import type { FilaUnidad, FotoGaleria } from '@/lib/types/flota';
-import type { Remolque, Unidad } from '@/lib/types/dominio';
-import { claveEco } from '@/lib/utils/claves';
+import type { Remolque, Unidad, Viaje } from '@/lib/types/dominio';
+import { claveEco, claveEmpleado } from '@/lib/utils/claves';
 import { ErrorServicio, TABLAS, col, sinIndefinidos, verificar } from './base';
 import { requerirContexto } from './contexto';
 import { cargarIndiceFlota, conFotos, listarRemolques, listarUnidades, type FiltrosUnidades } from './flota.service';
 import { aUnidad } from './mapeos';
 import { registrarEventoAuditoria } from './auditoria.service';
+import { cargarIndiceOperadores } from './operadores.service';
+import { elegirViajeActual, listarViajes } from './viajes.service';
 import { categoriaEstatus, normalEstatus } from '@/lib/utils/estatus-unidad';
 
 /**
@@ -279,43 +281,111 @@ export async function documentosUnidad(u: Unidad): Promise<DocumentoUnidad[]> {
   return documentosDe({ poliza: u.poliza, tp: u.tarjetaCirculacion, documentos: u.urlDocumentos });
 }
 
-/** Igual que documentosUnidad, para REMOLQUES (POLIZAS, T.P y URL DOCUMENTOS). */
-export async function documentosRemolque(r: Remolque): Promise<DocumentoUnidad[]> {
-  const docs = await documentosDe({ poliza: r.polizas, tp: r.tarjetaCirculacion, documentos: r.urlDocumentos });
-  return docs.map((d) => (d.tipo === 'poliza' ? { ...d, columna: 'POLIZAS' } : d));
+/** Datos que muestra (y edita) el panel lateral del listado. */
+export interface DatosVistaFlota {
+  proveedor: string | null;
+  marca: string | null;
+  modelo: string | null;
+  noSerie: string | null;
+  /** Solo tractos. */
+  noMotor: string | null;
+  placas: string | null;
+  /** Solo tractos. */
+  capacidad: string | null;
+  /** Solo remolques (REMOLQUES.TIPO). */
+  tipo: string | null;
+  /** Solo tractos (REMOLQUES no tiene estatus). */
+  estatus: string | null;
+  /** POLIZA (tractos) o POLIZAS (remolques). */
+  poliza: string | null;
+  tarjetaCirculacion: string | null;
+  /** Valor crudo de "URL DOCUMENTOS" (para el formulario de edición). */
+  urlDocumentos: string | null;
 }
 
-/** Vista previa del listado de Unidades: foto principal y documentos firmados. */
+export interface ViajeVista {
+  codigo: string;
+  origen: string | null;
+  destino: string | null;
+  estatus: string;
+}
+
+/** Panel lateral del listado de Unidades: datos, fotos, documentos, operador y viaje. */
 export interface VistaPreviaUnidad {
   eco: string;
   tipo: 'tracto' | 'remolque';
-  foto: string | null;
-  documentos: { tipo: TipoDocumento; etiqueta: string; url: string | null; tieneValor: boolean }[];
+  /** Foto principal ("URL IMAGEN") seguida de la galería, ya firmadas. */
+  fotos: string[];
+  datos: DatosVistaFlota;
+  /** Enlace utilizable de "URL DOCUMENTOS" (externo o firmado). */
+  enlaceDocumentos: string | null;
+  operador: string | null;
+  viaje: ViajeVista | null;
 }
 
-const aVistaDocs = (docs: DocumentoUnidad[]) =>
-  docs.map((d) => ({ tipo: d.tipo, etiqueta: d.etiqueta, url: d.url, tieneValor: !!d.valor }));
+const aViajeVista = (v: Viaje | null): ViajeVista | null =>
+  v ? { codigo: v.codigo, origen: v.origen, destino: v.destino, estatus: v.estatus } : null;
+
+/** Viajes recientes; si la tabla aún no existe o falla, el panel sigue funcionando. */
+async function viajesRecientes(f: { unidadEco?: string }): Promise<Viaje[]> {
+  return listarViajes({ ...f, limite: 500 }).catch((e) => {
+    console.error('[unidades] viajes de la vista previa', e);
+    return [];
+  });
+}
 
 export async function vistaPreviaUnidad(eco: string): Promise<VistaPreviaUnidad | null> {
   await requerirContexto();
   const base = (await cargarIndiceFlota()).unidadPorEco.get(claveEco(eco));
   if (!base) return null;
-  const [u, docs] = await Promise.all([conFotos(base), documentosUnidad(base)]);
+  const [u, enlaceDocumentos, viajes, ops] = await Promise.all([
+    conFotos(base),
+    firmarDocumento(base.urlDocumentos),
+    viajesRecientes({ unidadEco: base.eco }),
+    cargarIndiceOperadores().catch(() => null)
+  ]);
+  const viaje = elegirViajeActual(viajes);
+  const noEmpleado = u.operadorNoEmpleado ?? viaje?.noEmpleado ?? null;
   const galeria = [...u.fotosGaleria].sort((a, b) => Number(!!b.principal) - Number(!!a.principal));
+  const fotos = [...new Set([u.urlImagen, ...galeria.map((g) => g.url)].filter((x): x is string => !!x))];
   return {
     eco: u.eco,
     tipo: 'tracto',
-    foto: u.urlImagen ?? galeria.find((g) => g.url)?.url ?? null,
-    documentos: aVistaDocs(docs)
+    fotos,
+    datos: {
+      proveedor: u.proveedor, marca: u.marca, modelo: u.modelo, noSerie: u.noSerie, noMotor: u.noMotor,
+      placas: u.placas, capacidad: u.capacidad, tipo: null, estatus: u.estatus, poliza: u.poliza,
+      tarjetaCirculacion: u.tarjetaCirculacion, urlDocumentos: u.urlDocumentos
+    },
+    enlaceDocumentos,
+    operador: noEmpleado ? ops?.porClave.get(claveEmpleado(noEmpleado))?.nombre ?? null : null,
+    viaje: aViajeVista(viaje)
   };
 }
 
-/** Vista previa de un remolque (REMOLQUES no tiene fotos). */
+/** Vista previa de un remolque (REMOLQUES no tiene fotos ni operador). */
 export async function vistaPreviaRemolque(eco: string): Promise<VistaPreviaUnidad | null> {
   await requerirContexto();
   const r = (await cargarIndiceFlota()).remolquePorEco.get(claveEco(eco));
   if (!r) return null;
-  return { eco: r.eco, tipo: 'remolque', foto: null, documentos: aVistaDocs(await documentosRemolque(r)) };
+  const clave = claveEco(r.eco);
+  const [enlaceDocumentos, viajes] = await Promise.all([firmarDocumento(r.urlDocumentos), viajesRecientes({})]);
+  const viaje = elegirViajeActual(
+    viajes.filter((v) => claveEco(v.remolque1) === clave || claveEco(v.remolque2) === clave)
+  );
+  return {
+    eco: r.eco,
+    tipo: 'remolque',
+    fotos: [],
+    datos: {
+      proveedor: r.proveedor, marca: r.marca, modelo: r.modelo, noSerie: r.noSerie, noMotor: null,
+      placas: r.placas, capacidad: null, tipo: r.tipo, estatus: null, poliza: r.polizas,
+      tarjetaCirculacion: r.tarjetaCirculacion, urlDocumentos: r.urlDocumentos
+    },
+    enlaceDocumentos,
+    operador: null,
+    viaje: aViajeVista(viaje)
+  };
 }
 
 // ---------------------------------------------------------------- Storage

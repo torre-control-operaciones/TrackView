@@ -11,10 +11,14 @@ interface Props {
   accept: string;
   limiteMb: number;
   className?: string;
+  /** Sustituye el estilo del botón (p. ej. el "+ Foto" sobre la imagen del panel). */
+  claseBoton?: string;
+  /** Avisa al panel para recargar su vista previa. */
+  onSubido?: () => void;
 }
 
 /** Sube un archivo al bucket privado de Flota mediante /api/unidades/{eco}/archivos. */
-export function SubirArchivo({ eco, clase, tipo, etiqueta, accept, limiteMb, className }: Props) {
+export function SubirArchivo({ eco, clase, tipo, etiqueta, accept, limiteMb, className, claseBoton, onSubido }: Props) {
   const input = useRef<HTMLInputElement>(null);
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
@@ -39,6 +43,7 @@ export function SubirArchivo({ eco, clase, tipo, etiqueta, accept, limiteMb, cla
         setError(j?.error ?? 'No se pudo subir el archivo.');
         return;
       }
+      onSubido?.();
       startTransition(() => router.refresh());
     } catch {
       setError('Sin conexión. Intenta de nuevo.');
@@ -64,14 +69,14 @@ export function SubirArchivo({ eco, clase, tipo, etiqueta, accept, limiteMb, cla
         type="button"
         disabled={subiendo}
         onClick={() => input.current?.click()}
-        className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-60"
+        className={claseBoton ?? 'inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-60'}
       >
-        <svg aria-hidden viewBox="0 0 20 20" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.8">
+        {!claseBoton && <svg aria-hidden viewBox="0 0 20 20" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.8">
           <path d="M10 13V3m0 0L6 7m4-4 4 4M3 13v3a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-3" strokeLinecap="round" strokeLinejoin="round" />
-        </svg>
+        </svg>}
         {subiendo ? 'Subiendo…' : etiqueta}
       </button>
-      {error && <p role="alert" className="mt-1 text-xs text-rose-700">{error}</p>}
+      {error && <p role="alert" className="mt-1 rounded bg-white/95 px-1.5 py-0.5 text-xs text-rose-700">{error}</p>}
     </div>
   );
 }

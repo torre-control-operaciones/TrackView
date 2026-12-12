@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useActionState } from 'react';
+import { useActionState, useEffect, useRef } from 'react';
 import type { EstadoFormUnidad } from '../acciones';
 
 export interface ValoresUnidad {
@@ -25,7 +25,12 @@ interface Props {
   opcionesEstatus: string[];
   /** En edición el ECO es la llave de cruce con viajes/incidencias: no se modifica. */
   ecoBloqueado?: boolean;
-  cancelarHref: string;
+  /** Página completa (alta): enlace de Cancelar. */
+  cancelarHref?: string;
+  /** Modal (edición): cerrar sin guardar. */
+  onCancelar?: () => void;
+  /** Modal (edición): se llama cuando la acción devuelve guardado. */
+  onGuardado?: () => void;
   textoEnviar: string;
 }
 
@@ -40,8 +45,15 @@ function Campo({ nombre, etiqueta, valor, ...resto }: { nombre: keyof ValoresUni
   );
 }
 
-export function FormUnidad({ accion, valores = {}, opcionesEstatus, ecoBloqueado, cancelarHref, textoEnviar }: Props) {
+export function FormUnidad({
+  accion, valores = {}, opcionesEstatus, ecoBloqueado, cancelarHref, onCancelar, onGuardado, textoEnviar
+}: Props) {
   const [estado, enviar, pendiente] = useActionState(accion, { error: null });
+  const avisar = useRef(onGuardado);
+  useEffect(() => { avisar.current = onGuardado; });
+  useEffect(() => {
+    if (estado.guardado) avisar.current?.();
+  }, [estado.guardado]);
 
   return (
     <form action={enviar} className="space-y-6">
@@ -94,9 +106,15 @@ export function FormUnidad({ accion, valores = {}, opcionesEstatus, ecoBloqueado
       </section>
 
       <div className="flex justify-end gap-3">
-        <Link href={cancelarHref} className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">
-          Cancelar
-        </Link>
+        {onCancelar ? (
+          <button type="button" onClick={onCancelar} className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">
+            Cancelar
+          </button>
+        ) : (
+          <Link href={cancelarHref ?? '/unidades'} className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">
+            Cancelar
+          </Link>
+        )}
         <button
           type="submit"
           disabled={pendiente}

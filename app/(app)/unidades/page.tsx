@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import {
-  buscarFlota, obtenerSesion, resumenUnidades, vistaPreviaRemolque, vistaPreviaUnidad, type TipoFlota
+  ESTATUS_UNIDAD, buscarFlota, obtenerSesion, resumenUnidades, vistaPreviaRemolque, vistaPreviaUnidad, type TipoFlota
 } from '@/lib/services';
 import { ListadoUnidades, type FilaListadoUnidad } from './_componentes/ListadoUnidades';
 
@@ -100,7 +100,7 @@ export default async function ControlUnidades({ searchParams }: { searchParams: 
               href="/unidades/nueva"
               className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-blue-700"
             >
-              <span aria-hidden className="text-lg leading-none">+</span> Registrar unidad
+              <span aria-hidden className="text-lg leading-none">+</span> Nueva unidad
             </Link>
           )}
         </div>
@@ -173,6 +173,8 @@ export default async function ControlUnidades({ searchParams }: { searchParams: 
 
       <ListadoUnidades
         unidades={filas}
+        puedeEditar={puedeEditar}
+        opcionesEstatus={[...new Set([...ESTATUS_UNIDAD, ...resumen.estatusDisponibles])]}
         vistaInicial={vistaInicial}
         pie={
           <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 px-4 py-3 text-sm text-slate-600">
