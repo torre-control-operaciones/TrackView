@@ -12,9 +12,10 @@ import { calidadDatosOperador, type HallazgoCalidad } from '@/lib/services/regla
 import { guardarDatosOperador } from '@/lib/acciones/ficha360';
 import {
   BarraAvance, Dato, Etiqueta, IconoTarjeta, Pildora, Tarjeta, Vacio, aFechaInput, claseBotonFila,
-  claseBotonPrimario, claseCampo, claveMes, fechaIncidencia, formatoFecha, nombreMes, tiempo, tonoEstadoIncidencia,
+  claseBotonPrimario, claseCampo, claveMes, fechaIncidencia, formatoFecha, tiempo, tonoEstadoIncidencia,
   tonoMaterial, tonoPrioridad, tonoViaje
 } from './comunes';
+import { GraficaTendencia } from '@/components/graficas/GraficaTendencia';
 
 const pendiente = (m: PrestamoMaterial) => m.estado === 'Por devolver' || m.estado === 'Vencido';
 const recientes = <T,>(lista: T[], fecha: (x: T) => string | null | undefined) =>
@@ -522,43 +523,6 @@ function Kpi({ titulo, valor, clase }: { titulo: string; valor: number; clase: s
       <p className="text-[17px] font-medium">{titulo}</p>
       <p className="mt-1 text-4xl font-bold tabular-nums">{valor}</p>
     </div>
-  );
-}
-
-function GraficaTendencia({ puntos }: { puntos: { mes: string; valor: number }[] }) {
-  const id = useId();
-  const W = 560, H = 220, izq = 44, der = 36, arr = 12, abj = 30;
-  const max = Math.max(4, ...puntos.map((p) => p.valor));
-  const marcas = Array.from({ length: max + 1 }, (_, i) => i).filter((v) => max <= 8 || v % Math.ceil(max / 6) === 0);
-  const x = (i: number) => izq + (puntos.length <= 1 ? (W - izq - der) / 2 : (i * (W - izq - der)) / (puntos.length - 1));
-  const y = (v: number) => arr + (H - arr - abj) * (1 - v / max);
-  const linea = puntos.map((p, i) => `${i ? 'L' : 'M'}${x(i)},${y(p.valor)}`).join(' ');
-  const area = `${linea} L${x(puntos.length - 1)},${y(0)} L${x(0)},${y(0)} Z`;
-
-  return (
-    <figure className="mt-2">
-      <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full" role="img" aria-labelledby={`${id}-desc`}>
-        <desc id={`${id}-desc`}>
-          Incidencias por mes: {puntos.map((p) => `${nombreMes(p.mes)} ${p.valor}`).join(', ')}.
-        </desc>
-        {marcas.map((v) => (
-          <g key={v}>
-            <line x1={izq} x2={W - der} y1={y(v)} y2={y(v)} className="stroke-borde" strokeWidth={1} />
-            <text x={izq - 10} y={y(v)} dy="0.35em" textAnchor="end" className="fill-tinta-suave text-[12px]">{v}</text>
-          </g>
-        ))}
-        <path d={area} className="fill-marca-500/10" />
-        <path d={linea} className="fill-none stroke-marca-500" strokeWidth={2.5} strokeLinejoin="round" />
-        {puntos.map((p, i) => (
-          <g key={p.mes}>
-            <circle cx={x(i)} cy={y(p.valor)} r={5} className="fill-superficie stroke-marca-500" strokeWidth={2.5}>
-              <title>{`${nombreMes(p.mes)}: ${p.valor}`}</title>
-            </circle>
-            <text x={x(i)} y={H - 8} textAnchor="middle" className="fill-tinta-suave text-[12px]">{nombreMes(p.mes)}</text>
-          </g>
-        ))}
-      </svg>
-    </figure>
   );
 }
 

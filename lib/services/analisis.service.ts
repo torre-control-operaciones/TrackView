@@ -1,329 +1,411 @@
 import 'server-only';
 
-import type { FilaIncidencia, FilaSeguimiento } from '@/lib/types/operacion';
+import type { FilaIncidencia } from '@/lib/types/operacion';
 import type { FilaAnalisis } from '@/lib/types/flota';
-import type { Incidencia } from '@/lib/types/dominio';
-import {
-  AREA_SIN_ASIGNAR, AREA_TODAS, PERIODOS_ANALISIS, PERIODO_PREDETERMINADO, UMBRAL_VELOCIDAD_CRITICA,
-  type AnalisisOperativo, type AreaAnalisis, type PeriodoAnalisis, type Segmento,
-  type TelemetriaEstadias, type TelemetriaVelocidades
-} from '@/lib/types/analisis';
-import { claveMes, leerFecha, mesesEntre } from '@/lib/utils/fechas';
-import { TABLAS, leerTodo } from './base';
+import { claveMes, leerFecha } from '@/components/ficha-360/comunes';
+import { TABLAS, col, leerTodo } from './base';
 import { requerirContexto } from './contexto';
-import { aIncidencia } from './mapeos';
 import { listarOpciones } from './catalogos.service';
 import { leerTablaAnalisis } from './flota.service';
 
+/**
+ * Módulo Análisis: indicadores operativos de TODA la flota.
+ *
+ *   INCIDENCIAS (Operación)  -> KPIs, tendencia, tipo, área, siniestralidad
+ *   SEGUIMIENTOS (Operación) -> tiempos de atención
+ *   ESTADIAS / VELOCIDADES (Flota) -> telemetría del período
+ *
+ * Todo se calcula en el servidor; la pantalla solo recibe agregados.
+ */
+
+export const SIN_AREA = 'Sin asignar';
+export const PERIODOS_ANALISIS = [
+  { clave: '30', nombre: 'Últimos 30 días', dias: 30 },
+  { clave: '90', nombre: 'Últimos 90 días', dias: 90 },
+  { clave: '180', nombre: 'Últimos 6 meses', dias: 180 },
+  { clave: '365', nombre: 'Último año', dias: 365 },
+  { clave: 'todo', nombre: 'Todo el histórico', dias: null }
+] as const;
+export type ClavePeriodo = (typeof PERIODOS_ANALISIS)[number]['clave'];
+
+export interface FiltrosAnalisis {
+  periodo: ClavePeriodo;
+  /** null = todas las áreas; SIN_AREA = incidencias sin área asignada. */
+  area: string | null;
+}
+
+export interface Rebanada {
+  etiqueta: string;
+  valor: number;
+}
+
+export interface TiempoAtencion {
+  /** Mediana en minutos (null si no hay muestras). */
+  medianaMin: number | null;
+  promedioMin: number | null;
+  muestras: number;
+}
+
+export interface ResumenEstadias {
+  total: number;
+  noAutorizadas: number;
+  duracionPromedioMin: number | null;
+  horasTotales: number;
+}
+
+export interface ResumenVelocidades {
+  total: number;
+  sobre120: number;
+  maxima: number | null;
+  promedio: number | null;
+}
+
+export interface Analisis {
+  filtros: FiltrosAnalisis;
+  /** Inicio del período (ISO) o null en "Todo el histórico". */
+  desde: string | null;
+  hasta: string;
+  areas: string[];
+  kpis: {
+    total: number;
+    criticas: number;
+    abiertas: number;
+    cerradas: number;
+    conCosto: number;
+    /** Números de siniestro distintos. */
+    siniestros: number;
+    incidenciasConSiniestro: number;
+    primeraAtencion: TiempoAtencion;
+    resolucion: TiempoAtencion;
+  };
+  tendencia: { mes: string; valor: number }[];
+  porTipo: Rebanada[];
+  porArea: Rebanada[];
+  responsabilidad: Rebanada[];
+  dictamenCosto: Rebanada[];
+  /** Incidencias excluidas porque su FECHA no se pudo interpretar. */
+  sinFecha: number;
+  estadias: ResumenEstadias | null;
+  velocidades: ResumenVelocidades | null;
+  avisos: string[];
+}
+
 const DIA = 86_400_000;
 
-/** Minúsculas, sin acentos ni espacios repetidos. */
-function llave(v: unknown): string {
-  return String(v ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+/* ───────── Normalización ───────── */
+
+export const sinAcentos = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '');
+export const claveTexto = (v: unknown) => sinAcentos(String(v ?? '')).replace(/\s+/g, ' ').trim().toUpperCase();
+export const VACIOS = new Set(['', 'ND', 'N/D', 'NA', 'N/A', 'NULL', '-', '--', '0', 'SIN', 'S/N', 'NINGUNO']);
+
+/** "PERCANCE" -> "Percance"; respeta valores ya capitalizados ("Cámara cubierta"). */
+export function legible(v: string): string {
+  const t = v.replace(/\s+/g, ' ').trim();
+  if (t !== t.toUpperCase()) return t[0].toUpperCase() + t.slice(1);
+  return t.charAt(0) + t.slice(1).toLowerCase();
 }
 
-/** Primera letra en mayúscula ("CON COSTO" -> "Con costo"). */
-function capital(v: string): string {
-  const t = v.trim().toLowerCase();
-  return t.charAt(0).toUpperCase() + t.slice(1);
-}
-
-const VACIOS = new Set(['', 'nd', 'n/d', 'n/a', 'na', 'none', 'null', '-', '--', '0', 'sin dato', 'sin siniestro', 'no aplica']);
-const esVacio = (v: unknown) => VACIOS.has(llave(v));
-
-export function normalizarPeriodo(v: unknown): PeriodoAnalisis {
-  return PERIODOS_ANALISIS.find((p) => p.clave === v)?.clave ?? PERIODO_PREDETERMINADO;
-}
-
-/** Inicio del período (null = todo el historial). */
-function inicioPeriodo(periodo: PeriodoAnalisis, ahora: Date): Date | null {
-  switch (periodo) {
-    case '30d': return new Date(ahora.getTime() - 30 * DIA);
-    case '90d': return new Date(ahora.getTime() - 90 * DIA);
-    case '6m': return new Date(ahora.getTime() - 182 * DIA);
-    case '12m': return new Date(ahora.getTime() - 365 * DIA);
-    case 'anio': return new Date(Date.UTC(ahora.getUTCFullYear(), 0, 1, 6));
-    case 'todo': return null;
+/** Momento de la incidencia: FECHA (+ HORA, hora de México) o, si no hay FECHA, creado_en. */
+export function momentoIncidencia(f: Pick<FilaIncidencia, 'FECHA' | 'HORA' | 'creado_en'>): number | null {
+  const l = leerFecha(f['FECHA']);
+  if (l) {
+    if (l.conHora) return l.fecha.getTime();
+    const h = String(f['HORA'] ?? '').trim().match(/^(\d{1,2}):(\d{2})/);
+    const d = l.fecha;
+    // México centro: UTC-6 todo el año desde 2022.
+    return h && +h[1] < 24
+      ? Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), +h[1] + 6, +h[2])
+      : d.getTime();
   }
+  return f['FECHA'] ? null : (leerFecha(f.creado_en)?.fecha.getTime() ?? null);
 }
 
-/** Fecha operativa de la incidencia: columna FECHA o, si falta, creado_en. */
-function fechaIncidencia(i: Incidencia): Date | null {
-  return leerFecha(i.fecha)?.fecha ?? leerFecha(i.creadoEn)?.fecha ?? null;
+export function siniestroValido(v: unknown): string | null {
+  const k = claveTexto(v).replace(/\s/g, '');
+  return k && !VACIOS.has(k) ? k : null;
 }
 
-/** Cuenta por etiqueta normalizada, conserva la primera forma escrita y ordena de mayor a menor. */
-function contar(valores: string[]): Segmento[] {
-  const m = new Map<string, Segmento>();
+function responsabilidad(v: unknown): string {
+  const k = claveTexto(v);
+  if (VACIOS.has(k)) return 'Sin dictamen';
+  if (k === 'RESPONSABLE') return 'Responsable';
+  if (k === 'NO RESPONSABLE') return 'No responsable';
+  if (k === 'AFECTADO') return 'Afectado';
+  if (k === 'COMPARTIDA' || k === 'CORRESPONSABLE') return 'Compartida';
+  return legible(String(v));
+}
+
+export function dictamenCosto(v: unknown): string {
+  const k = claveTexto(v);
+  if (VACIOS.has(k)) return 'Sin dato';
+  if (k === 'CON COSTO') return 'Con costo';
+  if (k === 'SIN COSTO') return 'Sin costo';
+  return legible(String(v));
+}
+
+export const esCritica = (p: unknown) => claveTexto(p) === 'CRITICA';
+export const esCerrada = (e: unknown) => {
+  const k = claveTexto(e);
+  return k.startsWith('CERRAD') || k === 'ATENDIDA' || k === 'ATENDIDO';
+};
+
+/** Cuenta por etiqueta (insensible a mayúsculas/acentos) y ordena de mayor a menor. */
+function contar(valores: string[], limite?: number, resto = 'Otros'): Rebanada[] {
+  const mapa = new Map<string, Rebanada>();
   for (const v of valores) {
-    const k = llave(v);
-    const s = m.get(k);
-    if (s) s.valor++;
-    else m.set(k, { etiqueta: v, valor: 1 });
+    const k = claveTexto(v);
+    const r = mapa.get(k);
+    if (r) r.valor += 1;
+    else mapa.set(k, { etiqueta: v, valor: 1 });
   }
-  return [...m.values()].sort((a, b) => b.valor - a.valor || a.etiqueta.localeCompare(b.etiqueta, 'es'));
+  const lista = [...mapa.values()].sort((a, b) => b.valor - a.valor || a.etiqueta.localeCompare(b.etiqueta, 'es'));
+  if (!limite || lista.length <= limite) return lista;
+  const visibles = lista.slice(0, limite - 1);
+  const otros = lista.slice(limite - 1).reduce((s, r) => s + r.valor, 0);
+  const existente = visibles.find((r) => claveTexto(r.etiqueta) === claveTexto(resto));
+  if (existente) existente.valor += otros;
+  else visibles.push({ etiqueta: resto, valor: otros });
+  return visibles;
 }
 
-/** Deja los `max - 1` primeros y agrupa el resto en "Otros". */
-function plegar(segmentos: Segmento[], max: number): Segmento[] {
-  if (segmentos.length <= max) return segmentos;
-  const visibles = segmentos.slice(0, max - 1);
-  const resto = segmentos.slice(max - 1).reduce((s, x) => s + x.valor, 0);
-  const otros = visibles.find((s) => llave(s.etiqueta) === 'otros');
-  if (otros) {
-    otros.valor += resto;
-    return visibles.sort((a, b) => b.valor - a.valor);
-  }
-  return [...visibles, { etiqueta: 'Otros', valor: resto }];
+export function estadistica(muestras: number[]): TiempoAtencion {
+  if (!muestras.length) return { medianaMin: null, promedioMin: null, muestras: 0 };
+  const o = [...muestras].sort((a, b) => a - b);
+  const m = o.length >> 1;
+  return {
+    medianaMin: o.length % 2 ? o[m] : (o[m - 1] + o[m]) / 2,
+    promedioMin: o.reduce((s, x) => s + x, 0) / o.length,
+    muestras: o.length
+  };
 }
 
-function etiquetaResponsabilidad(v: string | null): string {
-  const k = llave(v);
-  if (esVacio(k)) return 'Sin dato';
-  if (k.startsWith('no responsable')) return 'No responsable';
-  if (k.startsWith('responsable')) return 'Responsable';
-  if (k.startsWith('afectad')) return 'Afectado';
-  return capital(k);
-}
+/* ───────── Tablas de Flota (columnas heredadas de CSV) ───────── */
 
-function etiquetaCosto(v: string | null): string {
-  const k = llave(v);
-  if (esVacio(k)) return 'Sin dato';
-  return capital(k);
-}
+const claveColumna = (s: string) => sinAcentos(s).toLowerCase().replace(/[^a-z0-9%]/g, '');
 
-export const generoCosto = (i: Pick<Incidencia, 'generoCosto'>) => llave(i.generoCosto) === 'con costo';
-
-function mediana(valores: number[]): number | null {
-  if (!valores.length) return null;
-  const o = [...valores].sort((a, b) => a - b);
-  const m = Math.floor(o.length / 2);
-  return o.length % 2 ? o[m] : (o[m - 1] + o[m]) / 2;
-}
-
-/* ───────── ESTADIAS / VELOCIDADES (columnas heredadas de CSV) ───────── */
-
-/** Valor de la primera columna que coincida (sin importar mayúsculas, acentos ni signos). */
-function campo(f: FilaAnalisis, ...nombres: string[]): unknown {
-  const buscadas = nombres.map((n) => llave(n).replace(/[^a-z0-9%]/g, ''));
+/** Valor de la primera columna que coincida (sin importar mayúsculas, acentos ni espacios). */
+export function campo(f: FilaAnalisis, ...nombres: string[]): unknown {
+  const buscadas = nombres.map(claveColumna);
   for (const [k, v] of Object.entries(f)) {
-    if (buscadas.includes(llave(k).replace(/[^a-z0-9%]/g, '')) && v !== null && v !== '') return v;
+    if (buscadas.includes(claveColumna(k)) && v !== null && v !== '') return v;
   }
-  return undefined;
+  return null;
 }
 
-function numero(v: unknown): number | null {
-  if (v === null || v === undefined || v === '') return null;
-  const n = Number(String(v).replace('%', '').replace(',', '.').trim());
+export function numero(v: unknown): number | null {
+  if (typeof v === 'number') return Number.isFinite(v) ? v : null;
+  const s = String(v ?? '').replace(/[%\s,]/g, '').replace(/km\/?h$/i, '');
+  if (!s) return null;
+  const n = Number(s);
   return Number.isFinite(n) ? n : null;
 }
 
-/** "h:mm" (puede pasar de 24 h) o número de minutos. */
-function minutos(v: unknown): number | null {
+/** Fecha de CSV/Excel: ISO, dd/mm/aaaa o número de serie de Excel. */
+export function fechaFlexible(v: unknown): number | null {
+  const n = typeof v === 'number' ? v : /^\d{5}(\.\d+)?$/.test(String(v ?? '').trim()) ? Number(v) : null;
+  if (n !== null && n > 20_000 && n < 80_000) return Date.UTC(1899, 11, 30) + Math.round(n * DIA);
+  const s = String(v ?? '').trim();
+  return leerFecha(s.length > 10 && /^\d{1,2}\/\d{1,2}\/\d{2,4}\s/.test(s) ? s.split(/\s+/)[0] : s)?.fecha.getTime() ?? null;
+}
+
+export function minutosDuracion(v: unknown): number | null {
   const s = String(v ?? '').trim();
   const hm = s.match(/^(\d+):([0-5]?\d)(?::[0-5]?\d)?$/);
-  return hm ? +hm[1] * 60 + +hm[2] : numero(s);
+  if (hm) return +hm[1] * 60 + +hm[2];
+  return numero(s);
 }
 
-function resumirEstadias(filas: FilaAnalisis[] | null, enRango: (d: Date | null) => boolean): TelemetriaEstadias {
-  if (!filas) return { disponible: false, total: 0, noAutorizadas: 0, duracionPromedioMin: null };
+function porcentaje(v: unknown): number | null {
+  const s = String(v ?? '').trim();
+  const n = numero(s);
+  if (n === null) return null;
+  return !s.includes('%') && n > 0 && n < 1 ? n * 100 : n;
+}
+
+/** Misma regla que usaba el tablero anterior de Estadías. */
+export function estadiaNoAutorizada(f: FilaAnalisis): boolean {
+  const estado = sinAcentos(String(campo(f, 'Estado', 'estatus') ?? '')).toLowerCase();
+  if (/no[\s-]?autoriz/.test(estado)) return true;
+  const noAut = numero(campo(f, 'No Autorizadas', 'no_autorizadas'));
+  if (noAut !== null && noAut > 0) return true;
+  const pctNo = porcentaje(campo(f, '% No Autorizadas', 'pct_no_autorizadas'));
+  if (pctNo !== null && pctNo > 0.5) return true;
+  const pctSi = porcentaje(campo(f, '% Autorizadas', 'pct_autorizadas'));
+  if (pctSi !== null && pctSi < 99.5) return true;
+  const total = numero(campo(f, 'Total'));
+  const aut = numero(campo(f, 'Autorizadas'));
+  return total !== null && aut !== null && total > aut;
+}
+
+function resumirEstadias(filas: FilaAnalisis[], enPeriodo: (t: number | null) => boolean): ResumenEstadias {
   let total = 0, noAutorizadas = 0, suma = 0, conDuracion = 0;
   for (const f of filas) {
-    const d = leerFecha(campo(f, 'Fecha Inicio', 'fecha_inicio', 'Fecha', 'fecha'))?.fecha ?? null;
-    if (!enRango(d)) continue;
-    total++;
-    const estado = llave(campo(f, 'Estado', 'estatus'));
-    const na = numero(campo(f, 'No Autorizadas', 'no_autorizadas'));
-    const pctNa = numero(campo(f, '% No Autorizadas', 'pct_no_autorizadas'));
-    if (estado.includes('no autoriz') || (na ?? 0) > 0 || (pctNa ?? 0) > 0) noAutorizadas++;
-    const dur = numero(campo(f, 'Duracion (min)', 'duracion_min')) ?? minutos(campo(f, 'Duracion (h:mm)', 'duracion'));
-    if (dur !== null && dur >= 0) { suma += dur; conDuracion++; }
+    if (!enPeriodo(fechaFlexible(campo(f, 'Fecha Inicio', 'fecha_inicio', 'Fecha', 'fecha')))) continue;
+    total += 1;
+    if (estadiaNoAutorizada(f)) noAutorizadas += 1;
+    const min = numero(campo(f, 'Duracion (min)', 'duracion_min')) ?? minutosDuracion(campo(f, 'Duracion (h:mm)', 'Duracion'));
+    if (min !== null && min >= 0) { suma += min; conDuracion += 1; }
   }
-  return { disponible: true, total, noAutorizadas, duracionPromedioMin: conDuracion ? suma / conDuracion : null };
+  return {
+    total, noAutorizadas,
+    duracionPromedioMin: conDuracion ? suma / conDuracion : null,
+    horasTotales: suma / 60
+  };
 }
 
-function resumirVelocidades(filas: FilaAnalisis[] | null, enRango: (d: Date | null) => boolean): TelemetriaVelocidades {
-  if (!filas) return { disponible: false, total: 0, maximaKmh: null, criticos: 0 };
-  let total = 0, criticos = 0, maxima: number | null = null;
+function resumirVelocidades(filas: FilaAnalisis[], enPeriodo: (t: number | null) => boolean): ResumenVelocidades {
+  let total = 0, sobre120 = 0, suma = 0, conValor = 0, maxima: number | null = null;
   for (const f of filas) {
-    const d = leerFecha(campo(f, 'Fecha', 'fecha', 'Fecha Inicio'))?.fecha ?? null;
-    if (!enRango(d)) continue;
-    total++;
+    if (!enPeriodo(fechaFlexible(campo(f, 'Fecha', 'fecha', 'Fecha Inicio')))) continue;
+    total += 1;
     const v = numero(campo(f, 'Velocidad', 'velocidad_max', 'Velocidad maxima'));
-    if (v === null) continue;
-    if (maxima === null || v > maxima) maxima = v;
-    if (v >= UMBRAL_VELOCIDAD_CRITICA) criticos++;
+    if (v === null || v <= 0) continue;
+    suma += v; conValor += 1;
+    if (v >= 120) sobre120 += 1;
+    maxima = maxima === null ? v : Math.max(maxima, v);
   }
-  return { disponible: true, total, maximaKmh: maxima, criticos };
-}
-
-/** Lee una tabla de Flota sin tumbar el módulo si no está disponible. */
-async function leerOpcional(tabla: 'ESTADIAS' | 'VELOCIDADES'): Promise<FilaAnalisis[] | null> {
-  try {
-    return await leerTablaAnalisis(tabla, 50_000);
-  } catch (e) {
-    console.error(`[analisis] No se pudo leer ${tabla}:`, e);
-    return null;
-  }
+  return { total, sobre120, maxima, promedio: conValor ? suma / conValor : null };
 }
 
 /* ───────── Servicio ───────── */
 
-export interface FiltrosAnalisis {
-  periodo?: unknown;
-  area?: unknown;
+const COLUMNAS_INCIDENCIA = [
+  'id', 'FECHA', 'HORA', 'INCIDENCIA', 'NO. DE SINIESTRO', 'RESPONSABILIDAD', 'GENERO COSTO',
+  'estatus', 'prioridad', 'area_escalamiento', 'creado_en'
+] as const;
+type FilaIncAnalisis = Pick<FilaIncidencia, (typeof COLUMNAS_INCIDENCIA)[number]>;
+
+export function normalizarFiltros(periodo: unknown, area: unknown): FiltrosAnalisis {
+  const p = PERIODOS_ANALISIS.find((x) => x.clave === periodo)?.clave ?? '90';
+  const a = typeof area === 'string' ? area.trim().slice(0, 80) : '';
+  return { periodo: p, area: a && a !== 'todas' ? a : null };
 }
 
-/**
- * Indicadores operativos de toda la flota para el período y el área elegidos.
- * El período se aplica sobre la fecha operativa (FECHA de la incidencia,
- * "Fecha Inicio" de ESTADIAS y "Fecha" de VELOCIDADES); el área solo filtra
- * INCIDENCIAS (la telemetría no tiene área de escalamiento).
- */
-export async function obtenerAnalisis(filtros: FiltrosAnalisis = {}, ahora = new Date()): Promise<AnalisisOperativo> {
+export async function obtenerAnalisis(filtros: FiltrosAnalisis): Promise<Analisis> {
   const ctx = await requerirContexto();
-  const [filasInc, filasSeg, areasCatalogo, estadias, velocidades] = await Promise.all([
-    leerTodo<FilaIncidencia>(
-      (a, b) => ctx.op.from(TABLAS.incidencias).select('*').order('id').range(a, b),
+  const ahora = Date.now();
+  const dias = PERIODOS_ANALISIS.find((p) => p.clave === filtros.periodo)?.dias ?? null;
+  const desde = dias === null ? null : ahora - dias * DIA;
+  // Las fechas sin hora se guardan a mediodía: se tolera hasta el fin del día de hoy.
+  const enPeriodo = (t: number | null) => t !== null && (desde === null || t >= desde) && t <= ahora + DIA;
+
+  const [filasInc, filasSeg, catalogoAreas, estadias, velocidades] = await Promise.all([
+    leerTodo<FilaIncAnalisis>(
+      (a, b) => ctx.op.from(TABLAS.incidencias).select(COLUMNAS_INCIDENCIA.map(col).join(',')).order('id').range(a, b)
+        .returns<FilaIncAnalisis[]>(),
       'Leer INCIDENCIAS'
     ),
-    leerTodo<FilaSeguimientoAnalisis>(
-      (a, b) => ctx.op.from(TABLAS.seguimientos).select('id_incidencia, fecha_hora').order('id').range(a, b),
+    leerTodo<{ id_incidencia: string; fecha_hora: string }>(
+      (a, b) => ctx.op.from(TABLAS.seguimientos).select('id_incidencia,fecha_hora').order('fecha_hora').range(a, b),
       'Leer SEGUIMIENTOS'
     ),
     listarOpciones('areas_escalamiento'),
-    leerOpcional('ESTADIAS'),
-    leerOpcional('VELOCIDADES')
+    leerTablaAnalisis('ESTADIAS').then((f) => ({ ok: true as const, f }), (e: unknown) => ({ ok: false as const, e })),
+    leerTablaAnalisis('VELOCIDADES').then((f) => ({ ok: true as const, f }), (e: unknown) => ({ ok: false as const, e }))
   ]);
-  return calcularAnalisis({ filasInc, filasSeg, areasCatalogo, estadias, velocidades }, filtros, ahora);
-}
 
-type FilaSeguimientoAnalisis = Pick<FilaSeguimiento, 'id_incidencia' | 'fecha_hora'>;
-
-export interface EntradasAnalisis {
-  filasInc: FilaIncidencia[];
-  filasSeg: FilaSeguimientoAnalisis[];
-  areasCatalogo: string[];
-  /** null = la tabla no se pudo leer. */
-  estadias: FilaAnalisis[] | null;
-  velocidades: FilaAnalisis[] | null;
-}
-
-/** Cálculo puro (sin acceso a datos) de los indicadores. */
-export function calcularAnalisis(
-  { filasInc, filasSeg, areasCatalogo, estadias, velocidades }: EntradasAnalisis,
-  filtros: FiltrosAnalisis,
-  ahora: Date
-): AnalisisOperativo {
-  const periodo = normalizarPeriodo(filtros.periodo);
-  const incidencias = filasInc.map(aIncidencia);
-
-  // Áreas: catálogo + las que existan en los registros.
-  const areas = [...new Set([...areasCatalogo, ...incidencias.map((i) => i.areaEscalamiento ?? '').filter(Boolean)])]
+  const areaDe = (f: FilaIncAnalisis) => f.area_escalamiento?.trim() || SIN_AREA;
+  const areas = [...new Set([...catalogoAreas, ...filasInc.map(areaDe).filter((a) => a !== SIN_AREA)])]
     .sort((a, b) => a.localeCompare(b, 'es'));
-  const areaPedida = typeof filtros.area === 'string' ? filtros.area.trim().slice(0, 80) : '';
-  const area: AreaAnalisis = areaPedida === AREA_SIN_ASIGNAR
-    ? AREA_SIN_ASIGNAR
-    : areas.find((a) => llave(a) === llave(areaPedida)) ?? AREA_TODAS;
 
-  // Rango. "Todo el historial" arranca en el registro más antiguo.
-  const fechas = new Map(incidencias.map((i) => [i.id, fechaIncidencia(i)]));
-  const conFecha = [...fechas.values()].filter((d): d is Date => d !== null);
-  const desde = inicioPeriodo(periodo, ahora)
-    ?? (conFecha.length ? new Date(Math.min(...conFecha.map((d) => d.getTime()))) : new Date(ahora.getTime() - 365 * DIA));
-  // Un día de tolerancia: las fechas sin hora se guardan a mediodía UTC.
-  const limite = ahora.getTime() + DIA;
-  const enRango = (d: Date | null) => d !== null && d.getTime() >= desde.getTime() && d.getTime() <= limite;
+  // Incidencias del período (y del área elegida).
+  const conMomento = filasInc.map((f) => ({ f, t: momentoIncidencia(f) }));
+  const delArea = conMomento.filter(({ f }) => !filtros.area || claveTexto(areaDe(f)) === claveTexto(filtros.area));
+  const sinFechaLista = delArea.filter(({ t }) => t === null);
+  const periodo = delArea.filter(({ t }) => t !== null && enPeriodo(t));
+  // En "Todo el histórico" se cuentan también las que no tienen FECHA legible.
+  const incluidas = desde === null ? [...periodo, ...sinFechaLista] : periodo;
+  const sinFecha = desde === null ? 0 : sinFechaLista.length;
 
-  const delArea = (i: Incidencia) =>
-    area === AREA_TODAS ||
-    (area === AREA_SIN_ASIGNAR ? !i.areaEscalamiento : llave(i.areaEscalamiento) === llave(area));
-
-  const lista = incidencias.filter((i) => delArea(i) && enRango(fechas.get(i.id) ?? null));
-  const sinFecha = incidencias.filter((i) => delArea(i) && !fechas.get(i.id)).length;
-
-  // Tiempo de atención: del registro (creado_en) al primer seguimiento.
-  const primerSeguimiento = new Map<string, number>();
+  // Tiempos de atención con SEGUIMIENTOS: 1º seguimiento y último (cerradas).
+  const segPor = new Map<string, { primero: number; ultimo: number }>();
   for (const s of filasSeg) {
-    const t = leerFecha(s.fecha_hora)?.fecha.getTime();
-    if (t === undefined) continue;
+    const t = Date.parse(s.fecha_hora);
+    if (Number.isNaN(t)) continue;
     const k = String(s.id_incidencia);
-    const actual = primerSeguimiento.get(k);
-    if (actual === undefined || t < actual) primerSeguimiento.set(k, t);
+    const r = segPor.get(k);
+    if (!r) segPor.set(k, { primero: t, ultimo: t });
+    else { r.primero = Math.min(r.primero, t); r.ultimo = Math.max(r.ultimo, t); }
   }
-  const tiempos: number[] = [];
-  let atendidas = 0;
-  for (const i of lista) {
-    const primero = primerSeguimiento.get(i.id);
-    if (primero === undefined) continue;
-    atendidas++;
-    const registro = leerFecha(i.creadoEn)?.fecha.getTime();
-    if (registro !== undefined && primero >= registro) tiempos.push((primero - registro) / 60_000);
+  const primera: number[] = [];
+  const resolucion: number[] = [];
+  for (const { f, t } of periodo) {
+    const s = segPor.get(String(f.id));
+    if (!s || t === null) continue;
+    const p = (s.primero - t) / 60_000;
+    if (p >= 0) primera.push(p);
+    if (esCerrada(f.estatus)) {
+      const r = (s.ultimo - t) / 60_000;
+      if (r >= 0) resolucion.push(r);
+    }
   }
 
-  // Siniestros: números distintos y válidos.
-  const numerosSiniestro = new Set<string>();
+  const siniestros = new Set<string>();
   let incidenciasConSiniestro = 0;
-  for (const i of lista) {
-    if (esVacio(i.noSiniestro)) continue;
-    incidenciasConSiniestro++;
-    numerosSiniestro.add(llave(i.noSiniestro).replace(/\s+/g, ''));
+  const filasConSiniestro: FilaIncAnalisis[] = [];
+  for (const { f } of incluidas) {
+    const s = siniestroValido(f['NO. DE SINIESTRO']);
+    if (!s) continue;
+    siniestros.add(s);
+    incidenciasConSiniestro += 1;
+    filasConSiniestro.push(f);
   }
 
-  // Tendencia mensual (mínimo 3 meses para que sea legible).
-  const inicioTendencia = new Date(Math.min(desde.getTime(), ahora.getTime() - 62 * DIA));
-  const tendencia = mesesEntre(inicioTendencia, ahora).map((mes) => ({ mes, total: 0, criticas: 0 }));
-  const indiceMes = new Map(tendencia.map((p, n) => [p.mes, n]));
-  for (const i of incidencias) {
-    const d = fechas.get(i.id);
-    if (!d || !delArea(i) || d.getTime() > limite) continue;
-    const n = indiceMes.get(claveMes(d));
-    if (n === undefined) continue;
-    tendencia[n].total++;
-    if (i.prioridad === 'Crítica') tendencia[n].criticas++;
+  // Tendencia: meses del período (mínimo 4 para que sea legible).
+  const fechas = periodo.map(({ t }) => t as number);
+  const inicio = desde ?? (fechas.length ? Math.min(...fechas) : ahora);
+  const cursor = new Date(Math.min(inicio, ahora - 95 * DIA));
+  cursor.setUTCDate(15);
+  const fin = claveMes(new Date(ahora));
+  const meses: string[] = [];
+  while (claveMes(cursor) <= fin && meses.length < 120) {
+    const k = claveMes(cursor);
+    if (!meses.includes(k)) meses.push(k);
+    cursor.setUTCMonth(cursor.getUTCMonth() + 1);
+  }
+  const porMes = new Map(meses.map((m) => [m, 0]));
+  for (const t of fechas) {
+    const k = claveMes(new Date(t));
+    if (porMes.has(k)) porMes.set(k, (porMes.get(k) ?? 0) + 1);
   }
 
-  // Desglose por área: todas las del catálogo (aunque sean cero) + "Sin asignar".
-  const conteoArea = new Map<string, number>();
-  for (const i of lista) {
-    const k = i.areaEscalamiento ? (areas.find((a) => llave(a) === llave(i.areaEscalamiento)) ?? i.areaEscalamiento) : 'Sin asignar';
-    conteoArea.set(k, (conteoArea.get(k) ?? 0) + 1);
+  const avisos: string[] = [];
+  if (!estadias.ok) {
+    console.error('[analisis] ESTADIAS', estadias.e);
+    avisos.push('No se pudo leer ESTADIAS.');
   }
-  const visiblesArea = area === AREA_TODAS ? [...areas, 'Sin asignar'] : [...conteoArea.keys()];
-  const porArea: Segmento[] = [...new Set(visiblesArea)]
-    .map((etiqueta) => ({ etiqueta, valor: conteoArea.get(etiqueta) ?? 0 }))
-    .sort((a, b) => b.valor - a.valor || a.etiqueta.localeCompare(b.etiqueta, 'es'));
+  if (!velocidades.ok) {
+    console.error('[analisis] VELOCIDADES', velocidades.e);
+    avisos.push('No se pudo leer VELOCIDADES.');
+  }
 
   return {
-    periodo,
-    area,
+    filtros,
+    desde: desde === null ? null : new Date(desde).toISOString(),
+    hasta: new Date(ahora).toISOString(),
     areas,
-    desde: desde.toISOString(),
-    hasta: ahora.toISOString(),
     kpis: {
-      total: lista.length,
-      criticas: lista.filter((i) => i.prioridad === 'Crítica').length,
-      abiertas: lista.filter((i) => i.estatus === 'abierta').length,
-      generaronCosto: lista.filter(generoCosto).length,
-      siniestros: numerosSiniestro.size,
+      total: incluidas.length,
+      criticas: incluidas.filter(({ f }) => esCritica(f.prioridad)).length,
+      abiertas: incluidas.filter(({ f }) => !esCerrada(f.estatus) && !claveTexto(f.estatus).startsWith('CANCELAD')).length,
+      cerradas: incluidas.filter(({ f }) => esCerrada(f.estatus)).length,
+      conCosto: incluidas.filter(({ f }) => dictamenCosto(f['GENERO COSTO']) === 'Con costo').length,
+      siniestros: siniestros.size,
       incidenciasConSiniestro,
-      atencion: {
-        atendidas,
-        promedioMin: tiempos.length ? tiempos.reduce((s, t) => s + t, 0) / tiempos.length : null,
-        medianaMin: mediana(tiempos)
-      }
+      primeraAtencion: estadistica(primera),
+      resolucion: estadistica(resolucion)
     },
-    tendencia,
-    porTipo: plegar(contar(lista.map((i) => i.tipo ?? 'Sin tipo')), 8),
-    porArea,
-    siniestralidad: {
-      responsabilidad: contar(lista.map((i) => etiquetaResponsabilidad(i.responsabilidad))),
-      costo: plegar(contar(lista.map((i) => etiquetaCosto(i.generoCosto))), 7),
-      conSiniestro: incidenciasConSiniestro,
-      sinSiniestro: lista.length - incidenciasConSiniestro
-    },
-    estadias: resumirEstadias(estadias, enRango),
-    velocidades: resumirVelocidades(velocidades, enRango),
-    sinFecha
+    tendencia: meses.map((m) => ({ mes: m, valor: porMes.get(m) ?? 0 })),
+    porTipo: contar(incluidas.map(({ f }) => {
+      const k = claveTexto(f['INCIDENCIA']);
+      return VACIOS.has(k) ? 'Sin tipo' : legible(String(f['INCIDENCIA']));
+    }), 8),
+    porArea: contar(incluidas.map(({ f }) => areaDe(f))),
+    responsabilidad: contar(filasConSiniestro.map((f) => responsabilidad(f['RESPONSABILIDAD']))),
+    dictamenCosto: contar(incluidas.map(({ f }) => dictamenCosto(f['GENERO COSTO'])), 7, 'Otros dictámenes'),
+    sinFecha,
+    estadias: estadias.ok ? resumirEstadias(estadias.f, enPeriodo) : null,
+    velocidades: velocidades.ok ? resumirVelocidades(velocidades.f, enPeriodo) : null,
+    avisos
   };
 }

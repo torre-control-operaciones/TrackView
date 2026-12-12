@@ -1,5 +1,6 @@
 import 'server-only';
 
+import type { PostgrestError } from '@supabase/supabase-js';
 import type { EstatusViaje, FilaViaje } from '@/lib/types/operacion';
 import type { Viaje } from '@/lib/types/dominio';
 import { claveEco, normalizarNumeroEmpleado } from '@/lib/utils/claves';
@@ -16,15 +17,33 @@ export interface FiltrosViajes {
   limite?: number;
 }
 
+/**
+ * La tabla "viajes" es opcional: si todavía no se creó en la base
+ * (supabase/crear_tabla_viajes.sql), las lecturas devuelven vacío en lugar de
+ * romper Bitácoras, Ficha 360 y Unidades.
+ */
+function tablaViajesFalta(error: PostgrestError | null): boolean {
+  return !!error && (error.code === 'PGRST205' || error.code === '42P01');
+}
+
+let avisoTablaFaltante = false;
+function avisarTablaFaltante() {
+  if (avisoTablaFaltante) return;
+  avisoTablaFaltante = true;
+  console.warn('[viajes] La tabla public.viajes no existe; se muestran sin viajes. Ejecuta supabase/crear_tabla_viajes.sql.');
+}
+
 export async function listarViajes(f: FiltrosViajes = {}): Promise<Viaje[]> {
   const ctx = await requerirContexto();
   let q = ctx.op.from(TABLAS.viajes).select('*');
   if (f.noEmpleado) q = q.in('no_empleado', variantesEmpleado(f.noEmpleado));
   if (f.estatus) q = q.eq('estatus', f.estatus);
-  const filas = verificar(
-    await q.order('fecha_salida', { ascending: false, nullsFirst: false }).limit(Math.min(f.limite ?? 200, 2000)),
-    'Leer viajes'
-  ) as FilaViaje[];
+  const r = await q.order('fecha_salida', { ascending: false, nullsFirst: false }).limit(Math.min(f.limite ?? 200, 2000));
+  if (tablaViajesFalta(r.error)) {
+    avisarTablaFaltante();
+    return [];
+  }
+  const filas = verificar(r, 'Leer viajes') as FilaViaje[];
   let lista = filas.map(aViaje);
   if (f.unidadEco) {
     const k = claveEco(f.unidadEco);
@@ -40,10 +59,12 @@ export function elegirViajeActual(viajes: Viaje[]): Viaje | null {
 
 export async function obtenerViaje(codigo: string): Promise<Viaje | null> {
   const ctx = await requerirContexto();
-  const fila = verificar(
-    await ctx.op.from(TABLAS.viajes).select('*').eq('codigo', codigo).maybeSingle(),
-    `Leer viaje ${codigo}`
-  ) as FilaViaje | null;
+  const r = await ctx.op.from(TABLAS.viajes).select('*').eq('codigo', codigo).maybeSingle();
+  if (tablaViajesFalta(r.error)) {
+    avisarTablaFaltante();
+    return null;
+  }
+  const fila = verificar(r, `Leer viaje ${codigo}`) as FilaViaje | null;
   return fila ? aViaje(fila) : null;
 }
 
