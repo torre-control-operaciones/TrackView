@@ -10,9 +10,10 @@ import type { Ficha360, IncidenciaCruzada, Operador, PrestamoMaterial, Seguimien
 import { PRIORIDADES, type TipoEventoBitacora } from '@/lib/types/operacion';
 import { calidadDatosOperador, type HallazgoCalidad } from '@/lib/services/reglas';
 import { guardarDatosOperador } from '@/lib/acciones/ficha360';
+import { etiquetaEmpleado } from '@/lib/types/bitacoras';
 import {
   BarraAvance, Dato, Etiqueta, IconoTarjeta, Pildora, Tarjeta, Vacio, aFechaInput, claseBotonFila,
-  claseBotonPrimario, claseCampo, claveMes, fechaIncidencia, formatoFecha, tiempo, tonoEstadoIncidencia,
+  claseBotonPrimario, claseCampo, claveMes, fechaIncidencia, formatoFecha, hoyLocal, tiempo, tonoEstadoIncidencia,
   tonoMaterial, tonoPrioridad, tonoViaje
 } from './comunes';
 import { GraficaTendencia } from '@/components/graficas/GraficaTendencia';
@@ -758,6 +759,23 @@ export function PestanaMaterial({
 
 /* ═════════════ Datos ═════════════ */
 
+/** Antigüedad desde la fecha de ingreso ("AAAA-MM-DD"): "2 años y 5 meses", "8 meses", "1 año". */
+function antiguedadDesde(ingreso: string, hoy = new Date()): string | null {
+  const m = ingreso.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!m) return null;
+  const [a, mes, d] = [+m[1], +m[2], +m[3]];
+  let meses = (hoy.getFullYear() - a) * 12 + (hoy.getMonth() + 1 - mes);
+  if (hoy.getDate() < d) meses -= 1;
+  if (meses < 0) return null;
+  const anios = Math.floor(meses / 12);
+  const resto = meses % 12;
+  const tA = `${anios} ${anios === 1 ? 'año' : 'años'}`;
+  const tM = `${resto} ${resto === 1 ? 'mes' : 'meses'}`;
+  if (!anios && !resto) return 'Menos de 1 mes';
+  if (!anios) return tM;
+  return resto ? `${tA} y ${tM}` : tA;
+}
+
 export function PestanaDatos({
   operador, puedeEditar, campoFoco
 }: { operador: Operador; puedeEditar: boolean; campoFoco: keyof Operador | null }) {
@@ -771,6 +789,7 @@ function FormularioDatos({
   const router = useRouter();
   const ids = useId();
   const inicial = {
+    fechaIngreso: aFechaInput(operador.fechaIngreso),
     telefono: operador.telefono ?? '',
     fechaNacimiento: aFechaInput(operador.fechaNacimiento),
     edad: operador.edad ?? '',
@@ -830,7 +849,7 @@ function FormularioDatos({
     clave: keyof typeof inicial, etiqueta: string, columna: string,
     extra: React.InputHTMLAttributes<HTMLInputElement> = {}
   ) => {
-    const falta = hallazgos.has(clave as keyof Operador);
+    const falta = hallazgos.has(clave as keyof Operador) || (clave === 'fechaIngreso' && !v.fechaIngreso);
     return (
       <div>
         <Etiqueta htmlFor={`${ids}-${clave}`}>{etiqueta}</Etiqueta>
@@ -851,6 +870,30 @@ function FormularioDatos({
     );
   };
 
+  /** Campo de solo lectura con el mismo aspecto que los editables. */
+  const soloLectura = (clave: string, etiqueta: string, columna: string, valor: string, nota?: string) => (
+    <div>
+      <Etiqueta htmlFor={`${ids}-${clave}`}>{etiqueta}</Etiqueta>
+      <input
+        id={`${ids}-${clave}`}
+        value={valor}
+        readOnly
+        aria-describedby={`${ids}-${clave}-col`}
+        className={`${claseCampo} cursor-default text-tinta-suave ${valor ? '' : 'border-alerta-borde bg-alerta-fondo/40'}`}
+      />
+      <p id={`${ids}-${clave}-col`} className="mt-1 text-xs text-tinta-suave">
+        {columna}
+        {!valor
+          ? <span className="ml-1 font-semibold text-alerta-texto">· No registrado</span>
+          : nota && <span className="ml-1">· {nota}</span>}
+      </p>
+    </div>
+  );
+
+  // ANTIGÜEDAD se calcula con la fecha de ingreso; sin fecha se muestra el valor guardado.
+  const antiguedadCalculada = v.fechaIngreso ? antiguedadDesde(v.fechaIngreso) : null;
+  const antiguedad = antiguedadCalculada ?? operador.antiguedad ?? '';
+
   return (
     <form onSubmit={guardar} noValidate className="space-y-4">
       {!puedeEditar && (
@@ -866,6 +909,10 @@ function FormularioDatos({
             <h3 className="text-xl font-bold">Datos personales</h3>
           </div>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            {soloLectura('noEmpleado', 'No. de empleado', 'NO. EMPLEADO', etiquetaEmpleado(operador.noEmpleado), 'solo lectura')}
+            {campo('fechaIngreso', 'Fecha de ingreso', 'FECHA DE INGRESO', { type: 'date', max: hoyLocal() })}
+            {soloLectura('antiguedad', 'Antigüedad en la empresa', 'ANTIGÜEDAD', antiguedad,
+              antiguedadCalculada ? 'calculada con la fecha de ingreso' : 'valor guardado')}
             {campo('telefono', 'Teléfono', 'TEL', { type: 'tel', inputMode: 'tel', maxLength: 30, placeholder: '55 1234 5678' })}
             {campo('fechaNacimiento', 'Fecha de nacimiento', 'FECHA DE NACIMIENTO', { type: 'date' })}
             {campo('edad', 'Edad', 'EDAD', { inputMode: 'numeric', maxLength: 2, placeholder: 'Años' })}

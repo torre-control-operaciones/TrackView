@@ -132,6 +132,7 @@ export interface EnvioDatosOperador {
   licenciaFederal: string | null;
   vigenciaLicencia: string | null;
   nss: string | null;
+  fechaIngreso: string | null;
   contactoEmergencia: string | null;
   parentesco: string | null;
   telefonoEmergencia: string | null;
@@ -149,6 +150,10 @@ export async function guardarDatosOperador(e: EnvioDatosOperador): Promise<Resul
     if (nss && !/^\d{11}$/.test(nss.replace(/[\s-]/g, ''))) {
       throw new ErrorServicio('DATOS_INVALIDOS', 'El NSS debe tener 11 dígitos.');
     }
+    const fechaIngreso = fecha(e.fechaIngreso, 'Fecha de ingreso');
+    if (fechaIngreso && fechaIngreso > new Date().toISOString().slice(0, 10)) {
+      throw new ErrorServicio('DATOS_INVALIDOS', 'La fecha de ingreso no puede ser futura.');
+    }
     const contactoEmergencia = campo(e.contactoEmergencia, 'Contacto de emergencia', 120);
     const telefonoEmergencia = telefono(e.telefonoEmergencia, 'Teléfono de emergencia');
     // Solo se puede marcar como verificado un contacto capturado.
@@ -163,6 +168,7 @@ export async function guardarDatosOperador(e: EnvioDatosOperador): Promise<Resul
       licenciaFederal: campo(e.licenciaFederal, 'Licencia federal', 30),
       vigenciaLicencia: fecha(e.vigenciaLicencia, 'Vigencia de la licencia'),
       nss: nss ? nss.replace(/[\s-]/g, '') : null,
+      fechaIngreso,
       contactoEmergencia,
       parentesco: campo(e.parentesco, 'Parentesco', 60),
       telefonoEmergencia,

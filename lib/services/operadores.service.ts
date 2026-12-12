@@ -72,6 +72,8 @@ export interface CambiosContactoOperador {
   licenciaFederal?: string | null;
   vigenciaLicencia?: string | null;
   nss?: string | null;
+  /** Se guarda en OPERADORES."FECHA DE INGRESO SODISA" (nombre real de la columna). */
+  fechaIngreso?: string | null;
 }
 
 /** Pestaña "Datos" de la Ficha 360: datos personales, licencia, NSS, contacto de emergencia y verificación. */
@@ -95,7 +97,8 @@ export async function actualizarContactoOperador(
     EDAD: cambios.edad,
     'LICENCIA FEDERAL': cambios.licenciaFederal,
     'VIGENCIA DE LA LICENCIA': cambios.vigenciaLicencia,
-    NSS: cambios.nss
+    NSS: cambios.nss,
+    'FECHA DE INGRESO SODISA': cambios.fechaIngreso
   });
   if (cambios.edad !== undefined && cambios.edad !== null &&
       (!Number.isInteger(cambios.edad) || cambios.edad < 16 || cambios.edad > 99)) {
