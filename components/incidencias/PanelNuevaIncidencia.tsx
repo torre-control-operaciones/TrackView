@@ -3,7 +3,7 @@
 import { useEffect, useId, useMemo, useRef, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import {
-  ChevronDown, Clock, Crosshair, IdCard, LoaderCircle, Route, Search, Truck, UserRound, X
+  ChevronDown, Clock, IdCard, LoaderCircle, Route, Search, Truck, UserRound, X
 } from 'lucide-react';
 import {
   cargarCatalogosNuevaIncidencia, registrarNuevaIncidencia
@@ -157,10 +157,10 @@ function Formulario({
   const [reporta, setReporta] = useState(() =>
     catalogos.reporta.includes('Operador') ? 'Operador' : (catalogos.reporta[0] ?? ''));
   const [comentarios, setComentarios] = useState('');
+  const [unidad, setUnidad] = useState(operadorInicial?.unidad ?? '');
   const [remolque1, setRemolque1] = useState(operadorInicial?.remolque1 ?? '');
   const [remolque2, setRemolque2] = useState(operadorInicial?.remolque2 ?? '');
   const [coordenadas, setCoordenadas] = useState('');
-  const [ubicando, setUbicando] = useState(false);
 
   const [error, setError] = useState<string | null>(null);
   const [enviando, iniciar] = useTransition();
@@ -185,6 +185,27 @@ function Formulario({
     return ecos;
   }, [catalogos.remolques, remolque1, remolque2]);
 
+  const unidades = useMemo(() => {
+    const ecos = catalogos.unidades.map((u) => u.eco);
+    // Conserva la unidad precargada aunque no esté en el catálogo de UNIDADES.
+    if (unidad && !ecos.includes(unidad)) ecos.unshift(unidad);
+    return ecos;
+  }, [catalogos.unidades, unidad]);
+
+  const detalleUnidad = (eco: string) => {
+    const u = catalogos.unidades.find((x) => x.eco === eco);
+    return u ? [u.eco, u.marca, u.placas].filter(Boolean).join(' · ') : eco;
+  };
+
+  /**
+   * Si el operador no tiene unidad o remolque asignado, los selectores se
+   * muestran a la vista; si ya los tiene, quedan en el desplegable "Más datos".
+   * Se evalúa con lo asignado al operador (no con lo que se va eligiendo), para
+   * que el bloque no se oculte mientras el monitorista captura.
+   * Remolque 2 es opcional (unidades sencillas), por eso no cuenta como faltante.
+   */
+  const faltanDatosUnidad = !operador?.unidad || !operador?.remolque1;
+
   const detalleRemolque = (eco: string) => {
     const r = catalogos.remolques.find((x) => x.eco === eco);
     return r ? [r.eco, r.tipo, r.placas].filter(Boolean).join(' · ') : eco;
@@ -192,23 +213,11 @@ function Formulario({
 
   function elegirOperador(o: OperadorIncidencia) {
     setOperador(o);
+    setUnidad(o.unidad ?? '');
     setRemolque1(o.remolque1 ?? '');
     setRemolque2(o.remolque2 ?? '');
     setCambiando(false);
     setBusqueda('');
-  }
-
-  function usarMiUbicacion() {
-    if (!('geolocation' in navigator)) return setError('El navegador no permite obtener la ubicación.');
-    setUbicando(true);
-    navigator.geolocation.getCurrentPosition(
-      (p) => {
-        setCoordenadas(`${p.coords.latitude.toFixed(6)}, ${p.coords.longitude.toFixed(6)}`);
-        setUbicando(false);
-      },
-      () => { setError('No se pudo obtener la ubicación.'); setUbicando(false); },
-      { enableHighAccuracy: true, timeout: 10_000 }
-    );
   }
 
   function guardar(e: React.FormEvent) {
@@ -220,7 +229,7 @@ function Formulario({
     iniciar(async () => {
       const r = await registrarNuevaIncidencia({
         noEmpleado: operador.noEmpleado,
-        unidad: operador.unidad,
+        unidad: unidad || null,
         viajeCodigo: operador.viaje,
         tipo,
         fecha,
@@ -239,6 +248,47 @@ function Formulario({
       onCerrar();
     });
   }
+
+  // Función de render (no componente) para no remontar los selectores en cada render.
+  const camposUnidadRemolques = () => (
+    <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+      <div>
+        <Etiqueta htmlFor={`${ids}-unidad`}>Unidad</Etiqueta>
+        <div className="relative">
+          <select
+            id={`${ids}-unidad`}
+            value={unidad}
+            onChange={(e) => setUnidad(e.target.value)}
+            className={`${claseCampo} appearance-none truncate pr-10`}
+          >
+            <option value="">Sin unidad</option>
+            {unidades.map((eco) => <option key={eco} value={eco}>{detalleUnidad(eco)}</option>)}
+          </select>
+          <ChevronDown className="pointer-events-none absolute right-3 top-1/2 size-5 -translate-y-1/2 text-tinta-suave" aria-hidden />
+        </div>
+      </div>
+      {([
+        ['Remolque 1', remolque1, setRemolque1],
+        ['Remolque 2', remolque2, setRemolque2]
+      ] as const).map(([nombre, valor, cambiar]) => (
+        <div key={nombre}>
+          <Etiqueta htmlFor={`${ids}-${nombre}`}>{nombre}</Etiqueta>
+          <div className="relative">
+            <select
+              id={`${ids}-${nombre}`}
+              value={valor}
+              onChange={(e) => cambiar(e.target.value)}
+              className={`${claseCampo} appearance-none truncate pr-10`}
+            >
+              <option value="">Sin remolque</option>
+              {remolques.map((eco) => <option key={eco} value={eco}>{detalleRemolque(eco)}</option>)}
+            </select>
+            <ChevronDown className="pointer-events-none absolute right-3 top-1/2 size-5 -translate-y-1/2 text-tinta-suave" aria-hidden />
+          </div>
+        </div>
+      ))}
+    </div>
+  );
 
   return (
     <form onSubmit={guardar} className="flex min-h-0 flex-1 flex-col" noValidate>
@@ -370,23 +420,47 @@ function Formulario({
           </div>
         </fieldset>
 
-        {/* Ubicación */}
-        <div>
-          <Etiqueta htmlFor={`${ids}-ubic`}>Ubicación</Etiqueta>
-          <input
-            id={`${ids}-ubic`}
-            value={ubicacion}
-            onChange={(e) => setUbicacion(e.target.value)}
-            maxLength={200}
-            placeholder="Km, tramo, ciudad o referencia"
-            className={claseCampo}
-          />
+        {/* Ubicación + Coordenadas */}
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-[1.4fr_1fr]">
+          <div>
+            <Etiqueta htmlFor={`${ids}-ubic`}>Ubicación</Etiqueta>
+            <input
+              id={`${ids}-ubic`}
+              value={ubicacion}
+              onChange={(e) => setUbicacion(e.target.value)}
+              maxLength={200}
+              placeholder="Km, tramo, ciudad o referencia"
+              className={claseCampo}
+            />
+          </div>
+          <div>
+            <Etiqueta htmlFor={`${ids}-coords`}>Coordenadas</Etiqueta>
+            <input
+              id={`${ids}-coords`}
+              value={coordenadas}
+              onChange={(e) => setCoordenadas(e.target.value)}
+              placeholder="19.432608, -99.133209"
+              maxLength={60}
+              inputMode="decimal"
+              className={claseCampo}
+            />
+          </div>
         </div>
+
+        {/* Unidad y remolques a la vista cuando el operador no los tiene asignados */}
+        {operador && faltanDatosUnidad && (
+          <div>
+            {camposUnidadRemolques()}
+            <p className="mt-1.5 text-xs text-tinta-suave">
+              El operador no tiene unidad o remolque asignado; selecciónalos para esta incidencia.
+            </p>
+          </div>
+        )}
 
         {/* ¿Contestó? + Reportado por */}
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-[1.25fr_1fr]">
           <div>
-            <p id={`${ids}-contesto`} className="mb-1.5 text-sm font-semibold">¿Contestó?</p>
+            <p id={`${ids}-contesto`} className="mb-1.5 text-sm font-semibold">¿Op Contestó?</p>
             <div role="radiogroup" aria-labelledby={`${ids}-contesto`} className="flex h-11 overflow-hidden rounded-lg border border-borde bg-superficie">
               {OPCIONES_CONTESTO.map((op, i) => {
                 const sel = contesto === op;
@@ -438,60 +512,18 @@ function Formulario({
           />
         </div>
 
-        {/* Más datos */}
-        <details className="group rounded-lg border border-borde bg-superficie-suave">
-          <summary className="flex cursor-pointer list-none items-center justify-between px-4 py-3 text-[15px] font-medium [&::-webkit-details-marker]:hidden">
-            Más datos: remolques y coordenadas
-            <ChevronDown className="size-5 text-tinta-suave transition-transform group-open:rotate-180" aria-hidden />
-          </summary>
-          <div className="space-y-4 border-t border-borde bg-superficie px-4 py-4">
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              {([
-                ['Remolque 1', remolque1, setRemolque1],
-                ['Remolque 2', remolque2, setRemolque2]
-              ] as const).map(([nombre, valor, cambiar]) => (
-                <div key={nombre}>
-                  <Etiqueta htmlFor={`${ids}-${nombre}`}>{nombre}</Etiqueta>
-                  <div className="relative">
-                    <select
-                      id={`${ids}-${nombre}`}
-                      value={valor}
-                      onChange={(e) => cambiar(e.target.value)}
-                      className={`${claseCampo} appearance-none pr-10`}
-                    >
-                      <option value="">Sin remolque</option>
-                      {remolques.map((eco) => <option key={eco} value={eco}>{detalleRemolque(eco)}</option>)}
-                    </select>
-                    <ChevronDown className="pointer-events-none absolute right-3 top-1/2 size-5 -translate-y-1/2 text-tinta-suave" aria-hidden />
-                  </div>
-                </div>
-              ))}
+        {/* Más datos: unidad y remolques (ya asignados; se pueden modificar) */}
+        {operador && !faltanDatosUnidad && (
+          <details className="group rounded-lg border border-borde bg-superficie-suave">
+            <summary className="flex cursor-pointer list-none items-center justify-between px-4 py-3 text-[15px] font-medium [&::-webkit-details-marker]:hidden">
+              Más datos: unidad y remolques
+              <ChevronDown className="size-5 text-tinta-suave transition-transform group-open:rotate-180" aria-hidden />
+            </summary>
+            <div className="border-t border-borde bg-superficie px-4 py-4">
+              {camposUnidadRemolques()}
             </div>
-            <div>
-              <Etiqueta htmlFor={`${ids}-coords`}>Coordenadas</Etiqueta>
-              <div className="flex gap-3">
-                <input
-                  id={`${ids}-coords`}
-                  value={coordenadas}
-                  onChange={(e) => setCoordenadas(e.target.value)}
-                  placeholder="19.432608, -99.133209"
-                  maxLength={60}
-                  inputMode="decimal"
-                  className={claseCampo}
-                />
-                <button
-                  type="button"
-                  onClick={usarMiUbicacion}
-                  disabled={ubicando}
-                  className="inline-flex h-11 shrink-0 items-center gap-1.5 rounded-lg border border-borde bg-superficie px-3 text-sm font-semibold text-marca-500 hover:bg-marca-50 disabled:opacity-60"
-                >
-                  {ubicando ? <LoaderCircle className="size-4 animate-spin" aria-hidden /> : <Crosshair className="size-4" aria-hidden />}
-                  Mi ubicación
-                </button>
-              </div>
-            </div>
-          </div>
-        </details>
+          </details>
+        )}
 
         {error && (
           <p role="alert" className="rounded-lg border border-critico-borde bg-critico-fondo px-3 py-2 text-sm text-critico-texto">

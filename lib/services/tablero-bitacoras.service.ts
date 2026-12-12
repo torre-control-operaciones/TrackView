@@ -107,7 +107,7 @@ export async function obtenerTableroBitacoras(): Promise<TableroBitacoras> {
 
 /**
  * Catálogos del formulario "Nueva incidencia": tipos (cat_tipos_incidencia),
- * "Reportado por" (cat_opciones.reporta), REMOLQUES (Flota) y operadores con su
+ * "Reportado por" (cat_opciones.reporta), UNIDADES y REMOLQUES (Flota) y operadores con su
  * unidad/viaje para el botón "Cambiar".
  */
 export async function catalogosNuevaIncidencia(): Promise<CatalogosNuevaIncidencia> {
@@ -125,6 +125,9 @@ export async function catalogosNuevaIncidencia(): Promise<CatalogosNuevaIncidenc
   return {
     tipos,
     reporta,
+    unidades: flota.unidades
+      .filter((u) => u.eco)
+      .map((u) => ({ eco: u.eco, marca: u.marca, placas: u.placas })),
     remolques: flota.remolques
       .filter((r) => r.eco)
       .map((r) => ({ eco: r.eco, tipo: r.tipo, placas: r.placas })),

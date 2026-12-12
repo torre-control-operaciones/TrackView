@@ -59,9 +59,16 @@ export interface OpcionRemolque {
   placas: string | null;
 }
 
+export interface OpcionUnidad {
+  eco: string;
+  marca: string | null;
+  placas: string | null;
+}
+
 export interface CatalogosNuevaIncidencia {
   tipos: OpcionTipoIncidencia[];
   reporta: string[];
+  unidades: OpcionUnidad[];
   remolques: OpcionRemolque[];
   operadores: OperadorIncidencia[];
 }
