@@ -19,7 +19,8 @@ export interface PropsMapa {
   puntos: PuntoMapa[];
   marcadores?: MarcadorMapa[];
   colorMarcador?: string;
-  alto?: number;
+  /** Alto en px o cualquier valor CSS (p. ej. "calc(100vh - 600px)"). */
+  alto?: number | string;
   /** Zoom máximo al encuadrar los datos (más alto para ver ubicaciones exactas). */
   maxZoomEncuadre?: number;
 }
@@ -44,14 +45,18 @@ function CapaCalor({ puntos }: { puntos: PuntoMapa[] }) {
   return null;
 }
 
-function Encuadre({ puntos, marcadores, maxZoom }: { puntos: PuntoMapa[]; marcadores: MarcadorMapa[]; maxZoom: number }) {
+function Encuadre({ puntos, marcadores, maxZoom, alto }: {
+  puntos: PuntoMapa[]; marcadores: MarcadorMapa[]; maxZoom: number; alto: number | string;
+}) {
   const mapa = useMap();
   useEffect(() => {
+    // El contenedor pudo cambiar de alto: Leaflet debe volver a medirlo antes de encuadrar.
+    mapa.invalidateSize({ animate: false });
     const todos = [...puntos, ...marcadores];
     if (!todos.length) return;
     const limites = new LatLngBounds(todos.map((p) => [p.lat, p.lng] as [number, number]));
     mapa.fitBounds(limites.pad(0.08), { maxZoom, animate: false });
-  }, [mapa, puntos, marcadores, maxZoom]);
+  }, [mapa, puntos, marcadores, maxZoom, alto]);
   return null;
 }
 
@@ -79,7 +84,7 @@ export default function MapaCalor({ puntos, marcadores = [], colorMarcador = '#d
             </Popup>
           </CircleMarker>
         ))}
-        <Encuadre puntos={puntos} marcadores={marcadores} maxZoom={maxZoomEncuadre} />
+        <Encuadre puntos={puntos} marcadores={marcadores} maxZoom={maxZoomEncuadre} alto={alto} />
       </MapContainer>
       <div className="pointer-events-none absolute bottom-2 left-2 z-[400] rounded-lg bg-white/90 px-2.5 py-1.5 text-xs text-tinta-suave shadow-sm">
         <span className="mb-1 block font-semibold text-tinta">Concentración</span>

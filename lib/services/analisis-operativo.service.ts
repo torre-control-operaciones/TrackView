@@ -625,11 +625,16 @@ export interface DatosEstadias {
   /** true si no se pudo distinguir autorización y se analizan todas las estadías. */
   todas: boolean;
   promedioMin: number | null;
+  /** Estadía individual con mayor "Duracion (min)" de todas las del período. */
+  mayorEstadia: { min: number; operador: string; unidad: string | null; lugar: string | null; fecha: string } | null;
   estadoTop: Conteo | null;
   riesgo: { puntos: PuntoMapa[]; marcadores: MarcadorMapa[]; total: number; sinCoordenadas: number };
   porEstado: Conteo[];
   topReincidencia: FilaRanking[];
-  topProlongadas: FilaRanking[];
+  /** Las 10 estadías individuales más largas (una barra por estadía). */
+  topIndividuales: FilaRanking[];
+  /** Suma de "Duracion (min)" por operador. */
+  topAcumuladas: FilaRanking[];
   topCercanas: FilaRanking[];
   /**
    * Estadías con coordenadas de cada operador que aparece en algún Top 10,
@@ -652,6 +657,7 @@ export async function analisisEstadias(f: FiltrosOperativos): Promise<DatosEstad
   type Reg = {
     x: FilaAnalisis; t: number; op: ReturnType<Resolver>; p: ReturnType<typeof punto>; estado: string | null;
     min: number | null; noAut: boolean; zonaTipo: string; distancia: number | null;
+    unidad: string | null; lugar: string | null;
   };
   const registros: Reg[] = [];
   for (const x of filas) {
@@ -670,7 +676,9 @@ export async function analisisEstadias(f: FiltrosOperativos): Promise<DatosEstad
       min: min !== null && min >= 0 ? min : null,
       noAut: estadiaNoAutorizada(x) || /no[\s-]?autoriz/.test(zonaTipo),
       zonaTipo,
-      distancia: numero(campo(x, 'Distancia al sitio (m)', 'distancia_sitio_m', 'Distancia al sitio'))
+      distancia: numero(campo(x, 'Distancia al sitio (m)', 'distancia_sitio_m', 'Distancia al sitio')),
+      unidad: textoCampo(campo(x, 'Unidad', 'unidad', 'ECO', 'Eco', 'Economico')),
+      lugar: textoCampo(campo(x, 'Sitio', 'sitio', 'Lugar', 'lugar', 'Ubicacion', 'Ubicación', 'Geocerca', 'Direccion', 'Dirección'))
     });
   }
 
@@ -681,14 +689,14 @@ export async function analisisEstadias(f: FiltrosOperativos): Promise<DatosEstad
   const porEstado = contar(universo.map((r) => nombreEstado(r.estado) ?? 'Sin estado'));
   const conEstado = porEstado.filter((e) => e.etiqueta !== 'Sin estado');
   const reincidencia = new Ranking();
-  const prolongadas = new Ranking();
+  const acumuladas = new Ranking();
   const cercanas = new Ranking();
   const duraciones: number[] = [];
   for (const r of universo) {
     reincidencia.sumar(r.op);
     if (r.min !== null) {
       duraciones.push(r.min);
-      prolongadas.maximo(r.op, r.min, `${nombreEstado(r.estado) ?? 'Sin estado'} · ${fechaCorta(r.t)}`);
+      acumuladas.sumar(r.op, r.min);
     }
     if (r.distancia !== null && r.distancia >= 0 && r.distancia < DISTANCIA_CERCANA_M) cercanas.sumar(r.op);
   }
@@ -717,9 +725,21 @@ export async function analisisEstadias(f: FiltrosOperativos): Promise<DatosEstad
   }
 
   const topReincidencia = reincidencia.top(10);
-  const topProlongadas = prolongadas.top(10);
+  const lugarDe = (r: Reg) => r.lugar ?? nombreEstado(r.estado);
+  const topIndividuales: FilaRanking[] = universo
+    .filter((r) => r.min !== null && r.op)
+    .sort((a, b) => b.min! - a.min!)
+    .slice(0, 10)
+    .map((r) => ({
+      operador: r.op!.nombre,
+      valor: r.min!,
+      detalle: [fechaCorta(r.t), lugarDe(r), r.unidad ? `Unidad ${r.unidad}` : null].filter(Boolean).join(' · ')
+    }));
+  const topAcumuladas = acumuladas.top(10);
+  let mayor: Reg | null = null;
+  for (const r of registros) if (r.min !== null && (!mayor || r.min > mayor.min!)) mayor = r;
   const topCercanas = cercanas.top(10);
-  const seleccionables = new Set([...topReincidencia, ...topProlongadas, ...topCercanas].map((r) => r.operador));
+  const seleccionables = new Set([...topReincidencia, ...topIndividuales, ...topAcumuladas, ...topCercanas].map((r) => r.operador));
   const porOperador: Record<string, MarcadorMapa[]> = {};
   for (const r of universo) {
     const nombre = r.op?.nombre;
@@ -746,11 +766,15 @@ export async function analisisEstadias(f: FiltrosOperativos): Promise<DatosEstad
     noAutorizadas: noAut.length,
     todas,
     promedioMin: estadistica(duraciones).promedioMin,
+    mayorEstadia: mayor
+      ? { min: mayor.min!, operador: mayor.op?.nombre ?? '—', unidad: mayor.unidad, lugar: lugarDe(mayor), fecha: fechaCorta(mayor.t) }
+      : null,
     estadoTop: conEstado[0] ?? null,
     riesgo: { puntos: calor.lista(), marcadores, total: totalRiesgo, sinCoordenadas: sinCoord },
     porEstado: porEstado.slice(0, 32),
     topReincidencia,
-    topProlongadas,
+    topIndividuales,
+    topAcumuladas,
     topCercanas,
     porOperador
   };

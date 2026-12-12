@@ -19,21 +19,30 @@ export function duracion(min: number | null): string {
   return `${f.format(min / 1440)} días`;
 }
 
-export function Panel({ titulo, detalle, children, className = '' }: {
-  titulo: string; detalle?: React.ReactNode; children: React.ReactNode; className?: string;
+export function Panel({ titulo, detalle, children, className = '', compacto = false }: {
+  titulo: string; detalle?: React.ReactNode; children: React.ReactNode; className?: string; compacto?: boolean;
 }) {
   return (
-    <section className={`rounded-tarjeta border border-borde bg-superficie p-4 ${className}`}>
-      <h3 className="text-lg font-bold">{titulo}</h3>
-      {detalle && <p className="mt-0.5 text-sm text-tinta-suave">{detalle}</p>}
+    <section className={`rounded-tarjeta border border-borde bg-superficie ${compacto ? 'px-3 py-2.5' : 'p-4'} ${className}`}>
+      <h3 className={compacto ? 'text-[15px] font-bold leading-snug' : 'text-lg font-bold'}>{titulo}</h3>
+      {detalle && <p className={compacto ? 'truncate text-xs text-tinta-suave' : 'mt-0.5 text-sm text-tinta-suave'}>{detalle}</p>}
       {children}
     </section>
   );
 }
 
-export function Kpi({ titulo, valor, detalle, clase }: {
-  titulo: string; valor: string; detalle?: React.ReactNode; clase: string;
+export function Kpi({ titulo, valor, detalle, clase, compacto = false }: {
+  titulo: string; valor: string; detalle?: React.ReactNode; clase: string; compacto?: boolean;
 }) {
+  if (compacto) {
+    return (
+      <div className={`min-w-0 rounded-tarjeta border px-3.5 py-2 ${clase}`}>
+        <p className="text-[15px] font-medium leading-snug">{titulo}</p>
+        <p className="truncate text-[26px] font-bold leading-tight tabular-nums" title={valor}>{valor}</p>
+        {detalle && <p className="truncate text-xs opacity-80">{detalle}</p>}
+      </div>
+    );
+  }
   return (
     <div className={`rounded-tarjeta border p-4 ${clase}`}>
       <p className="text-[17px] font-medium leading-snug">{titulo}</p>

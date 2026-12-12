@@ -71,7 +71,7 @@ export interface DatoBarra {
 
 export function BarrasHorizontales({
   datos, formato = 'numero', color = COLORES.marca, desglose, nombreValor = 'Total', vacio, altoFila = 30,
-  onSeleccion, seleccionado
+  onSeleccion, seleccionado, compacta = false
 }: {
   datos: DatoBarra[];
   formato?: Formato;
@@ -85,7 +85,12 @@ export function BarrasHorizontales({
   onSeleccion?: (etiqueta: string) => void;
   /** Etiqueta resaltada: el resto de las barras se atenúa. */
   seleccionado?: string | null;
+  /** Tipografía y barras más pequeñas, para filas de varias gráficas. */
+  compacta?: boolean;
 }) {
+  const fuente = compacta ? 11 : 12;
+  const grosor = compacta ? 12 : 18;
+  const minimo = compacta ? 120 : 160;
   const etiquetas = datos.map((d) => d.etiqueta);
   const hayActivo = !!seleccionado && etiquetas.includes(seleccionado);
   const atenuar = (i: number) => (hayActivo && etiquetas[i] !== seleccionado ? 0.3 : 1);
@@ -97,15 +102,16 @@ export function BarrasHorizontales({
         }
       }
     : undefined;
-  const corta = (s: string) => (s.length > 28 ? `${s.slice(0, 27)}…` : s);
+  const largo = compacta ? 22 : 28;
+  const corta = (s: string) => (s.length > largo ? `${s.slice(0, largo - 1)}…` : s);
   const series: EChartsOption['series'] = desglose
     ? [
         {
-          name: desglose.resto, type: 'bar', stack: 't', barMaxWidth: 18, itemStyle: { color, borderRadius: [0, 0, 0, 0] },
+          name: desglose.resto, type: 'bar', stack: 't', barMaxWidth: grosor, itemStyle: { color, borderRadius: [0, 0, 0, 0] },
           data: datos.map((d, i) => ({ value: d.valor - (d.extra ?? 0), itemStyle: { opacity: atenuar(i) } }))
         },
         {
-          name: desglose.nombre, type: 'bar', stack: 't', barMaxWidth: 18, itemStyle: { color: desglose.color, borderRadius: [0, 6, 6, 0] },
+          name: desglose.nombre, type: 'bar', stack: 't', barMaxWidth: grosor, itemStyle: { color: desglose.color, borderRadius: [0, 6, 6, 0] },
           data: datos.map((d, i) => ({ value: d.extra ?? 0, itemStyle: { opacity: atenuar(i) } })),
           label: {
             show: true, position: 'right', color: COLORES.tinta, fontWeight: 600,
@@ -115,21 +121,21 @@ export function BarrasHorizontales({
       ]
     : [
         {
-          name: nombreValor, type: 'bar', barMaxWidth: 18, itemStyle: { color, borderRadius: [0, 6, 6, 0] },
+          name: nombreValor, type: 'bar', barMaxWidth: grosor, itemStyle: { color, borderRadius: [0, 6, 6, 0] },
           showBackground: true, backgroundStyle: { color: '#f1f4f9', borderRadius: [0, 6, 6, 0] },
           data: datos.map((d, i) => ({ value: d.valor, itemStyle: { opacity: atenuar(i) } })),
           cursor: onSeleccion ? 'pointer' : 'default',
-          label: { show: true, position: 'right', color: COLORES.tinta, fontWeight: 600, formatter: (p) => formatear(Number(p.value), formato) }
+          label: { show: true, position: 'right', color: COLORES.tinta, fontWeight: 600, fontSize: fuente, formatter: (p) => formatear(Number(p.value), formato) }
         }
       ];
   return (
     <Grafica
       hayDatos={datos.length > 0}
       vacio={vacio}
-      alto={Math.max(160, datos.length * altoFila + (desglose ? 60 : 30))}
+      alto={Math.max(minimo, datos.length * altoFila + (desglose ? 60 : compacta ? 12 : 30))}
       onEvents={clic}
       opcion={{
-        grid: { left: 8, right: 64, top: desglose ? 30 : 6, bottom: 6, containLabel: true },
+        grid: { left: compacta ? 2 : 8, right: compacta ? 58 : 64, top: desglose ? 30 : compacta ? 2 : 6, bottom: compacta ? 2 : 6, containLabel: true },
         legend: desglose ? { top: 0, right: 0, itemWidth: 12, itemHeight: 12, textStyle: { color: COLORES.tintaSuave } } : undefined,
         tooltip: {
           ...TOOLTIP, trigger: 'axis', axisPointer: { type: 'shadow' },
@@ -148,9 +154,9 @@ export function BarrasHorizontales({
           type: 'category', inverse: true, data: etiquetas, triggerEvent: !!onSeleccion,
           axisLine: { show: false }, axisTick: { show: false },
           axisLabel: {
-            fontSize: 12, formatter: (v: string) => (hayActivo && v === seleccionado ? `{activo|${corta(v)}}` : corta(v)),
+            fontSize: fuente, formatter: (v: string) => (hayActivo && v === seleccionado ? `{activo|${corta(v)}}` : corta(v)),
             color: (v?: string | number) => (hayActivo && v !== seleccionado ? COLORES.tintaSuave : COLORES.tinta),
-            rich: { activo: { fontSize: 12, fontWeight: 700, color: COLORES.tinta } }
+            rich: { activo: { fontSize: fuente, fontWeight: 700, color: COLORES.tinta } }
           }
         },
         series

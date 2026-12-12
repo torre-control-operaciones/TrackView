@@ -48,6 +48,8 @@ export default async function PaginaAnalisis({ searchParams }: { searchParams: B
     desde: uno(sp.desde), hasta: uno(sp.hasta), zona: uno(sp.zona), area: uno(sp.area), operador: uno(sp.operador)
   });
 
+  /** Estadías se diseña para caber en una pantalla de escritorio sin scroll. */
+  const compacta = pestana === 'estadias';
   let contenido: React.ReactNode;
   let areas: string[] | null = null;
   try {
@@ -74,7 +76,7 @@ export default async function PaginaAnalisis({ searchParams }: { searchParams: B
             areas={areas}
             operadores={operadores}
           />
-          <div className="mt-4 space-y-4">{cuerpo}</div>
+          <div className={pestana === 'estadias' ? 'mt-3 space-y-3' : 'mt-4 space-y-4'}>{cuerpo}</div>
         </>
       );
     }
@@ -91,13 +93,13 @@ export default async function PaginaAnalisis({ searchParams }: { searchParams: B
   }
 
   return (
-    <main className="px-4 py-5 lg:px-5">
-      <header>
-        <h1 className="text-[30px] font-bold leading-tight tracking-tight">Análisis operativo</h1>
+    <main className={compacta ? 'px-4 py-3 lg:px-5' : 'px-4 py-5 lg:px-5'}>
+      <header className={compacta ? 'flex flex-wrap items-baseline gap-x-3' : undefined}>
+        <h1 className={`${compacta ? 'text-[26px]' : 'text-[30px]'} font-bold leading-tight tracking-tight`}>Análisis operativo</h1>
         <p className="text-[15px] text-tinta-suave">Indicadores y tendencias de la operación</p>
       </header>
 
-      <nav aria-label="Secciones de análisis" className="mt-4 flex flex-wrap gap-2">
+      <nav aria-label="Secciones de análisis" className={`${compacta ? 'mt-2' : 'mt-4'} flex flex-wrap gap-2`}>
         {PESTANAS_ANALISIS.map((p) => {
           const activa = p.clave === pestana;
           return (
@@ -106,7 +108,7 @@ export default async function PaginaAnalisis({ searchParams }: { searchParams: B
               href={enlacePestana(p.clave, filtros)}
               aria-current={activa ? 'page' : undefined}
               scroll={false}
-              className={`rounded-xl border px-5 py-2 text-sm font-semibold shadow-sm transition-colors ${
+              className={`rounded-xl border px-5 ${compacta ? 'py-1.5' : 'py-2'} text-sm font-semibold shadow-sm transition-colors ${
                 activa ? 'border-marca-500 bg-marca-500 text-white' : 'border-borde bg-superficie text-tinta hover:bg-marca-50'
               }`}
             >
@@ -116,7 +118,7 @@ export default async function PaginaAnalisis({ searchParams }: { searchParams: B
         })}
       </nav>
 
-      <div className="mt-4">{contenido}</div>
+      <div className={compacta ? 'mt-3' : 'mt-4'}>{contenido}</div>
     </main>
   );
 }
@@ -305,17 +307,22 @@ function VistaEstadias({ d }: { d: DatosEstadias }) {
   if (!d.disponible) return <Aviso>No se pudo leer la tabla ESTADIAS.</Aviso>;
   return (
     <>
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <Kpi titulo={d.todas ? 'Estadías registradas' : 'Estadías no autorizadas'} valor={formatear(d.todas ? d.registradas : d.noAutorizadas)}
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <Kpi compacto titulo={d.todas ? 'Estadías registradas' : 'Estadías no autorizadas'} valor={formatear(d.todas ? d.registradas : d.noAutorizadas)}
           detalle={d.todas ? 'No se identificó autorización: se analizan todas' : `${pct(d.noAutorizadas, d.registradas)} de ${formatear(d.registradas)} estadías`}
           clase="border-critico-borde bg-critico-fondo text-critico-texto" />
-        <Kpi titulo="Tiempo promedio de detención" valor={formatear(d.promedioMin, 'hmm')} detalle="Duracion (min) promedio" clase="border-marca-100 bg-marca-50" />
-        <Kpi titulo="Estado con mayor incidencia" valor={d.estadoTop?.etiqueta ?? '—'}
+        <Kpi compacto titulo="Estadía de mayor duración"
+          valor={d.mayorEstadia ? `Duración: ${formatear(d.mayorEstadia.min, 'hmm')}` : '—'}
+          detalle={d.mayorEstadia
+            ? [d.mayorEstadia.operador, d.mayorEstadia.unidad ? `Unidad ${d.mayorEstadia.unidad}` : null, d.mayorEstadia.lugar, d.mayorEstadia.fecha].filter(Boolean).join(' · ')
+            : 'Sin duraciones registradas'}
+          clase="border-marca-100 bg-marca-50" />
+        <Kpi compacto titulo="Estado con mayor incidencia" valor={d.estadoTop?.etiqueta ?? '—'}
           detalle={d.estadoTop ? `${formatear(d.estadoTop.valor)} estadías` : 'Sin estado identificado'} clase="border-alerta-borde bg-alerta-fondo text-alerta-texto" />
-        <Kpi titulo="En zona de riesgo" valor={formatear(d.riesgo.total)} detalle='"Tipo de Zona" marcada como riesgo' clase="border-borde bg-superficie" />
+        <Kpi compacto titulo="En zona de riesgo" valor={formatear(d.riesgo.total)} detalle='"Tipo de Zona" marcada como riesgo' clase="border-borde bg-superficie" />
       </div>
 
-      <EstadiasInteractivas riesgo={d.riesgo} topReincidencia={d.topReincidencia} topProlongadas={d.topProlongadas}
+      <EstadiasInteractivas riesgo={d.riesgo} topReincidencia={d.topReincidencia} topIndividuales={d.topIndividuales} topAcumuladas={d.topAcumuladas}
         topCercanas={d.topCercanas} porOperador={d.porOperador} porEstado={d.porEstado} distanciaCercana={DISTANCIA_CERCANA_M} />
     </>
   );
