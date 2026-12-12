@@ -60,7 +60,8 @@ export function ListadoUnidades({
   }
 
   const v = vista && seleccion && vista.eco === seleccion.eco ? vista : null;
-  const documentos = v?.documentos.filter((d) => d.tipo !== 'documentos' || d.tieneValor) ?? [];
+  // Solo el enlace de "URL DOCUMENTOS" (igual que en la Ficha de unidad).
+  const enlaceDocs = v?.documentos.find((d) => d.tipo === 'documentos')?.url ?? null;
 
   return (
     <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px] xl:grid-cols-[minmax(0,1fr)_340px]">
@@ -157,7 +158,7 @@ export function ListadoUnidades({
               <dd className="font-medium text-slate-900">{seleccion.placas ?? '—'}</dd>
               <dt className="text-slate-500">Póliza:</dt>
               <dd className="break-words font-medium text-slate-900">
-                {!seleccion.poliza ? '—' : pareceArchivo(seleccion.poliza) ? 'Archivo adjunto (ver Documentos)' : seleccion.poliza}
+                {!seleccion.poliza ? '—' : pareceArchivo(seleccion.poliza) ? 'Archivo adjunto' : seleccion.poliza}
               </dd>
             </dl>
 
@@ -166,25 +167,21 @@ export function ListadoUnidades({
               {cargando && !v ? (
                 <p className="mt-2 text-sm text-slate-500">Cargando documentos…</p>
               ) : (
-                <ul className="mt-1 divide-y divide-slate-100">
-                  {documentos.map((d) => (
-                    <li key={d.tipo} className="flex items-center justify-between gap-3 py-2.5">
-                      <span className="flex min-w-0 items-center gap-2 text-sm text-slate-800">
-                        <svg aria-hidden viewBox="0 0 20 20" className="h-4 w-4 shrink-0 text-slate-500" fill="none" stroke="currentColor" strokeWidth="1.6">
-                          <path d="M6 2.5h5.5L15 6v11.5H6a1 1 0 0 1-1-1v-13a1 1 0 0 1 1-1ZM11 2.5V6.5h4M8 10h5M8 13h5" strokeLinejoin="round" strokeLinecap="round" />
-                        </svg>
-                        <span className="truncate">{d.etiqueta}</span>
-                      </span>
-                      {d.url ? (
-                        <a href={d.url} target="_blank" rel="noopener noreferrer" className="shrink-0 text-sm font-semibold text-blue-700 hover:underline">
-                          Ver documento ↗
-                        </a>
-                      ) : (
-                        <span className="shrink-0 text-xs text-slate-500">Sin documento</span>
-                      )}
-                    </li>
-                  ))}
-                </ul>
+                <div className="flex items-center justify-between gap-3 py-2.5">
+                  <span className="flex min-w-0 items-center gap-2 text-sm text-slate-800">
+                    <svg aria-hidden viewBox="0 0 20 20" className="h-4 w-4 shrink-0 text-slate-500" fill="none" stroke="currentColor" strokeWidth="1.6">
+                      <path d="M6 2.5h5.5L15 6v11.5H6a1 1 0 0 1-1-1v-13a1 1 0 0 1 1-1ZM11 2.5V6.5h4M8 10h5M8 13h5" strokeLinejoin="round" strokeLinecap="round" />
+                    </svg>
+                    <span className="truncate">Documentos de la unidad</span>
+                  </span>
+                  {enlaceDocs ? (
+                    <a href={enlaceDocs} target="_blank" rel="noopener noreferrer" className="shrink-0 text-sm font-semibold text-blue-700 hover:underline">
+                      Ver documento ↗
+                    </a>
+                  ) : (
+                    <span className="shrink-0 text-xs text-slate-500">Sin enlace registrado</span>
+                  )}
+                </div>
               )}
             </div>
 
