@@ -71,3 +71,8 @@
     @apply bg-fondo text-tinta antialiased;
   }
 }
+
+/* Mapa base OSM en tonos claros para que destaque la capa de calor */
+.leaflet-tile-pane .tiles-claros {
+  filter: grayscale(0.85) brightness(1.06) contrast(0.9);
+}
