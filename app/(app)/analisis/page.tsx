@@ -133,8 +133,9 @@ function VistaIncidencias({ d }: { d: DatosIncidencias }) {
           detalle={`Números distintos en ${formatear(kpis.incidenciasConSiniestro)} incidencias`} clase="border-borde bg-superficie-suave sm:col-span-2 xl:col-span-1" />
       </div>
 
-      <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(300px,380px)]">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 xl:grid-cols-4">
         <Panel
+          className="lg:col-span-2"
           titulo="Comparativo por año operativo"
           detalle={<>Ciclos del 30 de junio al 29 de junio · <b className="text-tinta">{fiscal.anterior.etiqueta}</b> ({fiscal.anterior.rango}): {formatear(fiscal.anterior.total)} ·{' '}
             <b className="text-tinta">{fiscal.actual.etiqueta}</b> ({fiscal.actual.rango}): {formatear(fiscal.actual.total)} a la fecha. No depende del rango de fechas.</>}
@@ -154,19 +155,6 @@ function VistaIncidencias({ d }: { d: DatosIncidencias }) {
           <h4 className="mt-4 text-sm font-semibold uppercase tracking-wide text-tinta-suave">Responsabilidad en siniestros</h4>
           <BarraApilada datos={d.responsabilidad} tono={tonoResponsabilidad} vacio="Sin siniestros en el período." />
         </Panel>
-      </div>
-
-      <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
-        <Panel titulo="Tendencia mensual de incidencias"
-          detalle={d.sinFecha ? `${formatear(d.sinFecha)} incidencias sin FECHA legible no se grafican.` : undefined}>
-          <LineaTendencia etiquetas={d.tendencia.map((t) => t.mes)} valores={d.tendencia.map((t) => t.valor)} vacio="Sin incidencias en el período." />
-        </Panel>
-        <Panel titulo="Total por tipo de incidencia" detalle="Columna INCIDENCIA, de mayor a menor">
-          <BarrasHorizontales datos={d.porTipo} nombreValor="Incidencias" vacio="Sin incidencias en el período." />
-        </Panel>
-      </div>
-
-      <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
         <Panel titulo="Percances con costo vs. sin costo"
           detalle={<>Incidencias tipo Percance según &quot;GENERO COSTO&quot; · <b className="text-critico-texto">{formatear(d.percances.total.con)} con costo</b> ·{' '}
             <b className="text-exito-texto">{formatear(d.percances.total.sin)} sin costo</b> · {formatear(d.percances.total.sinDato)} sin dictamen</>}>
@@ -181,6 +169,17 @@ function VistaIncidencias({ d }: { d: DatosIncidencias }) {
             ]}
             vacio="Sin percances en el período."
           />
+        </Panel>
+      </div>
+
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+        <Panel titulo="Tendencia mensual de incidencias"
+          detalle={<>Enero a diciembre de <b className="text-tinta">{d.tendencia.anio}</b>: {formatear(d.tendencia.total)} incidencias. No depende del rango de fechas.{d.sinFecha ? ` ${formatear(d.sinFecha)} sin FECHA legible no se grafican.` : ''}</>}>
+          <LineaTendencia etiquetas={d.tendencia.meses.map((t) => t.mes)} valores={d.tendencia.meses.map((t) => t.valor)}
+            vacio={`Sin incidencias en ${d.tendencia.anio}.`} />
+        </Panel>
+        <Panel titulo="Total por tipo de incidencia" detalle="Columna INCIDENCIA, de mayor a menor">
+          <BarrasHorizontales datos={d.porTipo} nombreValor="Incidencias" vacio="Sin incidencias en el período." />
         </Panel>
         <Panel titulo="Top 10 operadores con mayor reincidencia" detalle="Incidencias por operador y cuántas fueron críticas">
           <BarrasHorizontales datos={aBarras(d.topOperadores)} nombreValor="Incidencias"

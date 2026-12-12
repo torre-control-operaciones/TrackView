@@ -3,7 +3,7 @@ import 'server-only';
 import type { FilaIncidencia, FilaSeguimiento } from '@/lib/types/operacion';
 import type { FilaAnalisis } from '@/lib/types/flota';
 import { claveEmpleado, firmaNombre } from '@/lib/utils/claves';
-import { claveMes, leerFecha, mesesEntre, nombreMes, partesFecha } from '@/lib/utils/fechas';
+import { MESES_CORTOS, claveMes, leerFecha, mesesEntre, nombreMes, partesFecha } from '@/lib/utils/fechas';
 import { formatearNombreOperador } from '@/lib/utils/nombres';
 import {
   ZONAS, estadoMasCercano, estadoPorNombre, leerCoordenadas, nombreEstado, punto, zonaDeEstado, type Zona
@@ -278,7 +278,8 @@ export interface DatosIncidencias {
   };
   responsabilidad: Conteo[];
   fiscal: { meses: string[]; anterior: CicloFiscal; actual: CicloFiscal };
-  tendencia: { mes: string; valor: number }[];
+  /** Enero a diciembre del año calendario en curso; null en los meses que aún no ocurren. No depende del rango de fechas. */
+  tendencia: { anio: number; meses: { mes: string; valor: number | null }[]; total: number };
   porTipo: Conteo[];
   percances: { meses: string[]; conCosto: number[]; sinCosto: number[]; sinDato: number[]; total: { con: number; sin: number; sinDato: number } };
   mapa: { puntos: PuntoMapa[]; exactas: number; aproximadas: number; sinUbicar: number };
@@ -385,16 +386,26 @@ async function calcularIncidencias(f: FiltrosOperativos): Promise<DatosIncidenci
     destino.total += 1;
   }
 
-  // Tendencia mensual y percances
+  // Tendencia mensual fija: enero a diciembre del año calendario en curso (no depende del rango de fechas).
+  const hoy = partesFecha(new Date());
+  const tendencia: (number | null)[] = MESES_CORTOS.map((_, i) => (i + 1 > hoy.mes ? null : 0));
+  let totalTendencia = 0;
+  for (const { t } of enZona) {
+    if (t === null) continue;
+    const p = partesFecha(new Date(t));
+    if (p.anio !== hoy.anio || tendencia[p.mes - 1] === null) continue;
+    tendencia[p.mes - 1] = (tendencia[p.mes - 1] ?? 0) + 1;
+    totalTendencia += 1;
+  }
+
+  // Percances por mes del período
   const meses = mesesEntre(new Date(ini), new Date(fin));
   const idxMes = new Map(meses.map((m, i) => [m, i]));
-  const tendencia = meses.map(() => 0);
   const perc = { con: meses.map(() => 0), sin: meses.map(() => 0), nd: meses.map(() => 0) };
   const percTotal = { con: 0, sin: 0, sinDato: 0 };
   for (const { x, t } of periodo) {
     const i = idxMes.get(claveMes(new Date(t!)));
     if (i === undefined) continue;
-    tendencia[i] += 1;
     if (!claveTexto(x['INCIDENCIA']).includes('PERCANCE')) continue;
     const d = dictamenCosto(x['GENERO COSTO']);
     if (d === 'Con costo') { perc.con[i] += 1; percTotal.con += 1; }
@@ -438,7 +449,11 @@ async function calcularIncidencias(f: FiltrosOperativos): Promise<DatosIncidenci
     },
     responsabilidad: contar(conSiniestro.map((x) => responsabilidad(x['RESPONSABILIDAD']))),
     fiscal: { meses: MESES_FISCALES, anterior: cAnt, actual: cAct },
-    tendencia: meses.map((m, i) => ({ mes: nombreMes(m), valor: tendencia[i] })),
+    tendencia: {
+      anio: hoy.anio,
+      meses: MESES_CORTOS.map((m, i) => ({ mes: m.charAt(0).toUpperCase() + m.slice(1), valor: tendencia[i] })),
+      total: totalTendencia
+    },
     porTipo: contar(periodo.map(({ x }) => {
       const k = claveTexto(x['INCIDENCIA']);
       return VACIOS.has(k) ? 'Sin tipo' : legible(String(x['INCIDENCIA']));
