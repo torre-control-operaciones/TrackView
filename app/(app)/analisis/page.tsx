@@ -187,15 +187,17 @@ function VistaIncidencias({ d }: { d: DatosIncidencias }) {
         </Panel>
       </div>
 
-      <Panel titulo="Mapa de calor de incidencias"
-        detalle={<>{formatear(d.mapa.exactas)} con COORDENADAS · {formatear(d.mapa.aproximadas)} ubicadas por texto de UBICACION (aproximado) · {formatear(d.mapa.sinUbicar)} sin ubicar</>}>
-        <div className="mt-3"><MapaAnalisis puntos={d.mapa.puntos} alto={460} /></div>
-      </Panel>
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <Panel className="flex flex-col" titulo="Mapa de calor de incidencias"
+          detalle={<>{formatear(d.mapa.exactas)} con COORDENADAS · {formatear(d.mapa.aproximadas)} ubicadas por texto de UBICACION (aproximado) · {formatear(d.mapa.sinUbicar)} sin ubicar</>}>
+          <div className="mt-auto pt-3"><MapaAnalisis puntos={d.mapa.puntos} alto={460} /></div>
+        </Panel>
 
-      <Panel titulo="Concentración por día y horario"
-        detalle={`Lunes a domingo × 00:00 a 23:00 h (hora de México)${d.matriz.sinHora ? ` · ${formatear(d.matriz.sinHora)} incidencias sin hora no se incluyen` : ''}`}>
-        <MatrizDiaHora celdas={d.matriz.celdas} max={d.matriz.max} />
-      </Panel>
+        <Panel className="flex flex-col" titulo="Concentración por día y horario"
+          detalle={`Lunes a domingo × 00:00 a 23:00 h (hora de México)${d.matriz.sinHora ? ` · ${formatear(d.matriz.sinHora)} incidencias sin hora no se incluyen` : ''}`}>
+          <div className="mt-auto pt-3"><MatrizDiaHora celdas={d.matriz.celdas} max={d.matriz.max} alto={460} /></div>
+        </Panel>
+      </div>
 
       <HallazgosPatrones />
     </>

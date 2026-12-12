@@ -358,7 +358,7 @@ export function MatrizDiaHora({ celdas, max, alto = 330 }: { celdas: [number, nu
       vacio="Sin incidencias con hora registrada en el período."
       alto={alto}
       opcion={{
-        grid: { left: 8, right: 16, top: 8, bottom: 56, containLabel: true },
+        grid: { left: 8, right: 16, top: 8, bottom: 60, containLabel: true },
         tooltip: {
           ...TOOLTIP, position: 'top',
           formatter: (p) => {
@@ -369,12 +369,13 @@ export function MatrizDiaHora({ celdas, max, alto = 330 }: { celdas: [number, nu
         },
         xAxis: {
           type: 'category', data: HORAS, splitArea: { show: true },
-          axisLabel: { color: COLORES.tintaSuave, interval: 1, fontSize: 11 }, axisTick: { show: false },
+          // Las 24 horas siempre visibles: inclinadas para que no se encimen en columnas angostas.
+          axisLabel: { color: COLORES.tintaSuave, interval: 0, rotate: 45, fontSize: 10, margin: 10 }, axisTick: { show: false },
           axisLine: { show: false }
         },
         yAxis: {
           type: 'category', data: DIAS, inverse: true, splitArea: { show: true },
-          axisLabel: { color: COLORES.tinta }, axisTick: { show: false }, axisLine: { show: false }
+          axisLabel: { color: COLORES.tinta, interval: 0, margin: 10 }, axisTick: { show: false }, axisLine: { show: false }
         },
         visualMap: {
           min: 0, max, calculable: true, orient: 'horizontal', left: 'center', bottom: 0, itemHeight: 220,
