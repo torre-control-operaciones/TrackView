@@ -27,9 +27,34 @@ export interface OpcionesGemini {
   timeoutMs?: number;
 }
 
-export function geminiConfigurado(): boolean {
-  return Boolean(process.env.GEMINI_API_KEY?.trim());
+/**
+ * Llave de Gemini. Se acepta también con los nombres que suelen usar Google AI
+ * Studio y el SDK de Vercel, para que funcione aunque se haya capturado así.
+ * Se quitan comillas y espacios que a veces se cuelan al pegarla.
+ */
+function llaveGemini(): string | null {
+  const nombres = ['GEMINI_API_KEY', 'GOOGLE_API_KEY', 'GOOGLE_GENERATIVE_AI_API_KEY', 'GEMINI_KEY', 'NEXT_PUBLIC_GEMINI_API_KEY'];
+  for (const n of nombres) {
+    const v = process.env[n]?.trim().replace(/^['"]|['"]$/g, '').trim();
+    if (v) return v;
+  }
+  return null;
 }
+
+export function geminiConfigurado(): boolean {
+  return llaveGemini() !== null;
+}
+
+/** Modelos que se intentan, en orden. */
+export function modelosGemini(): string[] {
+  const preferido = process.env.GEMINI_MODEL?.trim();
+  return [...new Set([preferido, ...MODELOS_RESPALDO].filter(Boolean) as string[])];
+}
+
+const MSJ_SIN_LLAVE =
+  'El asistente de IA no está configurado: agrega la variable GEMINI_API_KEY en el servidor (p. ej. Vercel → Settings → Environment Variables) y vuelve a desplegar.';
+const MSJ_LLAVE_INVALIDA =
+  'Google rechazó la llave de Gemini (GEMINI_API_KEY). Verifica que esté completa, vigente y con la API "Generative Language" habilitada.';
 
 interface RespuestaGemini {
   candidates?: { content?: { parts?: { text?: string; thought?: boolean }[] }; finishReason?: string }[];
@@ -59,30 +84,32 @@ async function llamar(modelo: string, llave: string, o: OpcionesGemini): Promise
 
 /** Genera texto con Gemini. Lanza ErrorServicio con un mensaje apto para el usuario si falla. */
 export async function generarConGemini(o: OpcionesGemini): Promise<string> {
-  const llave = process.env.GEMINI_API_KEY?.trim();
-  if (!llave) throw new ErrorServicio('DATOS_INVALIDOS', 'El asistente de IA no está configurado (falta GEMINI_API_KEY).');
-
-  const preferido = process.env.GEMINI_MODEL?.trim();
-  const modelos = [...new Set([preferido, ...MODELOS_RESPALDO].filter(Boolean) as string[])];
+  const llave = llaveGemini();
+  if (!llave) throw new ErrorServicio('DATOS_INVALIDOS', MSJ_SIN_LLAVE);
 
   let ultimo = '';
-  for (const modelo of modelos) {
+  let cuota = false;
+  for (const modelo of modelosGemini()) {
     let res: Awaited<ReturnType<typeof llamar>>;
     try {
-      res = await llamar(modelo, llave, o);
+      // Tiempo por intento acotado para que el respaldo quepa en la duración máxima de la función.
+      res = await llamar(modelo, llave, { ...o, timeoutMs: o.timeoutMs ?? 25_000 });
     } catch (e) {
-      ultimo = e instanceof Error ? e.message : String(e);
+      ultimo = `${modelo}: ${e instanceof Error ? e.message : String(e)}`;
       continue;
     }
     const { status, cuerpo } = res;
-    if (status === 404 || status === 429 || status >= 500) {
-      // Modelo no disponible, cuota agotada o caída temporal: se intenta el siguiente.
-      ultimo = `${modelo}: ${status} ${cuerpo.error?.message ?? ''}`;
-      continue;
+    const detalle = `${cuerpo.error?.status ?? ''} ${cuerpo.error?.message ?? ''}`;
+    if (status === 401 || status === 403 || /API_KEY_INVALID|API key not valid|PERMISSION_DENIED|UNAUTHENTICATED/i.test(detalle)) {
+      console.error('[gemini] llave rechazada:', modelo, status, detalle);
+      throw new ErrorServicio('BASE_DE_DATOS', MSJ_LLAVE_INVALIDA);
     }
+    if (status === 429) cuota = true;
     if (status !== 200) {
-      console.error('[gemini]', modelo, status, cuerpo.error?.message);
-      throw new ErrorServicio('BASE_DE_DATOS', 'El servicio de IA rechazó la solicitud.');
+      // Modelo no disponible (404/400), cuota agotada (429) o caída temporal (5xx): se intenta el siguiente.
+      ultimo = `${modelo}: ${status} ${detalle}`;
+      console.warn('[gemini]', ultimo);
+      continue;
     }
     if (cuerpo.promptFeedback?.blockReason) {
       throw new ErrorServicio('DATOS_INVALIDOS', 'La IA no pudo responder esa pregunta. Intenta reformularla.');
@@ -96,7 +123,23 @@ export async function generarConGemini(o: OpcionesGemini): Promise<string> {
     ultimo = `${modelo}: respuesta vacía (${cuerpo.candidates?.[0]?.finishReason ?? 'sin motivo'})`;
   }
   console.error('[gemini] sin respuesta útil:', ultimo);
-  throw new ErrorServicio('BASE_DE_DATOS', 'El servicio de IA no está disponible en este momento. Intenta de nuevo en unos minutos.');
+  throw new ErrorServicio(
+    'BASE_DE_DATOS',
+    cuota
+      ? 'Se agotó la cuota gratuita de Gemini por ahora. Intenta de nuevo en unos minutos.'
+      : 'El servicio de IA no está disponible en este momento. Intenta de nuevo en unos minutos.'
+  );
+}
+
+/** Prueba de conexión (sin datos operativos): confirma llave y modelo. */
+export async function diagnosticarGemini(): Promise<{ configurado: boolean; ok: boolean; modelo: string | null; mensaje: string }> {
+  if (!geminiConfigurado()) return { configurado: false, ok: false, modelo: null, mensaje: MSJ_SIN_LLAVE };
+  try {
+    await generarConGemini({ sistema: 'Responde solo: OK', mensajes: [{ rol: 'user', texto: 'ping' }], maxTokens: 16, temperatura: 0 });
+    return { configurado: true, ok: true, modelo: modelosGemini()[0], mensaje: 'Conexión con Gemini correcta.' };
+  } catch (e) {
+    return { configurado: true, ok: false, modelo: modelosGemini()[0], mensaje: e instanceof Error ? e.message : String(e) };
+  }
 }
 
 /** Extrae y parsea el JSON de una respuesta (tolera bloques ```json). */

@@ -1,6 +1,7 @@
 import { obtenerSesion } from '@/lib/services';
 import { MAX_LARGO_MENSAJE, MAX_MENSAJES, responderAsistente, type MensajeChat } from '@/lib/services/ia/asistente.service';
 import { dentroDeLimite, mismoOrigen, respuestaError } from '@/lib/services/ia/http';
+import { diagnosticarGemini } from '@/lib/services/ia/gemini';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
@@ -33,4 +34,14 @@ export async function POST(request: Request) {
   } catch (e) {
     return respuestaError(e, 'asistente-global', 'No se pudo obtener una respuesta. Intenta de nuevo.');
   }
+}
+
+/** GET /api/asistente-global -> estado de la conexión con Gemini (sin datos operativos). */
+export async function GET() {
+  const sesion = await obtenerSesion();
+  if (!sesion) return Response.json({ error: 'Inicia sesión para continuar.' }, { status: 401 });
+  if (!dentroDeLimite(`diag:${sesion.usuarioId}`, 6)) {
+    return Response.json({ configurado: true, ok: true, modelo: null, mensaje: 'Sin verificar (límite de pruebas).' });
+  }
+  return Response.json(await diagnosticarGemini(), { headers: { 'Cache-Control': 'no-store' } });
 }

@@ -36,6 +36,6 @@ export function respuestaError(e: unknown, etiqueta: string, generico: string): 
     codigo === 'NO_AUTENTICADO' ? 401 : codigo === 'SIN_PERMISO' ? 403 : codigo === 'NO_ENCONTRADO' ? 404 :
     codigo === 'DATOS_INVALIDOS' ? 400 : e instanceof ErrorServicio ? 503 : 500;
   if (status >= 500) console.error(`[${etiqueta}]`, e);
-  const mensaje = e instanceof ErrorServicio && (status < 500 || /IA/.test(e.message)) ? e.message : generico;
+  const mensaje = e instanceof ErrorServicio && (status < 500 || /\bIA\b|Gemini/.test(e.message)) ? e.message : generico;
   return Response.json({ error: mensaje }, { status, headers: { 'Cache-Control': 'no-store' } });
 }

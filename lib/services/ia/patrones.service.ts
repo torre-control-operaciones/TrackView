@@ -3,7 +3,7 @@ import 'server-only';
 import type { FilaIncidencia } from '@/lib/types/operacion';
 import type { FilaAnalisis } from '@/lib/types/flota';
 import { claveEco } from '@/lib/utils/claves';
-import { TABLAS, col, leerTodo } from '../base';
+import { ErrorServicio, TABLAS, col, leerTodo } from '../base';
 import { requerirContexto, type Sesion } from '../contexto';
 import { cargarIndiceFlota, leerTablaAnalisis } from '../flota.service';
 import { cargarIndiceOperadores } from '../operadores.service';
@@ -480,7 +480,7 @@ export async function detectarPatrones(opciones: { forzar?: boolean; agregados?:
     resultado = { ...base, resumen: 'No hay registros operativos en los últimos 30 días para analizar.', hallazgos: [], fuente: 'reglas', aviso: null };
   } else {
     try {
-      if (!geminiConfigurado()) throw new Error('GEMINI_API_KEY no configurada');
+      if (!geminiConfigurado()) throw new ErrorServicio('DATOS_INVALIDOS', 'El asistente de IA no está configurado (falta GEMINI_API_KEY en el servidor).');
       const texto = await generarConGemini({
         sistema: SISTEMA_PATRONES,
         mensajes: [{ rol: 'user', texto: `Agregados (JSON):\n${JSON.stringify(a)}` }],
@@ -500,7 +500,7 @@ export async function detectarPatrones(opciones: { forzar?: boolean; agregados?:
         resumen: resumenReglas(a),
         hallazgos: hallazgosPorReglas(a).sort((x, y) => PESO[x.severidad] - PESO[y.severidad]),
         fuente: 'reglas',
-        aviso: 'La IA no respondió; se muestran hallazgos calculados por reglas.'
+        aviso: `${e instanceof ErrorServicio ? e.message : 'La IA no respondió.'} Se muestran hallazgos calculados por reglas.`
       };
     }
   }
