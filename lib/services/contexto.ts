@@ -6,6 +6,7 @@ import { crearAdminOperacion, crearClienteOperacion } from '@/lib/supabase/opera
 import { crearClienteFlota } from '@/lib/supabase/flota';
 import type { FilaPerfil } from '@/lib/types/operacion';
 import { buscarPerfil } from '@/lib/auth/perfil';
+import { esRolTotal, puedeAdministrar, type AccesoSecciones } from '@/lib/auth/modulos';
 import { ErrorServicio } from './base';
 
 export type Permiso = 'editar' | 'respaldar' | 'administrar';
@@ -17,6 +18,8 @@ export interface Sesion {
   rol: string | null;
   secciones: string[] | null;
   permisos: Record<Permiso, boolean>;
+  /** Datos de "PERFILES" que deciden los módulos visibles (ver lib/auth/modulos.ts). */
+  acceso: AccesoSecciones;
 }
 
 /**
@@ -31,8 +34,21 @@ export interface Contexto {
   flota: SupabaseClient;
 }
 
+function accesoDe(perfil: FilaPerfil): AccesoSecciones {
+  return {
+    secciones: Array.isArray(perfil.secciones) ? perfil.secciones : null,
+    administrar: perfil.puede_administrar === true,
+    rol: perfil.rol ?? null
+  };
+}
+
+/**
+ * rol desarrollador/admin: todos los permisos, siempre. Administrar también se
+ * obtiene con puede_administrar o con "Administrar" en secciones.
+ */
 function permisosDe(perfil: FilaPerfil): Record<Permiso, boolean> {
-  const admin = perfil.puede_administrar === true;
+  if (esRolTotal(perfil.rol)) return { administrar: true, editar: true, respaldar: true };
+  const admin = puedeAdministrar(accesoDe(perfil));
   return {
     administrar: admin,
     editar: admin || perfil.puede_editar === true,
@@ -73,7 +89,8 @@ export const obtenerSesion = cache(async (): Promise<Sesion | null> => {
     nombre: (perfil.nombre as string | null) || (perfil.usuario as string | null) || usuario.email || 'Usuario',
     rol: (perfil.rol as string | null) ?? null,
     secciones: Array.isArray(perfil.secciones) ? perfil.secciones : null,
-    permisos: permisosDe(perfil)
+    permisos: permisosDe(perfil),
+    acceso: accesoDe(perfil)
   };
 });
 

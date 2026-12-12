@@ -159,23 +159,21 @@ export function ModalContacto({
 export function ModalSeguimiento({ incidencia, onCerrar }: { incidencia: IncidenciaCruzada | null; onCerrar: () => void }) {
   const ids = useId();
   const [paso, setPaso] = useState('');
-  const [limite, setLimite] = useState('');
   const { error, setError, enviando, enviar } = useEnvio(onCerrar);
 
   // Reinicia al abrir con otra incidencia.
   const [previa, setPrevia] = useState(incidencia?.id);
   if (incidencia?.id !== previa) {
     setPrevia(incidencia?.id);
-    setPaso(''); setLimite(''); setError(null);
+    setPaso(''); setError(null);
   }
 
   function guardar(e: React.FormEvent) {
     e.preventDefault();
     if (!incidencia) return;
     if (!paso.trim()) return setError('Describe el seguimiento o siguiente paso.');
-    // datetime-local está en hora local del navegador: se envía como ISO con zona.
-    const limiteIso = limite ? new Date(limite).toISOString() : null;
-    enviar(() => registrarSeguimientoFicha({ idIncidencia: incidencia.id, siguientePaso: paso, fechaLimite: limiteIso }));
+    // La hora límite se calcula en el servidor con la regla de tiempo del tipo.
+    enviar(() => registrarSeguimientoFicha({ idIncidencia: incidencia.id, siguientePaso: paso }));
   }
 
   return (
@@ -194,10 +192,7 @@ export function ModalSeguimiento({ incidencia, onCerrar }: { incidencia: Inciden
                 placeholder="Qué se hizo y qué sigue" className={`${claseCampo} h-auto min-h-24 resize-y py-2.5 leading-snug`}
               />
             </div>
-            <div>
-              <Etiqueta htmlFor={`${ids}-limite`}>Próximo seguimiento</Etiqueta>
-              <input id={`${ids}-limite`} type="datetime-local" value={limite} onChange={(e) => setLimite(e.target.value)} className={claseCampo} />
-            </div>
+            <p className="text-[13px] text-tinta-suave">El próximo seguimiento se programa automáticamente según la regla de tiempo del tipo de incidencia.</p>
             <MensajeError error={error} />
           </div>
           <PieFormulario enviando={enviando} onCerrar={onCerrar} texto="Guardar seguimiento" />

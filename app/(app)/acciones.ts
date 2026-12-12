@@ -4,7 +4,8 @@ import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { crearClienteOperacion } from '@/lib/supabase/operacion';
 import {
-  CACHE, ErrorServicio, invalidarCache, listarSeguimientos, requerirContexto, registrarSeguimiento, type NuevoSeguimiento
+  CACHE, ErrorServicio, invalidarCache, listarSeguimientos, opcionesSeguimiento, requerirContexto, registrarSeguimiento,
+  type NuevoSeguimiento, type OpcionesSeguimiento
 } from '@/lib/services';
 import type { Seguimiento } from '@/lib/types/dominio';
 
@@ -47,22 +48,35 @@ export async function historialSeguimientos(idIncidencia: string): Promise<Resul
   }
 }
 
-/** Registra una actualización en SEGUIMIENTOS (el trigger actualiza la incidencia). */
+/** Estados disponibles y regla de tiempo del tipo de la incidencia (panel SEGUIMIENTO). */
+export async function opcionesPanelSeguimiento(idIncidencia: string): Promise<Resultado<OpcionesSeguimiento>> {
+  if (typeof idIncidencia !== 'string' || !UUID_O_ID.test(idIncidencia)) {
+    return { ok: false, error: 'Incidencia no válida.' };
+  }
+  try {
+    return { ok: true, datos: await opcionesSeguimiento(idIncidencia) };
+  } catch (e) {
+    return fallo(e);
+  }
+}
+
+/**
+ * Registra una actualización en SEGUIMIENTOS. La hora límite se calcula en el
+ * servidor con la regla de tiempo del tipo de incidencia (el trigger la copia
+ * a INCIDENCIAS.proximo_seguimiento).
+ */
 export async function nuevoSeguimiento(
-  datos: Pick<NuevoSeguimiento, 'idIncidencia' | 'siguientePaso' | 'fechaLimite' | 'noSiniestro' | 'ajustador'>
+  datos: Pick<NuevoSeguimiento, 'idIncidencia' | 'siguientePaso' | 'estado' | 'noSiniestro' | 'ajustador'>
 ): Promise<Resultado<Seguimiento>> {
   const id = typeof datos?.idIncidencia === 'string' ? datos.idIncidencia : '';
   const paso = typeof datos?.siguientePaso === 'string' ? datos.siguientePaso.slice(0, 2000) : '';
-  const limite = typeof datos?.fechaLimite === 'string' && datos.fechaLimite ? datos.fechaLimite : null;
+  const estado = typeof datos?.estado === 'string' ? datos.estado.trim().slice(0, 80) : '';
   if (!UUID_O_ID.test(id)) return { ok: false, error: 'Incidencia no válida.' };
-  if (limite && Number.isNaN(new Date(limite).getTime())) {
-    return { ok: false, error: 'La fecha límite no es válida.' };
-  }
   try {
     const creado = await registrarSeguimiento({
       idIncidencia: id,
       siguientePaso: paso,
-      fechaLimite: limite ? new Date(limite).toISOString() : null,
+      estado: estado || null,
       noSiniestro: typeof datos?.noSiniestro === 'string' ? datos.noSiniestro : null,
       ajustador: typeof datos?.ajustador === 'string' ? datos.ajustador : null
     });

@@ -1,0 +1,78 @@
+'use server';
+
+import { revalidatePath } from 'next/cache';
+import {
+  ErrorServicio, cambiarEstatusUsuario, crearEstadoIncidencia, crearTipoIncidencia, crearUsuario,
+  editarEstadoIncidencia, editarTipoIncidencia, editarUsuario, eliminarEstadoIncidencia, eliminarTipoIncidencia,
+  guardarSecciones, type DatosEstadoIncidencia, type DatosTipoIncidencia, type DatosUsuario
+} from '@/lib/services';
+
+/**
+ * Acciones del módulo Administrar. El permiso "administrar" se valida en
+ * lib/services/admin.service.ts (requerirContexto('administrar')).
+ */
+
+export type ResultadoAdmin = { ok: true } | { ok: false; error: string };
+
+const ID = /^[A-Za-z0-9_-]{1,64}$/;
+
+async function ejecutar(fn: () => Promise<unknown>): Promise<ResultadoAdmin> {
+  try {
+    await fn();
+    // Menú lateral, selectores y alertas dependen de estos datos.
+    revalidatePath('/', 'layout');
+    return { ok: true };
+  } catch (e) {
+    if (e instanceof ErrorServicio) {
+      if (e.codigo === 'BASE_DE_DATOS') console.error('[administrar]', e.message, e.detalle);
+      return { ok: false, error: e.message };
+    }
+    console.error('[administrar] Error inesperado:', e);
+    return { ok: false, error: 'Ocurrió un error inesperado. Intenta de nuevo.' };
+  }
+}
+
+function id(v: unknown): string {
+  if (typeof v !== 'string' || !ID.test(v)) throw new ErrorServicio('DATOS_INVALIDOS', 'Identificador no válido.');
+  return v;
+}
+
+export async function accionCrearUsuario(d: DatosUsuario) {
+  return ejecutar(() => crearUsuario(d));
+}
+
+export async function accionEditarUsuario(usuarioId: string, d: DatosUsuario) {
+  return ejecutar(async () => editarUsuario(id(usuarioId), d));
+}
+
+export async function accionEstatusUsuario(usuarioId: string, activo: boolean) {
+  return ejecutar(async () => cambiarEstatusUsuario(id(usuarioId), activo === true));
+}
+
+export async function accionGuardarSecciones(usuarioId: string, modulos: string[]) {
+  return ejecutar(async () => guardarSecciones(id(usuarioId), modulos));
+}
+
+export async function accionCrearTipo(d: DatosTipoIncidencia) {
+  return ejecutar(() => crearTipoIncidencia(d));
+}
+
+export async function accionEditarTipo(codigo: string, d: Omit<DatosTipoIncidencia, 'codigo'>) {
+  return ejecutar(async () => editarTipoIncidencia(id(codigo), d));
+}
+
+export async function accionEliminarTipo(codigo: string) {
+  return ejecutar(async () => eliminarTipoIncidencia(id(codigo)));
+}
+
+export async function accionCrearEstado(d: DatosEstadoIncidencia) {
+  return ejecutar(() => crearEstadoIncidencia(d));
+}
+
+export async function accionEditarEstado(estadoId: string, d: DatosEstadoIncidencia) {
+  return ejecutar(async () => editarEstadoIncidencia(id(estadoId), d));
+}
+
+export async function accionEliminarEstado(estadoId: string) {
+  return ejecutar(async () => eliminarEstadoIncidencia(id(estadoId)));
+}

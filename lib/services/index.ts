@@ -32,7 +32,8 @@ export {
 export type { DatosIncidencia } from './mapeos';
 
 export {
-  listarSeguimientos, listarSeguimientosDe, registrarSeguimiento, type NuevoSeguimiento
+  listarSeguimientos, listarSeguimientosDe, registrarSeguimiento, opcionesSeguimiento,
+  type NuevoSeguimiento, type OpcionesSeguimiento
 } from './seguimientos.service';
 
 export {
@@ -53,7 +54,16 @@ export {
 } from './entregas-turno.service';
 
 export { listarAuditoria, registrarEventoAuditoria, type FiltrosAuditoria } from './auditoria.service';
-export { listarTiposIncidencia, listarOpciones, type TipoIncidencia } from './catalogos.service';
+export {
+  listarTiposIncidencia, listarOpciones, listarEstadosConfigurados, estadosParaTipo, minutosSeguimientoDe,
+  calcularProximoSeguimiento, type TipoIncidencia, type EstadoIncidencia
+} from './catalogos.service';
+export {
+  listarUsuarios, crearUsuario, editarUsuario, cambiarEstatusUsuario, guardarSecciones,
+  crearTipoIncidencia, editarTipoIncidencia, eliminarTipoIncidencia,
+  crearEstadoIncidencia, editarEstadoIncidencia, eliminarEstadoIncidencia,
+  type UsuarioAdmin, type DatosUsuario, type DatosTipoIncidencia, type DatosEstadoIncidencia
+} from './admin.service';
 export { obtenerFicha360 } from './ficha360.service';
 export { obtenerTableroBitacoras, catalogosNuevaIncidencia } from './tablero-bitacoras.service';
 export { obtenerFichaUnidad, obtenerFichaRemolque } from './fichas-flota.service';

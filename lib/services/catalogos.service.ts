@@ -4,12 +4,14 @@ import { cache } from 'react';
 import { TABLAS } from './base';
 import { requerirContexto } from './contexto';
 import { CACHE, TTL_LARGO_MS, enCache } from './cache';
+import {
+  CATALOGO_ESTADOS, ESTADOS_POR_DEFECTO, MINUTOS_SEGUIMIENTO_POR_DEFECTO, minutosRegla, type EstadoIncidencia,
+  type TipoIncidencia
+} from './catalogos-reglas';
 
-export interface TipoIncidencia {
-  codigo: string;
-  descripcion: string;
-  critica: boolean;
-}
+export {
+  CATALOGO_ESTADOS, ESTADOS_POR_DEFECTO, MINUTOS_SEGUIMIENTO_POR_DEFECTO, type EstadoIncidencia, type TipoIncidencia
+};
 
 /** Valores por defecto si los catálogos aún no tienen registros. */
 const POR_DEFECTO: Record<string, string[]> = {
@@ -17,29 +19,99 @@ const POR_DEFECTO: Record<string, string[]> = {
   reporta: ['SIS', 'Operador', 'Externo', 'Mantenimiento', 'Operaciones', 'Capacitadores', 'Gestor']
 };
 
-/** cat_tipos_incidencia (tabla intacta). */
+const clave = (v: unknown) =>
+  String(v ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').trim().toLowerCase();
+
+/** Fila cruda de cat_tipos_incidencia -> TipoIncidencia (tolera la columna de regla ausente). */
+export function aTipoIncidencia(f: Record<string, unknown>): TipoIncidencia {
+  return {
+    codigo: String(f.codigo ?? ''),
+    descripcion: String(f.descripcion ?? f.codigo ?? ''),
+    critica: f.critica === true || clave(f.severidad) === 'critico',
+    severidad: String(f.severidad ?? (f.critica === true ? 'critico' : 'medio')),
+    tiempoSeguimientoMinutos: minutosRegla(f.tiempo_seguimiento_minutos)
+  };
+}
+
+/** cat_tipos_incidencia, con su regla de tiempo de seguimiento. */
 export const listarTiposIncidencia = cache(async (): Promise<TipoIncidencia[]> => {
   const ctx = await requerirContexto();
   // Catálogo pequeño y casi estático: 3 min en memoria (por usuario, RLS).
   return enCache(`${CACHE.operacion}${ctx.sesion.usuarioId}:cat:tipos`, async () => {
     const { data, error } = await ctx.op.from(TABLAS.catTiposIncidencia).select('*').order('descripcion');
     if (error || !data) return [];
-    return (data as Record<string, unknown>[]).map((f) => ({
-      codigo: String(f.codigo ?? ''),
-      descripcion: String(f.descripcion ?? f.codigo ?? ''),
-      critica: f.critica === true || String(f.severidad ?? '').toLowerCase() === 'critico'
-    })).filter((t) => t.descripcion);
+    return (data as Record<string, unknown>[]).map(aTipoIncidencia).filter((t) => t.descripcion);
   }, TTL_LARGO_MS);
 });
 
-/** cat_opciones (tabla intacta): devuelve los valores de un catálogo. */
+/** Tipo del catálogo por descripción o código (sin acentos ni mayúsculas). */
+export async function buscarTipoIncidencia(tipo: string | null | undefined): Promise<TipoIncidencia | null> {
+  const k = clave(tipo);
+  if (!k) return null;
+  const tipos = await listarTiposIncidencia();
+  return tipos.find((t) => clave(t.descripcion) === k || clave(t.codigo) === k) ?? null;
+}
+
+/**
+ * Minutos de la regla de seguimiento configurada para el tipo de incidencia
+ * (cat_tipos_incidencia.tiempo_seguimiento_minutos). 60 si no hay regla.
+ */
+export async function minutosSeguimientoDe(tipo: string | null | undefined): Promise<number> {
+  return (await buscarTipoIncidencia(tipo))?.tiempoSeguimientoMinutos ?? MINUTOS_SEGUIMIENTO_POR_DEFECTO;
+}
+
+/** Próximo seguimiento (ISO) = desde + regla del tipo. */
+export async function calcularProximoSeguimiento(tipo: string | null | undefined, desde = new Date()): Promise<string> {
+  const minutos = await minutosSeguimientoDe(tipo);
+  return new Date(desde.getTime() + minutos * 60_000).toISOString();
+}
+
+/** cat_opciones: devuelve los valores activos de un catálogo. */
 export const listarOpciones = cache(async (catalogo: string): Promise<string[]> => {
   const ctx = await requerirContexto();
   return enCache(`${CACHE.operacion}${ctx.sesion.usuarioId}:cat:${catalogo}`, async () => {
-    const { data, error } = await ctx.op.from(TABLAS.catOpciones).select('valor').eq('catalogo', catalogo).order('valor');
+    // select('*'): "activo" solo existe después de supabase/administrar_y_reglas_tiempo.sql.
+    const { data, error } = await ctx.op.from(TABLAS.catOpciones).select('*').eq('catalogo', catalogo).order('valor');
     const valores = !error && data
-      ? [...new Set((data as { valor: unknown }[]).map((f) => String(f.valor ?? '').trim()).filter(Boolean))]
+      ? [...new Set((data as Record<string, unknown>[])
+          .filter((f) => f.activo !== false)
+          .map((f) => String(f.valor ?? '').trim()).filter(Boolean))]
       : [];
     return valores.length ? valores : (POR_DEFECTO[catalogo] ?? []);
   }, TTL_LARGO_MS);
 });
+
+/** Fila cruda de cat_opciones -> EstadoIncidencia. */
+export function aEstadoIncidencia(f: Record<string, unknown>): EstadoIncidencia {
+  const orden = Number(f.orden);
+  return {
+    id: String(f.id ?? ''),
+    valor: String(f.valor ?? '').trim(),
+    tipoCodigo: f.tipo_codigo ? String(f.tipo_codigo) : null,
+    activo: f.activo !== false,
+    orden: Number.isFinite(orden) ? orden : 0
+  };
+}
+
+/** Todos los estados configurados (activos e inactivos). */
+export const listarEstadosConfigurados = cache(async (): Promise<EstadoIncidencia[]> => {
+  const ctx = await requerirContexto();
+  return enCache(`${CACHE.operacion}${ctx.sesion.usuarioId}:cat:${CATALOGO_ESTADOS}`, async () => {
+    const { data, error } = await ctx.op.from(TABLAS.catOpciones).select('*').eq('catalogo', CATALOGO_ESTADOS);
+    if (error || !data) return [];
+    return (data as Record<string, unknown>[]).map(aEstadoIncidencia).filter((e) => e.valor)
+      .sort((a, b) => a.orden - b.orden || a.valor.localeCompare(b.valor, 'es'));
+  }, TTL_LARGO_MS);
+});
+
+/**
+ * Estados activos disponibles para un tipo de incidencia: los generales
+ * (sin tipo) más los propios del tipo. Sin configuración: ESTADOS_POR_DEFECTO.
+ */
+export async function estadosParaTipo(tipo: string | null | undefined): Promise<string[]> {
+  const [estados, tipoCat] = await Promise.all([listarEstadosConfigurados(), buscarTipoIncidencia(tipo)]);
+  if (!estados.length) return [...ESTADOS_POR_DEFECTO];
+  const codigo = tipoCat ? clave(tipoCat.codigo) : null;
+  const lista = estados.filter((e) => e.activo && (!e.tipoCodigo || (codigo !== null && clave(e.tipoCodigo) === codigo)));
+  return [...new Set(lista.map((e) => e.valor))];
+}

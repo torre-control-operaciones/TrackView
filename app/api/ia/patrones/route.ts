@@ -9,7 +9,7 @@ export const maxDuration = 60;
 async function autorizado() {
   const sesion = await obtenerSesion();
   if (!sesion) return { error: Response.json({ error: 'Inicia sesión para continuar.' }, { status: 401 }) };
-  const puede = modulosPermitidos({ secciones: sesion.secciones, administrar: sesion.permisos.administrar })
+  const puede = modulosPermitidos(sesion.acceso)
     .some((m) => m.clave === 'analisis');
   if (!puede) return { error: Response.json({ error: 'Tu perfil no tiene acceso al módulo Análisis.' }, { status: 403 }) };
   return { sesion };

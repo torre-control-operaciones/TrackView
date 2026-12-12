@@ -4,7 +4,8 @@ import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useId, useRef, useState, useTransition } from 'react';
 import { createPortal } from 'react-dom';
 import { CalendarClock, FileText, LoaderCircle, Settings, User, X } from 'lucide-react';
-import { historialSeguimientos, nuevoSeguimiento } from '@/app/(app)/acciones';
+import { historialSeguimientos, nuevoSeguimiento, opcionesPanelSeguimiento } from '@/app/(app)/acciones';
+import { textoRegla } from '@/lib/services/catalogos-reglas';
 import { fechaHoraOperacion } from '@/lib/utils/formato';
 import { alertaSeguimiento } from '@/lib/services/reglas';
 import type { Seguimiento } from '@/lib/types/dominio';
@@ -28,6 +29,8 @@ export function PanelSeguimiento({ incidencia, puedeEditar, versionDatos, alCerr
   const [historial, setHistorial] = useState<Seguimiento[] | null>(null);
   const [errorCarga, setErrorCarga] = useState<string | null>(null);
   const [errorAlta, setErrorAlta] = useState<string | null>(null);
+  // Estados del tipo de incidencia y regla de tiempo (cat_tipos_incidencia).
+  const [opciones, setOpciones] = useState<{ estados: string[]; estadoActual: string | null; reglaMinutos: number } | null>(null);
   const [guardando, iniciar] = useTransition();
   const formRef = useRef<HTMLFormElement>(null);
   // Lo guardado en esta sesión del panel, para ocultar la captura sin esperar a que llegue la incidencia actualizada.
@@ -51,6 +54,13 @@ export function PanelSeguimiento({ incidencia, puedeEditar, versionDatos, alCerr
 
   useEffect(() => { void cargar(); }, [cargar, versionDatos]);
 
+  const cargarOpciones = useCallback(async () => {
+    const r = await opcionesPanelSeguimiento(incidencia.id);
+    if (r.ok) setOpciones(r.datos);
+  }, [incidencia.id]);
+
+  useEffect(() => { void cargarOpciones(); }, [cargarOpciones, versionDatos]);
+
   // alCerrar cambia en cada render del padre (tick del reloj / tiempo real):
   // se guarda en una ref para no robar el foco del formulario.
   const cerrarRef = useRef(alCerrar);
@@ -71,7 +81,6 @@ export function PanelSeguimiento({ incidencia, puedeEditar, versionDatos, alCerr
   function registrar(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
-    const local = String(f.get('fechaLimite') ?? '');
     // Solo se envían los campos que siguen vacíos: lo ya registrado no se modifica.
     const noSiniestro = capturarAseguradora && !datos.noSiniestro ? String(f.get('noSiniestro') ?? '').trim() : '';
     const ajustador = capturarAseguradora && !datos.ajustador ? String(f.get('ajustador') ?? '').trim() : '';
@@ -80,8 +89,8 @@ export function PanelSeguimiento({ incidencia, puedeEditar, versionDatos, alCerr
       const r = await nuevoSeguimiento({
         idIncidencia: incidencia.id,
         siguientePaso: String(f.get('siguientePaso') ?? ''),
-        // datetime-local llega sin zona: se interpreta en la hora local del navegador.
-        fechaLimite: local ? new Date(local).toISOString() : null,
+        // La hora límite la calcula el servidor con la regla de tiempo del tipo.
+        estado: String(f.get('estado') ?? '') || null,
         noSiniestro: noSiniestro || null,
         ajustador: ajustador || null
       });
@@ -90,7 +99,7 @@ export function PanelSeguimiento({ incidencia, puedeEditar, versionDatos, alCerr
         setAseguradora((a) => ({ noSiniestro: a.noSiniestro || noSiniestro || null, ajustador: a.ajustador || ajustador || null }));
       }
       formRef.current?.reset();
-      await cargar();
+      await Promise.all([cargar(), cargarOpciones()]);
       router.refresh();
     });
   }
@@ -121,7 +130,7 @@ export function PanelSeguimiento({ incidencia, puedeEditar, versionDatos, alCerr
         {selector}
 
         <div className="flex-1 overflow-y-auto px-5 py-4">
-          <Resumen incidencia={incidencia} />
+          <Resumen incidencia={incidencia} estadoOperativo={opciones?.estadoActual ?? null} />
           {mostrarAseguradora && (
             <SiniestroAseguradora
               noSiniestro={datos.noSiniestro}
@@ -169,11 +178,22 @@ export function PanelSeguimiento({ incidencia, puedeEditar, versionDatos, alCerr
                   placeholder="Describe lo que se hizo y el siguiente paso"
                   className="mt-1 w-full resize-none rounded-lg border border-borde bg-superficie px-3 py-2 text-[15px] outline-none focus:border-marca-500" />
               </label>
-              <label className="block text-[14px] font-medium">
-                Próximo seguimiento <span className="font-normal text-tinta-suave">(hora límite)</span>
-                <input name="fechaLimite" type="datetime-local"
-                  className="mt-1 h-10 w-full rounded-lg border border-borde bg-superficie px-3 text-[15px] outline-none focus:border-marca-500" />
-              </label>
+              {opciones && opciones.estados.length > 0 && (
+                <label className="block text-[14px] font-medium">
+                  Estado
+                  <select name="estado" defaultValue="" key={opciones.estadoActual ?? ''}
+                    className="mt-1 h-10 w-full rounded-lg border border-borde bg-superficie px-3 text-[15px] outline-none focus:border-marca-500">
+                    <option value="">{opciones.estadoActual ? `Sin cambio (${opciones.estadoActual})` : 'Sin cambio'}</option>
+                    {opciones.estados.map((e) => <option key={e} value={e}>{e}</option>)}
+                  </select>
+                </label>
+              )}
+              <p className="flex items-center gap-1.5 text-[13px] text-tinta-suave">
+                <CalendarClock className="size-3.5 shrink-0" aria-hidden />
+                {opciones
+                  ? `Próximo seguimiento automático: ${textoRegla(opciones.reglaMinutos)} después de registrar (regla del tipo de incidencia).`
+                  : 'El próximo seguimiento se programa automáticamente según el tipo de incidencia.'}
+              </p>
               {errorAlta && <p role="alert" className="text-sm text-critico-texto">{errorAlta}</p>}
               <button type="submit" disabled={guardando}
                 className="flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-marca-500 font-medium text-white hover:bg-marca-600 disabled:opacity-60">
@@ -241,12 +261,13 @@ function SiniestroAseguradora({ noSiniestro, ajustador, capturar, idForm }: {
 }
 
 /** Datos clave de la incidencia (se abre también desde Entrega de turno). */
-function Resumen({ incidencia: i }: { incidencia: IncidenciaCentro }) {
+function Resumen({ incidencia: i, estadoOperativo }: { incidencia: IncidenciaCentro; estadoOperativo: string | null }) {
   const alerta = alertaSeguimiento(i);
   return (
     <section aria-label="Detalle de la incidencia" className="space-y-2.5 rounded-[10px] border border-borde bg-superficie-suave px-4 py-3">
       <div className="flex flex-wrap gap-1.5">
         <Pildora tono={tonoEstado[i.estadoVisual]}>{i.estadoVisual}</Pildora>
+        {estadoOperativo && estadoOperativo !== i.estadoVisual && <Pildora tono="neutro">{estadoOperativo}</Pildora>}
         <Pildora tono={tonoPrioridad[i.prioridad]}>{i.prioridad}</Pildora>
         {alerta && <Pildora tono={tonoAlerta[alerta.tipo]} className="rounded-full px-2.5">{alerta.texto}</Pildora>}
       </div>

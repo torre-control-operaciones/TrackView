@@ -102,7 +102,7 @@ function seguro<T>(p: Promise<T>) {
 interface Alcance { incidencias: boolean; unidades: boolean; entregas: boolean; analisis: boolean }
 
 function alcanceDe(s: Sesion): Alcance {
-  const claves = new Set(modulosPermitidos({ secciones: s.secciones, administrar: s.permisos.administrar }).map((m) => m.clave));
+  const claves = new Set(modulosPermitidos(s.acceso).map((m) => m.clave));
   const alguno = (...k: string[]) => k.some((x) => claves.has(x));
   return {
     incidencias: alguno('centro-control', 'incidencias', 'bitacoras', 'entrega-turno', 'analisis'),

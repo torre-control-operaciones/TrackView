@@ -15,6 +15,7 @@ const NOMBRES_ROL: Record<string, string> = {
   coordinador: 'Coordinador de Seguridad',
   jefe: 'Jefe de Seguridad',
   desarrollador: 'Desarrollador',
+  admin: 'Administrador',
   gerencia: 'Gerencia',
   supervisor: 'Supervisor'
 };
@@ -38,7 +39,7 @@ export default async function LayoutPrincipal({ children }: { children: React.Re
   // (si solo se redirigiera a /login, el proxy devolvería al panel).
   if (!sesion) redirect('/api/auth/logout?motivo=inactivo');
 
-  const acceso = { secciones: sesion.secciones, administrar: sesion.permisos.administrar };
+  const acceso = sesion.acceso;
   const permitidos = modulosPermitidos(acceso);
   if (!permitidos.length) redirect('/api/auth/logout?motivo=sin-acceso');
 

@@ -57,10 +57,8 @@ export function siNo(v: unknown): boolean | null {
 }
 
 function lista(v: unknown): string[] | null {
-  if (Array.isArray(v)) {
-    const l = v.map(String).map((x) => x.trim()).filter(Boolean);
-    return l.length ? l : null;
-  }
+  // Un arreglo vacío es una configuración explícita (sin módulos), distinta de null (sin configurar).
+  if (Array.isArray(v)) return v.map(String).map((x) => x.trim()).filter(Boolean);
   if (typeof v === 'string' && v.trim()) {
     const l = v.replace(/[{}"]/g, '').split(',').map((x) => x.trim()).filter(Boolean);
     return l.length ? l : null;

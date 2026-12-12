@@ -7,6 +7,7 @@ import { requerirContexto } from './contexto';
 import { aSeguimiento } from './mapeos';
 import { registrarEventoBitacora } from './bitacora.service';
 import { CACHE, invalidarCache } from './cache';
+import { calcularProximoSeguimiento, estadosParaTipo, minutosSeguimientoDe } from './catalogos.service';
 
 /** Columnas que lee aSeguimiento (en lugar de `select('*')`). */
 const COLUMNAS_SEGUIMIENTO = 'id,id_incidencia,fecha_hora,coordinador,siguiente_paso,fecha_limite,creado_por';
@@ -44,8 +45,11 @@ export async function listarSeguimientosDe(idsIncidencia: string[]): Promise<Seg
 export interface NuevoSeguimiento {
   idIncidencia: string;
   siguientePaso: string;
-  /** Próxima fecha/hora límite (ISO). Alimenta INCIDENCIAS.proximo_seguimiento. */
-  fechaLimite?: string | null;
+  /**
+   * Estado operativo elegido (catálogo de estados por tipo de incidencia).
+   * Se guarda en INCIDENCIAS.estado_operativo.
+   */
+  estado?: string | null;
   coordinador?: string | null;
   fechaHora?: string;
   /**
@@ -59,24 +63,37 @@ export interface NuevoSeguimiento {
 const vacio = (v: unknown) => v === null || v === undefined || String(v).trim() === '';
 
 /**
- * Registra un seguimiento. El trigger de la base actualiza en la incidencia
- * ultimo_seguimiento_fecha/texto y proximo_seguimiento.
+ * Registra un seguimiento. La fecha límite NO se captura: se calcula con la
+ * regla de tiempo del tipo de incidencia (cat_tipos_incidencia.
+ * tiempo_seguimiento_minutos). El trigger de la base actualiza en la
+ * incidencia ultimo_seguimiento_fecha/texto y proximo_seguimiento (= fecha_limite).
  */
 export async function registrarSeguimiento(datos: NuevoSeguimiento): Promise<Seguimiento> {
   const ctx = await requerirContexto('editar');
   const paso = datos.siguientePaso?.trim();
   if (!paso) throw new ErrorServicio('DATOS_INVALIDOS', 'Describe el seguimiento o siguiente paso.');
-  if (datos.fechaLimite && Number.isNaN(new Date(datos.fechaLimite).getTime())) {
-    throw new ErrorServicio('DATOS_INVALIDOS', 'La fecha límite no es válida.');
-  }
+  const fechaHora = datos.fechaHora ? new Date(datos.fechaHora) : new Date();
+  if (Number.isNaN(fechaHora.getTime())) throw new ErrorServicio('DATOS_INVALIDOS', 'La fecha no es válida.');
 
   const incidencia = verificar(
     await ctx.op.from(TABLAS.incidencias)
-      .select('id, folio, "NO. EMPLEADO", "UNIDAD", viaje_codigo, estatus, "NO. DE SINIESTRO", "AJUSTADOR"')
+      .select('id, folio, "INCIDENCIA", "NO. EMPLEADO", "UNIDAD", viaje_codigo, estatus, "NO. DE SINIESTRO", "AJUSTADOR"')
       .eq('id', datos.idIncidencia).maybeSingle(),
     'Leer incidencia'
-  ) as Pick<FilaIncidencia, 'id' | 'folio' | 'NO. EMPLEADO' | 'UNIDAD' | 'viaje_codigo' | 'estatus' | 'NO. DE SINIESTRO' | 'AJUSTADOR'> | null;
+  ) as Pick<FilaIncidencia, 'id' | 'folio' | 'INCIDENCIA' | 'NO. EMPLEADO' | 'UNIDAD' | 'viaje_codigo' | 'estatus' | 'NO. DE SINIESTRO' | 'AJUSTADOR'> | null;
   if (!incidencia) throw new ErrorServicio('NO_ENCONTRADO', 'La incidencia no existe.');
+
+  // Estado operativo: debe existir (activo) en el catálogo del tipo.
+  const estado = datos.estado?.trim() || null;
+  if (estado) {
+    const permitidos = await estadosParaTipo(incidencia['INCIDENCIA']);
+    if (!permitidos.includes(estado)) throw new ErrorServicio('DATOS_INVALIDOS', 'El estado no está disponible para este tipo de incidencia.');
+    const r = await ctx.op.from(TABLAS.incidencias).update({ estado_operativo: estado }).eq('id', incidencia.id);
+    if (r.error) {
+      console.error('[seguimiento] estado_operativo:', r.error.message);
+      throw new ErrorServicio('BASE_DE_DATOS', 'No se pudo guardar el estado. Verifica que se ejecutó supabase/administrar_y_reglas_tiempo.sql.');
+    }
+  }
 
   // No. de siniestro y ajustador: se escriben una sola vez (solo si la columna está vacía).
   const siniestro = datos.noSiniestro?.trim().slice(0, 100) || null;
@@ -97,10 +114,12 @@ export async function registrarSeguimiento(datos: NuevoSeguimiento): Promise<Seg
 
   const fila = {
     id_incidencia: String(incidencia.id),
-    fecha_hora: datos.fechaHora ?? new Date().toISOString(),
+    fecha_hora: fechaHora.toISOString(),
     coordinador: datos.coordinador?.trim() || ctx.sesion.nombre,
-    siguiente_paso: paso,
-    fecha_limite: datos.fechaLimite || null
+    // El estado elegido queda también en el historial.
+    siguiente_paso: estado ? `[${estado}] ${paso}` : paso,
+    // Hora límite automática: fecha del seguimiento + regla del tipo de incidencia.
+    fecha_limite: await calcularProximoSeguimiento(incidencia['INCIDENCIA'], fechaHora)
   };
   const creado = verificar(
     await ctx.op.from(TABLAS.seguimientos).insert(fila).select('*').single(),
@@ -110,7 +129,7 @@ export async function registrarSeguimiento(datos: NuevoSeguimiento): Promise<Seg
   await registrarEventoBitacora({
     tipo: 'seguimiento',
     titulo: `Seguimiento ${incidencia.folio ?? ''}`.trim(),
-    detalle: paso,
+    detalle: estado ? `[${estado}] ${paso}` : paso,
     noEmpleado: incidencia['NO. EMPLEADO'] != null ? String(incidencia['NO. EMPLEADO']) : null,
     unidadEco: incidencia['UNIDAD'],
     viajeCodigo: incidencia.viaje_codigo,
@@ -119,4 +138,28 @@ export async function registrarSeguimiento(datos: NuevoSeguimiento): Promise<Seg
 
   invalidarCache(CACHE.operacion);
   return aSeguimiento(creado);
+}
+
+export interface OpcionesSeguimiento {
+  /** Estados activos disponibles para el tipo de la incidencia. */
+  estados: string[];
+  /** INCIDENCIAS.estado_operativo (null si no hay o falta la columna). */
+  estadoActual: string | null;
+  /** Regla de tiempo del tipo (minutos). */
+  reglaMinutos: number;
+}
+
+/** Datos del formulario del panel SEGUIMIENTO: estados por tipo y regla de tiempo. */
+export async function opcionesSeguimiento(idIncidencia: string): Promise<OpcionesSeguimiento> {
+  const ctx = await requerirContexto();
+  // select('*'): estado_operativo solo existe tras supabase/administrar_y_reglas_tiempo.sql.
+  const fila = verificar(
+    await ctx.op.from(TABLAS.incidencias).select('*').eq('id', idIncidencia).maybeSingle(),
+    'Leer incidencia'
+  ) as (Record<string, unknown> & { INCIDENCIA?: string | null }) | null;
+  if (!fila) throw new ErrorServicio('NO_ENCONTRADO', 'La incidencia no existe.');
+  const tipo = fila['INCIDENCIA'] ?? null;
+  const [estados, minutos] = await Promise.all([estadosParaTipo(tipo), minutosSeguimientoDe(tipo)]);
+  const actual = typeof fila.estado_operativo === 'string' && fila.estado_operativo.trim() ? fila.estado_operativo.trim() : null;
+  return { estados, estadoActual: actual, reglaMinutos: minutos };
 }

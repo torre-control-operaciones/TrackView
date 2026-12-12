@@ -155,7 +155,7 @@ export async function POST(request: NextRequest) {
   }
 
   intentos.delete(claveUsuario);
-  const acceso = { secciones: perfil.secciones ?? null, administrar: perfil.puede_administrar === true };
+  const acceso = { secciones: perfil.secciones ?? null, administrar: perfil.puede_administrar === true, rol: perfil.rol ?? null };
   const pedida = rutaInternaSegura(siguiente);
   const destino = pedida && pedida !== '/' && puedeVerRuta(pedida, acceso) ? pedida : rutaInicial(acceso);
   return respuesta({ ok: true, destino }, 200);

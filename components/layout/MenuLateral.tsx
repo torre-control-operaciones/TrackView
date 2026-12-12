@@ -4,19 +4,20 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useState, useTransition } from 'react';
 import {
-  ArrowLeftRight, ChartLine, ClipboardList, House, LogOut, Menu, RefreshCw, TriangleAlert, Truck, X, type LucideIcon
+  ArrowLeftRight, ChartLine, ClipboardList, House, LogOut, Menu, RefreshCw, ShieldCheck, TriangleAlert, Truck, X, type LucideIcon
 } from 'lucide-react';
 import { MODULOS_APP } from '@/lib/auth/modulos';
 import { actualizarDatos, cerrarSesion } from '@/app/(app)/acciones';
 
-/** Los 6 módulos de la aplicación (navegación del lado del cliente, sin recarga). */
+/** Módulos de la aplicación (navegación del lado del cliente, sin recarga). */
 const ICONOS: Record<string, LucideIcon> = {
   'centro-control': House,
   'entrega-turno': ArrowLeftRight,
   bitacoras: ClipboardList,
   incidencias: TriangleAlert,
   unidades: Truck,
-  analisis: ChartLine
+  analisis: ChartLine,
+  administrar: ShieldCheck
 };
 
 export const MODULOS = MODULOS_APP.map((m) => ({ ...m, icono: ICONOS[m.clave] ?? House }));
@@ -138,7 +139,8 @@ function Contenido({ perfil, modulos, actual, alNavegar }: {
  */
 export function MenuLateral({ perfil, permitidos }: { perfil: PerfilMenu; permitidos?: string[] }) {
   const actual = usePathname();
-  const modulos = permitidos ? MODULOS.filter((m) => permitidos.includes(m.clave)) : MODULOS;
+  // Sin lista explícita no se muestra Administrar (requiere permiso).
+  const modulos = permitidos ? MODULOS.filter((m) => permitidos.includes(m.clave)) : MODULOS.filter((m) => m.clave !== 'administrar');
   const [abierto, setAbierto] = useState(false);
 
   // Cierra el cajón al cambiar de ruta y con Escape.

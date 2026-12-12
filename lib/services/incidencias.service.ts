@@ -12,6 +12,7 @@ import { alertaSeguimiento, estadoVisual, resumirIncidencias } from './reglas';
 import { listarSeguimientos } from './seguimientos.service';
 import { registrarEventoBitacora } from './bitacora.service';
 import { CACHE, invalidarCache, medir } from './cache';
+import { calcularProximoSeguimiento } from './catalogos.service';
 
 /**
  * Cruce central de la aplicación:
@@ -155,7 +156,9 @@ export type NuevaIncidencia = DatosIncidencia & { tipo: string; noEmpleado: stri
 
 /**
  * Alta de incidencia. El folio lo asigna el trigger de la base.
- * Completa OPERADOR desde OPERADORES y registra el evento en la bitácora.
+ * Completa OPERADOR desde OPERADORES, calcula el próximo seguimiento con la
+ * regla de tiempo del tipo (cat_tipos_incidencia.tiempo_seguimiento_minutos)
+ * y registra el evento en la bitácora.
  */
 export async function crearIncidencia(datos: NuevaIncidencia): Promise<IncidenciaCruzada> {
   const ctx = await requerirContexto('editar');
@@ -163,6 +166,7 @@ export async function crearIncidencia(datos: NuevaIncidencia): Promise<Incidenci
   if (!claveEmpleado(datos.noEmpleado)) throw new ErrorServicio('DATOS_INVALIDOS', 'El número de empleado es obligatorio.');
 
   const operador = (await cargarIndiceOperadores()).porClave.get(claveEmpleado(datos.noEmpleado));
+  const estatus = datos.estatus ?? 'abierta';
   const fila = aFilaIncidencia({
     ...datos,
     noEmpleado: operador?.noEmpleado ?? datos.noEmpleado,
@@ -170,8 +174,10 @@ export async function crearIncidencia(datos: NuevaIncidencia): Promise<Incidenci
     unidad: await ecoCanonico(datos.unidad, 'unidad'),
     remolque1: await ecoCanonico(datos.remolque1, 'remolque'),
     remolque2: await ecoCanonico(datos.remolque2, 'remolque'),
-    estatus: datos.estatus ?? 'abierta',
-    prioridad: datos.prioridad ?? 'Media'
+    estatus,
+    prioridad: datos.prioridad ?? 'Media',
+    // Hora límite automática: no se captura a mano.
+    proximoSeguimiento: estatus === 'abierta' ? await calcularProximoSeguimiento(datos.tipo) : null
   });
 
   const creada = verificar(

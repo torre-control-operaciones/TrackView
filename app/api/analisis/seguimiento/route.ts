@@ -8,7 +8,7 @@ export async function GET() {
   try {
     const sesion = await obtenerSesion();
     if (!sesion) return Response.json({ error: 'Inicia sesión para continuar.' }, { status: 401 });
-    const puede = modulosPermitidos({ secciones: sesion.secciones, administrar: sesion.permisos.administrar })
+    const puede = modulosPermitidos(sesion.acceso)
       .some((m) => m.clave === 'analisis');
     if (!puede) return Response.json({ error: 'Tu perfil no tiene acceso al módulo Análisis.' }, { status: 403 });
     return Response.json(await medir('GET /api/analisis/seguimiento', analisisSeguimiento), { headers: { 'Cache-Control': 'no-store' } });

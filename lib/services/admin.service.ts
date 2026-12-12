@@ -1,0 +1,435 @@
+import 'server-only';
+
+import type { PostgrestError } from '@supabase/supabase-js';
+import { crearAdminOperacion } from '@/lib/supabase/operacion';
+import { normalizarPerfil } from '@/lib/auth/perfil';
+import { CLAVE_ADMINISTRAR, MODULOS_APP, esRolTotal, modulosPermitidos } from '@/lib/auth/modulos';
+import { ErrorServicio, TABLAS, verificar } from './base';
+import { requerirContexto, type Contexto } from './contexto';
+import { CACHE, invalidarCache } from './cache';
+import { registrarEventoAuditoria } from './auditoria.service';
+import { aEstadoIncidencia, aTipoIncidencia } from './catalogos.service';
+import {
+  CATALOGO_ESTADOS, MINUTOS_SEGUIMIENTO_MAXIMO, SEVERIDADES, type EstadoIncidencia, type TipoIncidencia
+} from './catalogos-reglas';
+import { ROLES_USUARIO, type RolUsuario } from './admin-reglas';
+
+/**
+ * Módulo "Administrar": usuarios ("PERFILES" + Supabase Auth), matriz de
+ * acceso a paneles y catálogos (tipos de incidencia con su regla de tiempo y
+ * estados por tipo).
+ *
+ * Toda función exige el permiso "administrar" (rol desarrollador/admin,
+ * puede_administrar o "Administrar" en secciones) y después escribe con
+ * service_role: RLS no permite a los usuarios modificar estas tablas.
+ */
+
+export interface UsuarioAdmin {
+  id: string;
+  nombre: string;
+  usuario: string;
+  email: string;
+  rol: string;
+  activo: boolean;
+  puedeEditar: boolean;
+  puedeAdministrar: boolean;
+  /** Valor guardado en "PERFILES".secciones (null = sin configurar). */
+  secciones: string[] | null;
+  /** Claves de los módulos que ve hoy (MODULOS_APP). */
+  modulos: string[];
+  /** rol desarrollador/admin: acceso permanente a todo (no se puede restringir ni dar de baja). */
+  accesoTotal: boolean;
+}
+
+export interface DatosUsuario {
+  nombre: string;
+  usuario: string;
+  email: string;
+  rol: string;
+  puedeEditar: boolean;
+  /** Obligatoria al crear; opcional al editar (vacía = no cambia). */
+  password?: string | null;
+  /** Claves de módulos; al crear, null = módulos operativos. */
+  modulos?: string[] | null;
+}
+
+export interface DatosTipoIncidencia {
+  codigo: string;
+  descripcion: string;
+  critica: boolean;
+  severidad: string;
+  tiempoSeguimientoMinutos: number;
+}
+
+export interface DatosEstadoIncidencia {
+  valor: string;
+  tipoCodigo: string | null;
+  activo: boolean;
+  orden: number;
+}
+
+async function contextoAdmin(): Promise<Contexto> {
+  return requerirContexto('administrar');
+}
+
+function admin() {
+  return crearAdminOperacion();
+}
+
+/** Columna nueva aún no creada (supabase/administrar_y_reglas_tiempo.sql pendiente). */
+function faltaColumna(e: PostgrestError | null, columna: string): boolean {
+  return !!e && (e.code === 'PGRST204' || e.code === '42703') && e.message.includes(columna);
+}
+
+const MENSAJE_SQL = 'Falta ejecutar supabase/administrar_y_reglas_tiempo.sql en la base de Operación.';
+
+function limpiar(v: unknown, nombre: string, min: number, max: number): string {
+  if (typeof v !== 'string') throw new ErrorServicio('DATOS_INVALIDOS', `${nombre} no es válido.`);
+  const t = v.trim().replace(/\s+/g, ' ');
+  if (t.length < min) throw new ErrorServicio('DATOS_INVALIDOS', `${nombre} es obligatorio.`);
+  if (t.length > max) throw new ErrorServicio('DATOS_INVALIDOS', `${nombre} excede ${max} caracteres.`);
+  return t;
+}
+
+/* ───────────────────────── Usuarios ───────────────────────── */
+
+async function leerPerfiles() {
+  const { data, error } = await admin().from(TABLAS.perfiles).select('*').limit(5000);
+  verificar({ data, error }, 'Leer usuarios');
+  return ((data ?? []) as Record<string, unknown>[]).map(normalizarPerfil);
+}
+
+function aUsuarioAdmin(p: ReturnType<typeof normalizarPerfil>): UsuarioAdmin {
+  const acceso = { secciones: Array.isArray(p.secciones) ? p.secciones : null, administrar: p.puede_administrar === true, rol: p.rol };
+  return {
+    id: p.id,
+    nombre: p.nombre ?? '',
+    usuario: p.usuario ?? '',
+    email: p.email ?? '',
+    rol: p.rol ?? '',
+    activo: p.activo === true,
+    puedeEditar: p.puede_editar === true,
+    puedeAdministrar: p.puede_administrar === true,
+    secciones: acceso.secciones,
+    modulos: modulosPermitidos(acceso).map((m) => m.clave),
+    accesoTotal: esRolTotal(p.rol)
+  };
+}
+
+/** Usuarios registrados en "PERFILES" (sin contraseñas). */
+export async function listarUsuarios(): Promise<UsuarioAdmin[]> {
+  await contextoAdmin();
+  return (await leerPerfiles())
+    .map(aUsuarioAdmin)
+    .sort((a, b) => Number(b.activo) - Number(a.activo) || a.nombre.localeCompare(b.nombre, 'es'));
+}
+
+function validarUsuario(d: DatosUsuario, nuevo: boolean) {
+  const nombre = limpiar(d?.nombre, 'Nombre', 2, 120);
+  const usuario = limpiar(d?.usuario, 'Usuario', 2, 32).toUpperCase();
+  if (!/^[A-Z0-9._-]+$/.test(usuario)) {
+    throw new ErrorServicio('DATOS_INVALIDOS', 'El usuario solo admite letras sin acentos, números, punto, guion y guion bajo.');
+  }
+  const email = limpiar(d?.email, 'Correo', 5, 160).toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new ErrorServicio('DATOS_INVALIDOS', 'El correo no es válido.');
+  const rol = (ROLES_USUARIO as readonly string[]).includes(d?.rol) ? (d.rol as RolUsuario) : null;
+  if (!rol) throw new ErrorServicio('DATOS_INVALIDOS', 'Selecciona un rol válido.');
+  const password = typeof d?.password === 'string' ? d.password : '';
+  if (nuevo || password) {
+    if (password.length < 8 || password.length > 72) {
+      throw new ErrorServicio('DATOS_INVALIDOS', 'La contraseña debe tener entre 8 y 72 caracteres.');
+    }
+  }
+  return { nombre, usuario, email, rol, password: password || null, puedeEditar: d?.puedeEditar === true };
+}
+
+/** Módulos -> valor de "PERFILES".secciones (nombres visibles) y puede_administrar. */
+function seccionesDe(claves: unknown): { secciones: string[]; administrar: boolean } {
+  if (!Array.isArray(claves)) throw new ErrorServicio('DATOS_INVALIDOS', 'Módulos no válidos.');
+  const set = new Set(claves.filter((c): c is string => typeof c === 'string'));
+  const modulos = MODULOS_APP.filter((m) => set.has(m.clave));
+  return { secciones: modulos.map((m) => m.nombre), administrar: set.has(CLAVE_ADMINISTRAR) };
+}
+
+/** Solo un rol desarrollador/admin puede otorgar o tocar un rol desarrollador/admin. */
+function exigirRolTotal(ctx: Contexto, rolDestino: string | null | undefined, accion: string) {
+  if (esRolTotal(rolDestino) && !esRolTotal(ctx.sesion.rol)) {
+    throw new ErrorServicio('SIN_PERMISO', `Solo un perfil Desarrollador puede ${accion} un usuario con rol Desarrollador o Administrador.`);
+  }
+}
+
+function duplicado(perfiles: ReturnType<typeof normalizarPerfil>[], usuario: string, email: string, excepto?: string) {
+  const otros = perfiles.filter((p) => p.id !== excepto);
+  if (otros.some((p) => p.usuario?.trim().toUpperCase() === usuario)) {
+    throw new ErrorServicio('DATOS_INVALIDOS', `El usuario ${usuario} ya existe.`);
+  }
+  if (otros.some((p) => p.email === email)) throw new ErrorServicio('DATOS_INVALIDOS', `El correo ${email} ya está registrado.`);
+}
+
+/**
+ * Alta: crea el usuario en Supabase Auth (UID automático, correo confirmado)
+ * y su fila en "PERFILES". Si falla el perfil se elimina el usuario de Auth.
+ * La contraseña solo se guarda en Auth (cifrada), nunca en "PERFILES".
+ */
+export async function crearUsuario(d: DatosUsuario): Promise<UsuarioAdmin> {
+  const ctx = await contextoAdmin();
+  const v = validarUsuario(d, true);
+  exigirRolTotal(ctx, v.rol, 'crear');
+  duplicado(await leerPerfiles(), v.usuario, v.email);
+  const acceso = d.modulos ? seccionesDe(d.modulos) : null;
+
+  const cliente = admin();
+  const { data: creado, error: errorAuth } = await cliente.auth.admin.createUser({
+    email: v.email,
+    password: v.password!,
+    email_confirm: true,
+    user_metadata: { nombre: v.nombre, usuario: v.usuario }
+  });
+  if (errorAuth || !creado.user) {
+    const msg = errorAuth?.message ?? '';
+    if (/already|registered|exists/i.test(msg)) {
+      throw new ErrorServicio('DATOS_INVALIDOS', 'Ese correo ya tiene una cuenta de acceso registrada.');
+    }
+    throw new ErrorServicio('BASE_DE_DATOS', `No se pudo crear la cuenta de acceso: ${msg}`);
+  }
+
+  const fila: Record<string, unknown> = {
+    id: creado.user.id,
+    nombre: v.nombre,
+    usuario: v.usuario,
+    email: v.email,
+    rol: v.rol,
+    region: 'Todas',
+    regiones: ['Todas'],
+    activo: true,
+    puede_editar: v.puedeEditar || esRolTotal(v.rol),
+    puede_respaldar: esRolTotal(v.rol),
+    puede_administrar: esRolTotal(v.rol) || (acceso?.administrar ?? false)
+  };
+  if (acceso) fila.secciones = acceso.secciones;
+
+  let r = await cliente.from(TABLAS.perfiles).insert(fila);
+  if (faltaColumna(r.error, 'secciones')) {
+    delete fila.secciones;
+    r = await cliente.from(TABLAS.perfiles).insert(fila);
+  }
+  if (r.error) {
+    await cliente.auth.admin.deleteUser(creado.user.id).catch(() => undefined);
+    throw new ErrorServicio('BASE_DE_DATOS', `No se pudo registrar el perfil: ${r.error.message}`);
+  }
+
+  await registrarEventoAuditoria('OTRO', `Alta de usuario ${v.usuario}`, {
+    tabla: TABLAS.perfiles, registroId: creado.user.id, datos: { usuario: v.usuario, email: v.email, rol: v.rol }
+  }).catch(() => undefined);
+  invalidarCache(CACHE.operacion);
+  return aUsuarioAdmin(normalizarPerfil(fila));
+}
+
+/** Edita datos y rol (y, si se indica, la contraseña). Sincroniza el correo en Auth. */
+export async function editarUsuario(id: string, d: DatosUsuario): Promise<void> {
+  const ctx = await contextoAdmin();
+  const perfiles = await leerPerfiles();
+  const actual = perfiles.find((p) => p.id === id);
+  if (!actual) throw new ErrorServicio('NO_ENCONTRADO', 'El usuario no existe.');
+  const v = validarUsuario(d, false);
+  exigirRolTotal(ctx, actual.rol, 'editar');
+  exigirRolTotal(ctx, v.rol, 'asignar el rol a');
+  if (id === ctx.sesion.usuarioId && esRolTotal(actual.rol) && !esRolTotal(v.rol)) {
+    throw new ErrorServicio('DATOS_INVALIDOS', 'No puedes quitarte a ti mismo el rol Desarrollador.');
+  }
+  duplicado(perfiles, v.usuario, v.email, id);
+
+  const cliente = admin();
+  const cambiosAuth: { email?: string; email_confirm?: boolean; password?: string } = {};
+  if (v.email !== actual.email) Object.assign(cambiosAuth, { email: v.email, email_confirm: true });
+  if (v.password) cambiosAuth.password = v.password;
+  if (Object.keys(cambiosAuth).length) {
+    const { error } = await cliente.auth.admin.updateUserById(id, cambiosAuth);
+    if (error) throw new ErrorServicio('BASE_DE_DATOS', `No se pudo actualizar la cuenta de acceso: ${error.message}`);
+  }
+
+  const total = esRolTotal(v.rol);
+  const cambios: Record<string, unknown> = {
+    nombre: v.nombre, usuario: v.usuario, email: v.email, rol: v.rol, puede_editar: v.puedeEditar || total
+  };
+  if (total) Object.assign(cambios, { puede_respaldar: true, puede_administrar: true });
+  verificar(await cliente.from(TABLAS.perfiles).update(cambios).eq('id', id), 'Actualizar usuario');
+
+  await registrarEventoAuditoria('OTRO', `Edición de usuario ${v.usuario}`, {
+    tabla: TABLAS.perfiles, registroId: id,
+    datos: { ...cambios, contrasena_cambiada: Boolean(v.password) }
+  }).catch(() => undefined);
+  invalidarCache(CACHE.operacion);
+}
+
+/**
+ * Baja / reactivación: cambia "PERFILES".activo (no borra el usuario ni su
+ * historial) y bloquea o desbloquea su cuenta de Auth.
+ */
+export async function cambiarEstatusUsuario(id: string, activo: boolean): Promise<void> {
+  const ctx = await contextoAdmin();
+  const actual = (await leerPerfiles()).find((p) => p.id === id);
+  if (!actual) throw new ErrorServicio('NO_ENCONTRADO', 'El usuario no existe.');
+  if (!activo) {
+    if (id === ctx.sesion.usuarioId) throw new ErrorServicio('DATOS_INVALIDOS', 'No puedes darte de baja a ti mismo.');
+    if (esRolTotal(actual.rol)) {
+      throw new ErrorServicio('DATOS_INVALIDOS', 'El rol Desarrollador / Administrador tiene acceso permanente: no se puede dar de baja.');
+    }
+  }
+  exigirRolTotal(ctx, actual.rol, activo ? 'reactivar' : 'dar de baja');
+
+  const cliente = admin();
+  verificar(await cliente.from(TABLAS.perfiles).update({ activo }).eq('id', id), 'Cambiar estatus del usuario');
+  // Bloqueo en Auth: impide renovar sesiones abiertas. ~100 años = indefinido.
+  const { error } = await cliente.auth.admin.updateUserById(id, { ban_duration: activo ? 'none' : '876000h' });
+  if (error) console.error('[admin] No se pudo actualizar el bloqueo en Auth:', error.message);
+
+  await registrarEventoAuditoria('OTRO', `${activo ? 'Reactivación' : 'Baja'} de usuario ${actual.usuario ?? id}`, {
+    tabla: TABLAS.perfiles, registroId: id, datos: { activo }
+  }).catch(() => undefined);
+  invalidarCache(CACHE.operacion);
+}
+
+/** Matriz de acceso: guarda los módulos visibles en "PERFILES".secciones. */
+export async function guardarSecciones(id: string, modulos: string[]): Promise<void> {
+  const ctx = await contextoAdmin();
+  const actual = (await leerPerfiles()).find((p) => p.id === id);
+  if (!actual) throw new ErrorServicio('NO_ENCONTRADO', 'El usuario no existe.');
+  if (esRolTotal(actual.rol)) {
+    throw new ErrorServicio('DATOS_INVALIDOS', 'El rol Desarrollador / Administrador ve todos los módulos siempre.');
+  }
+  const { secciones, administrar } = seccionesDe(modulos);
+  if (id === ctx.sesion.usuarioId && !administrar) {
+    throw new ErrorServicio('DATOS_INVALIDOS', 'No puedes quitarte a ti mismo el acceso a Administrar.');
+  }
+
+  const r = await admin().from(TABLAS.perfiles)
+    .update({ secciones, puede_administrar: administrar })
+    .eq('id', id);
+  if (faltaColumna(r.error, 'secciones')) throw new ErrorServicio('DATOS_INVALIDOS', MENSAJE_SQL);
+  verificar(r, 'Guardar acceso a paneles');
+
+  await registrarEventoAuditoria('OTRO', `Acceso a paneles de ${actual.usuario ?? id}`, {
+    tabla: TABLAS.perfiles, registroId: id, datos: { secciones }
+  }).catch(() => undefined);
+  invalidarCache(CACHE.operacion);
+}
+
+/* ───────────────────── Tipos de incidencia ───────────────────── */
+
+function validarTipo(d: DatosTipoIncidencia) {
+  const codigo = limpiar(d?.codigo, 'Código', 2, 40).toLowerCase();
+  if (!/^[a-z0-9_]+$/.test(codigo)) {
+    throw new ErrorServicio('DATOS_INVALIDOS', 'El código solo admite minúsculas sin acentos, números y guion bajo.');
+  }
+  const descripcion = limpiar(d?.descripcion, 'Descripción', 2, 120);
+  const severidad = (SEVERIDADES as readonly string[]).includes(d?.severidad) ? d.severidad : null;
+  if (!severidad) throw new ErrorServicio('DATOS_INVALIDOS', 'Selecciona una severidad válida.');
+  const minutos = Math.round(Number(d?.tiempoSeguimientoMinutos));
+  if (!Number.isFinite(minutos) || minutos < 1 || minutos > MINUTOS_SEGUIMIENTO_MAXIMO) {
+    throw new ErrorServicio('DATOS_INVALIDOS', `La regla de tiempo debe estar entre 1 minuto y ${MINUTOS_SEGUIMIENTO_MAXIMO / 1440} días.`);
+  }
+  return {
+    codigo,
+    fila: { descripcion, critica: d?.critica === true, severidad, tiempo_seguimiento_minutos: minutos }
+  };
+}
+
+async function leerTipos(): Promise<TipoIncidencia[]> {
+  const { data, error } = await admin().from(TABLAS.catTiposIncidencia).select('*');
+  verificar({ data, error }, 'Leer tipos de incidencia');
+  return ((data ?? []) as Record<string, unknown>[]).map(aTipoIncidencia);
+}
+
+export async function crearTipoIncidencia(d: DatosTipoIncidencia): Promise<void> {
+  await contextoAdmin();
+  const { codigo, fila } = validarTipo(d);
+  const tipos = await leerTipos();
+  if (tipos.some((t) => t.codigo.toLowerCase() === codigo)) throw new ErrorServicio('DATOS_INVALIDOS', `El código ${codigo} ya existe.`);
+  if (tipos.some((t) => t.descripcion.trim().toLowerCase() === fila.descripcion.toLowerCase())) {
+    throw new ErrorServicio('DATOS_INVALIDOS', `Ya existe el tipo "${fila.descripcion}".`);
+  }
+  const r = await admin().from(TABLAS.catTiposIncidencia).insert({ codigo, ...fila });
+  if (faltaColumna(r.error, 'tiempo_seguimiento_minutos')) throw new ErrorServicio('DATOS_INVALIDOS', MENSAJE_SQL);
+  verificar(r, 'Registrar tipo de incidencia');
+  invalidarCache(CACHE.operacion);
+}
+
+/** El código es la llave del tipo y no cambia; se editan descripción, criticidad, severidad y regla. */
+export async function editarTipoIncidencia(codigo: string, d: Omit<DatosTipoIncidencia, 'codigo'>): Promise<void> {
+  await contextoAdmin();
+  const { fila } = validarTipo({ ...d, codigo });
+  const tipos = await leerTipos();
+  if (!tipos.some((t) => t.codigo === codigo)) throw new ErrorServicio('NO_ENCONTRADO', 'El tipo de incidencia no existe.');
+  if (tipos.some((t) => t.codigo !== codigo && t.descripcion.trim().toLowerCase() === fila.descripcion.toLowerCase())) {
+    throw new ErrorServicio('DATOS_INVALIDOS', `Ya existe el tipo "${fila.descripcion}".`);
+  }
+  const r = await admin().from(TABLAS.catTiposIncidencia).update(fila).eq('codigo', codigo);
+  if (faltaColumna(r.error, 'tiempo_seguimiento_minutos')) throw new ErrorServicio('DATOS_INVALIDOS', MENSAJE_SQL);
+  verificar(r, 'Actualizar tipo de incidencia');
+  invalidarCache(CACHE.operacion);
+}
+
+/** Elimina el tipo del catálogo y sus estados propios. Las incidencias registradas conservan su tipo. */
+export async function eliminarTipoIncidencia(codigo: string): Promise<void> {
+  await contextoAdmin();
+  const cliente = admin();
+  verificar(await cliente.from(TABLAS.catTiposIncidencia).delete().eq('codigo', codigo), 'Eliminar tipo de incidencia');
+  const r = await cliente.from(TABLAS.catOpciones).delete().eq('catalogo', CATALOGO_ESTADOS).eq('tipo_codigo', codigo);
+  if (r.error && !faltaColumna(r.error, 'tipo_codigo')) console.error('[admin] Estados del tipo:', r.error.message);
+  invalidarCache(CACHE.operacion);
+}
+
+/* ───────────────────── Estados por tipo ───────────────────── */
+
+async function leerEstados(): Promise<EstadoIncidencia[]> {
+  const { data, error } = await admin().from(TABLAS.catOpciones).select('*').eq('catalogo', CATALOGO_ESTADOS);
+  verificar({ data, error }, 'Leer estados');
+  return ((data ?? []) as Record<string, unknown>[]).map(aEstadoIncidencia);
+}
+
+async function validarEstado(d: DatosEstadoIncidencia, excepto?: string) {
+  const valor = limpiar(d?.valor, 'Estado', 2, 80);
+  const tipoCodigo = typeof d?.tipoCodigo === 'string' && d.tipoCodigo.trim() ? d.tipoCodigo.trim() : null;
+  if (tipoCodigo && !(await leerTipos()).some((t) => t.codigo === tipoCodigo)) {
+    throw new ErrorServicio('DATOS_INVALIDOS', 'El tipo de incidencia no existe.');
+  }
+  const orden = Math.round(Number(d?.orden ?? 0));
+  if (!Number.isFinite(orden) || orden < 0 || orden > 999) throw new ErrorServicio('DATOS_INVALIDOS', 'El orden debe estar entre 0 y 999.');
+  const estados = await leerEstados();
+  if (estados.some((e) => e.id !== excepto && e.tipoCodigo === tipoCodigo && e.valor.toLowerCase() === valor.toLowerCase())) {
+    throw new ErrorServicio('DATOS_INVALIDOS', `El estado "${valor}" ya existe para ese tipo.`);
+  }
+  return { valor, tipo_codigo: tipoCodigo, activo: d?.activo !== false, orden };
+}
+
+export async function crearEstadoIncidencia(d: DatosEstadoIncidencia): Promise<void> {
+  await contextoAdmin();
+  const fila = await validarEstado(d);
+  const r = await admin().from(TABLAS.catOpciones).insert({ catalogo: CATALOGO_ESTADOS, ...fila });
+  if (faltaColumna(r.error, 'tipo_codigo') || faltaColumna(r.error, 'activo') || faltaColumna(r.error, 'orden')) {
+    throw new ErrorServicio('DATOS_INVALIDOS', MENSAJE_SQL);
+  }
+  verificar(r, 'Registrar estado');
+  invalidarCache(CACHE.operacion);
+}
+
+export async function editarEstadoIncidencia(id: string, d: DatosEstadoIncidencia): Promise<void> {
+  await contextoAdmin();
+  const fila = await validarEstado(d, id);
+  const r = await admin().from(TABLAS.catOpciones).update(fila).eq('id', id).eq('catalogo', CATALOGO_ESTADOS).select('id');
+  if (faltaColumna(r.error, 'tipo_codigo') || faltaColumna(r.error, 'activo') || faltaColumna(r.error, 'orden')) {
+    throw new ErrorServicio('DATOS_INVALIDOS', MENSAJE_SQL);
+  }
+  if (!verificar(r, 'Actualizar estado')?.length) throw new ErrorServicio('NO_ENCONTRADO', 'El estado no existe.');
+  invalidarCache(CACHE.operacion);
+}
+
+export async function eliminarEstadoIncidencia(id: string): Promise<void> {
+  await contextoAdmin();
+  verificar(
+    await admin().from(TABLAS.catOpciones).delete().eq('id', id).eq('catalogo', CATALOGO_ESTADOS),
+    'Eliminar estado'
+  );
+  invalidarCache(CACHE.operacion);
+}

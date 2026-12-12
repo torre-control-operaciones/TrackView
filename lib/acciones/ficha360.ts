@@ -66,21 +66,15 @@ function telefono(valor: unknown, nombre: string): string | null {
 /* ───────── Incidencias: seguimiento ───────── */
 
 export async function registrarSeguimientoFicha(entrada: {
-  idIncidencia: string; siguientePaso: string; fechaLimite?: string | null;
+  idIncidencia: string; siguientePaso: string;
 }): Promise<ResultadoFicha> {
   return ejecutar(async () => {
     const id = campo(entrada?.idIncidencia, 'Incidencia', 40);
     const paso = campo(entrada?.siguientePaso, 'Seguimiento', 2000);
-    const limite = campo(entrada?.fechaLimite, 'Fecha límite', 30);
     if (!id) throw new ErrorServicio('DATOS_INVALIDOS', 'Incidencia no válida.');
     if (!paso) throw new ErrorServicio('DATOS_INVALIDOS', 'Describe el seguimiento o siguiente paso.');
-    let limiteIso: string | null = null;
-    if (limite) {
-      const d = new Date(limite);
-      if (Number.isNaN(d.getTime())) throw new ErrorServicio('DATOS_INVALIDOS', 'La fecha límite no es válida.');
-      limiteIso = d.toISOString();
-    }
-    await registrarSeguimiento({ idIncidencia: id, siguientePaso: paso, fechaLimite: limiteIso });
+    // La hora límite la calcula el servicio con la regla de tiempo del tipo.
+    await registrarSeguimiento({ idIncidencia: id, siguientePaso: paso });
   });
 }
 

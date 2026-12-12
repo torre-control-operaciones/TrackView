@@ -20,6 +20,8 @@ export interface IncidenciaCentro {
   proximoSeguimiento: string | null;
   ultimoSeguimientoFecha: string | null;
   ultimoSeguimientoTexto: string | null;
+  /** Alta de la incidencia: inicio del plazo de la regla de tiempo si aún no hay seguimientos. */
+  creadoEn?: string | null;
   noSiniestro: string | null;
   ajustador: string | null;
   responsabilidad: string | null;
@@ -59,6 +61,7 @@ export function aIncidenciaCentro(i: IncidenciaCruzada): IncidenciaCentro {
     proximoSeguimiento: i.proximoSeguimiento,
     ultimoSeguimientoFecha: i.ultimoSeguimientoFecha,
     ultimoSeguimientoTexto: i.ultimoSeguimientoTexto,
+    creadoEn: i.creadoEn,
     noSiniestro: i.noSiniestro,
     ajustador: i.ajustador,
     responsabilidad: i.responsabilidad,

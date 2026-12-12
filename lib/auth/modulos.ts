@@ -13,38 +13,70 @@ export interface Modulo {
   ruta: string;
 }
 
+/** Clave del módulo de administración (usuarios, permisos y catálogos). */
+export const CLAVE_ADMINISTRAR = 'administrar';
+
 export const MODULOS_APP: readonly Modulo[] = [
   { clave: 'centro-control', nombre: 'Centro de control', ruta: '/centro-control' },
   { clave: 'entrega-turno', nombre: 'Entrega de turno', ruta: '/entrega-turno' },
   { clave: 'bitacoras', nombre: 'Bitácoras', ruta: '/bitacoras' },
   { clave: 'incidencias', nombre: 'Incidencias', ruta: '/incidencias' },
   { clave: 'unidades', nombre: 'Unidades', ruta: '/unidades' },
-  { clave: 'analisis', nombre: 'Análisis', ruta: '/analisis' }
+  { clave: 'analisis', nombre: 'Análisis', ruta: '/analisis' },
+  { clave: CLAVE_ADMINISTRAR, nombre: 'Administrar', ruta: '/administrar' }
 ] as const;
+
+/** Roles con acceso permanente e irrevocable a todos los módulos. */
+const ROLES_TOTALES = new Set(['desarrollador', 'admin', 'administrador']);
 
 /** "Centro de control", "centro_control" y "CENTRO-CONTROL" producen "centrocontrol". */
 function llave(v: string): string {
   return v.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
 }
 
+/** rol = 'desarrollador' o 'admin': acceso permanente a todo. */
+export function esRolTotal(rol: string | null | undefined): boolean {
+  return !!rol && ROLES_TOTALES.has(llave(rol));
+}
+
 export interface AccesoSecciones {
-  /** null o vacío = sin restricción por secciones. */
+  /** null = sin configurar (todos los módulos operativos); [] = ninguno. */
   secciones: string[] | null;
+  /** "PERFILES".puede_administrar. */
   administrar: boolean;
+  rol?: string | null;
+}
+
+/** La lista de secciones incluye el módulo (por clave, nombre o ruta). */
+function incluye(secciones: string[], m: Modulo): boolean {
+  const permitidas = new Set(secciones.filter((s) => typeof s === 'string' && s.trim()).map(llave));
+  return permitidas.has(llave(m.clave)) || permitidas.has(llave(m.nombre)) || permitidas.has(llave(m.ruta));
 }
 
 /**
- * Módulos visibles para el perfil. Los administradores y los perfiles sin
- * secciones configuradas ven todos. Las secciones se comparan sin acentos,
- * mayúsculas ni separadores contra la clave, el nombre o la ruta del módulo.
+ * Acceso al módulo Administrar: rol desarrollador/admin (siempre),
+ * puede_administrar = true o "Administrar" en secciones.
  */
-export function modulosPermitidos({ secciones, administrar }: AccesoSecciones): Modulo[] {
-  const lista = (secciones ?? []).filter((s) => typeof s === 'string' && s.trim());
-  if (administrar || !lista.length) return [...MODULOS_APP];
-  const permitidas = new Set(lista.map(llave));
-  if (permitidas.has('todas') || permitidas.has('todos') || permitidas.has('all')) return [...MODULOS_APP];
+export function puedeAdministrar({ secciones, administrar, rol }: AccesoSecciones): boolean {
+  if (esRolTotal(rol) || administrar) return true;
+  const admin = MODULOS_APP.find((m) => m.clave === CLAVE_ADMINISTRAR)!;
+  return !!secciones && incluye(secciones, admin);
+}
+
+/**
+ * Módulos visibles para el perfil.
+ *  - rol desarrollador/admin: todos, siempre.
+ *  - secciones sin configurar (null): los módulos operativos.
+ *  - secciones configuradas: solo los indicados ("Todas" = todos los operativos).
+ *  - Administrar: solo con puedeAdministrar().
+ */
+export function modulosPermitidos(acceso: AccesoSecciones): Modulo[] {
+  if (esRolTotal(acceso.rol)) return [...MODULOS_APP];
+  const admin = puedeAdministrar(acceso);
+  const lista = acceso.secciones;
+  const todas = !lista || lista.some((s) => ['todas', 'todos', 'all'].includes(llave(String(s))));
   return MODULOS_APP.filter((m) =>
-    permitidas.has(llave(m.clave)) || permitidas.has(llave(m.nombre)) || permitidas.has(llave(m.ruta))
+    m.clave === CLAVE_ADMINISTRAR ? admin : (todas || incluye(lista!, m))
   );
 }
 
@@ -53,7 +85,7 @@ export function moduloDeRuta(ruta: string): Modulo | null {
   return MODULOS_APP.find((m) => ruta === m.ruta || ruta.startsWith(`${m.ruta}/`)) ?? null;
 }
 
-/** Ficha 360 y demás rutas fuera de los 6 módulos quedan permitidas a cualquier sesión válida. */
+/** Ficha 360 y demás rutas fuera de los módulos quedan permitidas a cualquier sesión válida. */
 export function puedeVerRuta(ruta: string, acceso: AccesoSecciones): boolean {
   const modulo = moduloDeRuta(ruta);
   return !modulo || modulosPermitidos(acceso).some((m) => m.clave === modulo.clave);

@@ -8,8 +8,23 @@ import type {
   Operador, PrestamoMaterial
 } from '@/lib/types/dominio';
 
-/** Minutos antes del vencimiento a partir de los cuales se marca "por vencer". */
+/** Máximo de minutos antes del vencimiento a partir de los cuales se marca "por vencer". */
 export const UMBRAL_POR_VENCER_MIN = 60;
+/** Mínimo del umbral "por vencer" (reglas muy cortas, p. ej. 15 min). */
+export const UMBRAL_POR_VENCER_MIN_MINIMO = 5;
+
+/**
+ * Umbral "por vencer" proporcional a la regla de tiempo del tipo de incidencia:
+ * la última cuarta parte del plazo (entre 5 y 60 min). El plazo se mide desde
+ * el último seguimiento (o el alta) hasta proximo_seguimiento.
+ * Ej.: regla de 15 min -> por vencer a 5 min · 60 min -> 15 min · 4 h -> 60 min.
+ */
+export function umbralPorVencer(limiteMs: number, inicio: string | null | undefined): number {
+  const desde = inicio ? new Date(inicio).getTime() : Number.NaN;
+  if (Number.isNaN(desde) || desde >= limiteMs) return UMBRAL_POR_VENCER_MIN;
+  const plazo = (limiteMs - desde) / 60_000;
+  return Math.min(UMBRAL_POR_VENCER_MIN, Math.max(UMBRAL_POR_VENCER_MIN_MINIMO, Math.round(plazo / 4)));
+}
 
 export function estadoVisual(i: Pick<Incidencia, 'estatus' | 'ultimoSeguimientoFecha'>): EstadoVisualIncidencia {
   if (i.estatus === 'cerrada') return 'Cerrada';
@@ -28,7 +43,8 @@ function duracion(min: number): string {
 }
 
 export function alertaSeguimiento(
-  i: Pick<Incidencia, 'estatus' | 'prioridad' | 'areaEscalamiento' | 'proximoSeguimiento'>,
+  i: Pick<Incidencia, 'estatus' | 'prioridad' | 'areaEscalamiento' | 'proximoSeguimiento'>
+    & Partial<Pick<Incidencia, 'ultimoSeguimientoFecha' | 'creadoEn'>>,
   ahora = new Date()
 ): AlertaSeguimiento | null {
   if (i.estatus !== 'abierta') return null;
@@ -38,7 +54,7 @@ export function alertaSeguimiento(
     if (!Number.isNaN(limite)) {
       const minutos = Math.round((limite - ahora.getTime()) / 60_000);
       if (minutos < 0) return { tipo: 'vencido', texto: `Vencido hace ${duracion(minutos)}`, minutos };
-      if (minutos <= UMBRAL_POR_VENCER_MIN) return { tipo: 'por_vencer', texto: `Vence en ${duracion(minutos)}`, minutos };
+      if (minutos <= umbralPorVencer(limite, i.ultimoSeguimientoFecha ?? i.creadoEn)) return { tipo: 'por_vencer', texto: `Vence en ${duracion(minutos)}`, minutos };
       if (i.prioridad === 'Crítica' && !i.areaEscalamiento) {
         return { tipo: 'critica_sin_area', texto: 'Crítica sin área', minutos };
       }
