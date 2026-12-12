@@ -26,6 +26,9 @@ export const dynamic = 'force-dynamic';
 type Busqueda = Promise<{ [k: string]: string | string[] | undefined }>;
 const uno = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
 
+/** Alto del mapa ampliado y de la gráfica que lo acompaña a la derecha. */
+const ALTO_MAPA_GRANDE = 600;
+
 const aBarras = (r: FilaRanking[]): DatoBarra[] =>
   r.map((x) => ({ etiqueta: x.operador, valor: x.valor, extra: x.extra, detalle: x.detalle }));
 
@@ -48,8 +51,6 @@ export default async function PaginaAnalisis({ searchParams }: { searchParams: B
     desde: uno(sp.desde), hasta: uno(sp.hasta), zona: uno(sp.zona), area: uno(sp.area), operador: uno(sp.operador)
   });
 
-  /** Estadías se diseña para caber en una pantalla de escritorio sin scroll. */
-  const compacta = pestana === 'estadias';
   let contenido: React.ReactNode;
   let areas: string[] | null = null;
   try {
@@ -76,7 +77,7 @@ export default async function PaginaAnalisis({ searchParams }: { searchParams: B
             areas={areas}
             operadores={operadores}
           />
-          <div className={pestana === 'estadias' ? 'mt-4 space-y-5' : 'mt-4 space-y-4'}>{cuerpo}</div>
+          <div className="mt-4 space-y-4">{cuerpo}</div>
         </>
       );
     }
@@ -93,13 +94,13 @@ export default async function PaginaAnalisis({ searchParams }: { searchParams: B
   }
 
   return (
-    <main className={compacta ? 'px-4 py-3 lg:px-5' : 'px-4 py-5 lg:px-5'}>
-      <header className={compacta ? 'flex flex-wrap items-baseline gap-x-3' : undefined}>
-        <h1 className={`${compacta ? 'text-[26px]' : 'text-[30px]'} font-bold leading-tight tracking-tight`}>Análisis operativo</h1>
+    <main className="px-4 py-5 lg:px-5">
+      <header>
+        <h1 className="text-[30px] font-bold leading-tight tracking-tight">Análisis operativo</h1>
         <p className="text-[15px] text-tinta-suave">Indicadores y tendencias de la operación</p>
       </header>
 
-      <nav aria-label="Secciones de análisis" className={`${compacta ? 'mt-2' : 'mt-4'} flex flex-wrap gap-2`}>
+      <nav aria-label="Secciones de análisis" className="mt-4 flex flex-wrap gap-2">
         {PESTANAS_ANALISIS.map((p) => {
           const activa = p.clave === pestana;
           return (
@@ -108,7 +109,7 @@ export default async function PaginaAnalisis({ searchParams }: { searchParams: B
               href={enlacePestana(p.clave, filtros)}
               aria-current={activa ? 'page' : undefined}
               scroll={false}
-              className={`rounded-xl border px-5 ${compacta ? 'py-1.5' : 'py-2'} text-sm font-semibold shadow-sm transition-colors ${
+              className={`rounded-xl border px-5 py-2 text-sm font-semibold shadow-sm transition-colors ${
                 activa ? 'border-marca-500 bg-marca-500 text-white' : 'border-borde bg-superficie text-tinta hover:bg-marca-50'
               }`}
             >
@@ -118,7 +119,7 @@ export default async function PaginaAnalisis({ searchParams }: { searchParams: B
         })}
       </nav>
 
-      <div className={compacta ? 'mt-3' : 'mt-4'}>{contenido}</div>
+      <div className="mt-4">{contenido}</div>
     </main>
   );
 }
@@ -279,12 +280,7 @@ function VistaVelocidad({ d }: { d: DatosVelocidad }) {
         <Kpi titulo="Velocidad promedio" valor={formatear(d.promedio, 'kmh')} detalle="De los eventos con velocidad" clase="border-marca-100 bg-marca-50" />
       </div>
 
-      <Panel titulo="Mapa de calor y puntos críticos"
-        detalle={<>Calor con Latitud/Longitud de todos los eventos · <b className="text-critico-texto">● rojo: excesos &gt; {UMBRAL_VELOCIDAD} km/h</b> (clic para ver detalle){d.sinCoordenadas ? ` · ${formatear(d.sinCoordenadas)} sin coordenadas` : ''}</>}>
-        <div className="mt-3"><MapaAnalisis puntos={d.puntos} marcadores={d.marcadores} colorMarcador="#dc0000" alto={480} /></div>
-      </Panel>
-
-      <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
         <Panel titulo="Top 10 operadores con más reincidencias" detalle={`Eventos de exceso por operador (resaltados > ${UMBRAL_VELOCIDAD} km/h)`}>
           <BarrasHorizontales datos={aBarras(d.topReincidencia)} nombreValor="Eventos"
             desglose={{ nombre: `> ${UMBRAL_VELOCIDAD} km/h`, color: COLORES.critico, resto: 'Otros excesos' }} vacio="Sin eventos." />
@@ -292,9 +288,18 @@ function VistaVelocidad({ d }: { d: DatosVelocidad }) {
         <Panel titulo="Top 10 velocidades máximas" detalle="MAX(Velocidad) por operador">
           <BarrasHorizontales datos={aBarras(d.topMaxima)} nombreValor="Velocidad máxima" formato="kmh" color={COLORES.critico} vacio="Sin velocidades." />
         </Panel>
-        <Panel titulo="Top 10 tramos / sitios" detalle="Columna Sitio con más excesos">
-          <BarrasHorizontales datos={d.topSitios.map((s) => ({ etiqueta: s.etiqueta, valor: s.valor, extra: s.criticos }))} nombreValor="Eventos"
-            desglose={{ nombre: `> ${UMBRAL_VELOCIDAD} km/h`, color: COLORES.critico, resto: 'Otros excesos' }} vacio="Sin sitios registrados." />
+      </div>
+
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-10">
+        <Panel titulo="Mapa de calor y puntos críticos" className="lg:col-span-7"
+          detalle={<>Calor con Latitud/Longitud de todos los eventos · <b className="text-critico-texto">● rojo: excesos &gt; {UMBRAL_VELOCIDAD} km/h</b> (clic para ver detalle){d.sinCoordenadas ? ` · ${formatear(d.sinCoordenadas)} sin coordenadas` : ''}</>}>
+          <div className="mt-3"><MapaAnalisis puntos={d.puntos} marcadores={d.marcadores} colorMarcador="#dc0000" alto={ALTO_MAPA_GRANDE} /></div>
+        </Panel>
+        <Panel titulo="Top 10 tramos / sitios" detalle="Columna Sitio con más excesos" className="lg:col-span-3">
+          <div className="mt-3">
+            <BarrasHorizontales datos={d.topSitios.map((s) => ({ etiqueta: s.etiqueta, valor: s.valor, extra: s.criticos }))} nombreValor="Eventos" alto={ALTO_MAPA_GRANDE}
+              desglose={{ nombre: `> ${UMBRAL_VELOCIDAD} km/h`, color: COLORES.critico, resto: 'Otros excesos' }} vacio="Sin sitios registrados." />
+          </div>
         </Panel>
       </div>
     </>
@@ -307,19 +312,19 @@ function VistaEstadias({ d }: { d: DatosEstadias }) {
   if (!d.disponible) return <Aviso>No se pudo leer la tabla ESTADIAS.</Aviso>;
   return (
     <>
-      <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-4">
-        <Kpi compacto titulo={d.todas ? 'Estadías registradas' : 'Estadías no autorizadas'} valor={formatear(d.todas ? d.registradas : d.noAutorizadas)}
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <Kpi titulo={d.todas ? 'Estadías registradas' : 'Estadías no autorizadas'} valor={formatear(d.todas ? d.registradas : d.noAutorizadas)}
           detalle={d.todas ? 'No se identificó autorización: se analizan todas' : `${pct(d.noAutorizadas, d.registradas)} de ${formatear(d.registradas)} estadías`}
           clase="border-critico-borde bg-critico-fondo text-critico-texto" />
-        <Kpi compacto titulo="Estadía de mayor duración"
+        <Kpi valorLargo titulo="Estadía de mayor duración"
           valor={d.mayorEstadia ? `Duración: ${formatear(d.mayorEstadia.min, 'hmm')}` : '—'}
           detalle={d.mayorEstadia
             ? [d.mayorEstadia.operador, d.mayorEstadia.unidad ? `Unidad ${d.mayorEstadia.unidad}` : null, d.mayorEstadia.lugar, d.mayorEstadia.fecha].filter(Boolean).join(' · ')
             : 'Sin duraciones registradas'}
           clase="border-marca-100 bg-marca-50" />
-        <Kpi compacto titulo="Estado con mayor incidencia" valor={d.estadoTop?.etiqueta ?? '—'}
+        <Kpi titulo="Estado con mayor incidencia" valor={d.estadoTop?.etiqueta ?? '—'}
           detalle={d.estadoTop ? `${formatear(d.estadoTop.valor)} estadías` : 'Sin estado identificado'} clase="border-alerta-borde bg-alerta-fondo text-alerta-texto" />
-        <Kpi compacto titulo="En zona de riesgo" valor={formatear(d.riesgo.total)} detalle='"Tipo de Zona" marcada como riesgo' clase="border-borde bg-superficie" />
+        <Kpi titulo="En zona de riesgo" valor={formatear(d.riesgo.total)} detalle='"Tipo de Zona" marcada como riesgo' clase="border-borde bg-superficie" />
       </div>
 
       <EstadiasInteractivas riesgo={d.riesgo} topReincidencia={d.topReincidencia} topIndividuales={d.topIndividuales} topAcumuladas={d.topAcumuladas}

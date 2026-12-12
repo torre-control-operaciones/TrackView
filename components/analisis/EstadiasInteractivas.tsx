@@ -15,6 +15,8 @@ import { COLORES, formatear } from './formato';
 import { Panel } from './Desglose';
 
 const COLOR_ESTADIA = '#ea580c';
+/** En tarjetas de un cuarto de ancho, el nombre se recorta para dejar sitio a la barra (el tooltip lo muestra completo). */
+const ETIQUETA_TOP = 20;
 /** Alto del mapa y de la tarjeta de estados en escritorio (lg+); en móvil, más bajo. */
 const ALTO_MAPA = 600;
 const ALTO_MAPA_MOVIL = 380;
@@ -30,10 +32,6 @@ function useAltoMapa() {
   }, []);
   return alto;
 }
-/** Alto interno de cada gráfica Top 10: 10 filas holgadas (nombre arriba + barra). */
-const ALTO_TOP = 420;
-const GROSOR_TOP = 11;
-const ETIQUETA_TOP = 42;
 
 const aBarras = (r: FilaRanking[]): DatoBarra[] =>
   r.map((x) => ({ etiqueta: x.operador, valor: x.valor, extra: x.extra, detalle: x.detalle }));
@@ -72,27 +70,27 @@ export function EstadiasInteractivas({
 
   return (
     <>
-      <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-4">
-        <Panel holgado titulo="Top 10 operadores que más reinciden en detenerse" detalle="Conteo de estadías no autorizadas · clic para ver en el mapa">
-          <div className="mt-3"><BarrasHorizontales alto={ALTO_TOP} grosorBarra={GROSOR_TOP} maxEtiqueta={ETIQUETA_TOP} etiquetaArriba datos={aBarras(topReincidencia)} nombreValor="Estadías" vacio="Sin estadías."
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <Panel titulo="Top 10 operadores que más reinciden en detenerse" detalle="Conteo de estadías no autorizadas · clic para ver en el mapa">
+          <div className="mt-3"><BarrasHorizontales maxEtiqueta={ETIQUETA_TOP} datos={aBarras(topReincidencia)} nombreValor="Estadías" vacio="Sin estadías."
             onSeleccion={alternar} seleccionado={operador} /></div>
         </Panel>
-        <Panel holgado titulo="Top 10 estadías más prolongadas (individual)" detalle='Cada barra es una sola estadía · "Duracion (min)" (h:mm)'>
-          <div className="mt-3"><BarrasHorizontales alto={ALTO_TOP} grosorBarra={GROSOR_TOP} maxEtiqueta={ETIQUETA_TOP} etiquetaArriba datos={aBarras(topIndividuales)} nombreValor="Duración" formato="hmm" color={COLORES.alerta}
+        <Panel titulo="Top 10 estadías más prolongadas (individual)" detalle='Cada barra es una sola estadía · "Duracion (min)" (h:mm)'>
+          <div className="mt-3"><BarrasHorizontales maxEtiqueta={ETIQUETA_TOP} datos={aBarras(topIndividuales)} nombreValor="Duración" formato="hmm" color={COLORES.alerta}
             vacio="Sin duraciones registradas." onSeleccion={alternar} seleccionado={operador} /></div>
         </Panel>
-        <Panel holgado titulo="Top 10 operadores con más horas acumuladas detenido" detalle='Suma de "Duracion (min)" por operador (h:mm)'>
-          <div className="mt-3"><BarrasHorizontales alto={ALTO_TOP} grosorBarra={GROSOR_TOP} maxEtiqueta={ETIQUETA_TOP} etiquetaArriba datos={aBarras(topAcumuladas)} nombreValor="Horas acumuladas" formato="hmm" color={COLORES.alerta}
+        <Panel titulo="Top 10 operadores con más horas acumuladas detenido" detalle='Suma de "Duracion (min)" por operador (h:mm)'>
+          <div className="mt-3"><BarrasHorizontales maxEtiqueta={ETIQUETA_TOP} datos={aBarras(topAcumuladas)} nombreValor="Horas acumuladas" formato="hmm" color={COLORES.alerta}
             vacio="Sin duraciones registradas." onSeleccion={alternar} seleccionado={operador} /></div>
         </Panel>
-        <Panel holgado titulo={`Top 10 reincidencias dentro de los primeros ${distanciaCercana} m`} detalle={`"Distancia al sitio (m)" < ${distanciaCercana}`}>
-          <div className="mt-3"><BarrasHorizontales alto={ALTO_TOP} grosorBarra={GROSOR_TOP} maxEtiqueta={ETIQUETA_TOP} etiquetaArriba datos={aBarras(topCercanas)} nombreValor="Estadías" vacio={`Sin estadías a menos de ${distanciaCercana} m.`}
+        <Panel titulo={`Top 10 reincidencias dentro de los primeros ${distanciaCercana} m`} detalle={`"Distancia al sitio (m)" < ${distanciaCercana}`}>
+          <div className="mt-3"><BarrasHorizontales maxEtiqueta={ETIQUETA_TOP} datos={aBarras(topCercanas)} nombreValor="Estadías" vacio={`Sin estadías a menos de ${distanciaCercana} m.`}
             onSeleccion={alternar} seleccionado={operador} /></div>
         </Panel>
       </div>
 
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-10">
-        <Panel holgado titulo="Mapa de calor: estadías en zona de riesgo" detalle={detalleMapa} className="lg:col-span-7">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-10">
+        <Panel titulo="Mapa de calor: estadías en zona de riesgo" detalle={detalleMapa} className="lg:col-span-7">
           {operador && (
             <div className="mt-3 flex flex-wrap items-center gap-2">
               <span className="inline-flex items-center gap-1.5 rounded-full border border-marca-100 bg-marca-50 px-3 py-0.5 text-sm font-semibold text-tinta">
@@ -116,8 +114,8 @@ export function EstadiasInteractivas({
             )}
           </div>
         </Panel>
-        <Panel holgado titulo="Estadías por Estado de la República" detalle="Top 10 · columna Estado o, si no es un estado, por coordenadas" className="lg:col-span-3">
-          <div className="mt-3"><BarrasHorizontales grosorBarra={16} datos={top10Estados} nombreValor="Estadías" vacio="Sin estadías en el rango." alto={altoMapa} /></div>
+        <Panel titulo="Estadías por Estado de la República" detalle="Top 10 · columna Estado o, si no es un estado, por coordenadas" className="lg:col-span-3">
+          <div className="mt-3"><BarrasHorizontales datos={top10Estados} nombreValor="Estadías" vacio="Sin estadías en el rango." alto={altoMapa} /></div>
         </Panel>
       </div>
     </>

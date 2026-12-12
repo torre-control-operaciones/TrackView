@@ -36,8 +36,10 @@ export function Panel({ titulo, detalle, children, className = '', compacto = fa
   );
 }
 
-export function Kpi({ titulo, valor, detalle, clase, compacto = false }: {
+export function Kpi({ titulo, valor, detalle, clase, compacto = false, valorLargo = false }: {
   titulo: string; valor: string; detalle?: React.ReactNode; clase: string; compacto?: boolean;
+  /** Valor con texto (p. ej. "Duración: 103:27 h"): un punto menor para que quepa en una línea. */
+  valorLargo?: boolean;
 }) {
   if (compacto) {
     return (
@@ -51,7 +53,7 @@ export function Kpi({ titulo, valor, detalle, clase, compacto = false }: {
   return (
     <div className={`rounded-tarjeta border p-4 ${clase}`}>
       <p className="text-[17px] font-medium leading-snug">{titulo}</p>
-      <p className="mt-1 text-4xl font-bold tabular-nums">{valor}</p>
+      <p className={`mt-1 ${valorLargo ? 'text-[32px] leading-[40px]' : 'text-4xl'} whitespace-nowrap font-bold tabular-nums`}>{valor}</p>
       {detalle && <p className="mt-1 text-sm opacity-80">{detalle}</p>}
     </div>
   );
