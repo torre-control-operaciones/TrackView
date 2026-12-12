@@ -45,6 +45,38 @@ alter table public.cat_opciones add column if not exists orden integer not null 
 
 create index if not exists cat_opciones_catalogo_idx on public.cat_opciones (catalogo, tipo_codigo);
 
+-- cat_opciones_catalogo_check limita los catálogos permitidos. Se rehace
+-- conservando los valores que ya permitía (y los que ya existen en la
+-- tabla) y agregando 'estados_incidencia'.
+do $$
+declare
+  def  text;
+  vals text;
+begin
+  select pg_get_constraintdef(oid) into def
+    from pg_constraint
+   where conrelid = 'public.cat_opciones'::regclass
+     and conname = 'cat_opciones_catalogo_check';
+
+  if def is null or def ilike '%''estados_incidencia''%' then
+    return; -- sin restricción, o ya permite el catálogo
+  end if;
+
+  select string_agg(quote_literal(v), ', ' order by v) into vals
+    from (
+      select replace((regexp_matches(def, '''((?:[^'']|'''')*)''', 'g'))[1], '''''', '''') as v
+      union
+      select catalogo from public.cat_opciones where catalogo is not null
+      union
+      select 'estados_incidencia'
+    ) s;
+
+  alter table public.cat_opciones drop constraint cat_opciones_catalogo_check;
+  execute format(
+    'alter table public.cat_opciones add constraint cat_opciones_catalogo_check check (catalogo in (%s))',
+    vals);
+end $$;
+
 -- Estados generales (aplican a todos los tipos) si el catálogo está vacío.
 insert into public.cat_opciones (catalogo, valor, tipo_codigo, activo, orden)
 select 'estados_incidencia', v.valor, null, true, v.orden
