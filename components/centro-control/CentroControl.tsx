@@ -32,26 +32,45 @@ const ESTILO_KPI = {
   critico: { caja: 'border-critico-borde bg-critico-fondo', titulo: 'text-critico-texto', valor: 'text-critico-texto' }
 };
 
-function Kpi({ titulo, valor, tono }: { titulo: string; valor: number; tono: keyof typeof ESTILO_KPI }) {
+const CLASE_KPI = 'rounded-[10px] border px-3 pb-3 pt-2.5 text-left shadow-[0_1px_3px_rgba(6,18,36,0.06)]';
+
+function ContenidoKpi({ titulo, valor, tono }: { titulo: string; valor: number; tono: keyof typeof ESTILO_KPI }) {
   const e = ESTILO_KPI[tono];
   return (
-    <div className={`rounded-[10px] border px-3 pb-3 pt-2.5 shadow-[0_1px_3px_rgba(6,18,36,0.06)] ${e.caja}`}>
+    <>
       <p className={`whitespace-nowrap text-[13px] font-semibold uppercase ${e.titulo}`}>{titulo}</p>
       <p className={`mt-0.5 text-[32px] font-bold leading-none tabular-nums ${e.valor}`}>{valor}</p>
-    </div>
+    </>
   );
 }
 
-const PILDORA_FILTRO: Record<Exclude<FiltroRapido, 'todas'>, { etiqueta: string; caja: string; punto: string; activo: string }> = {
-  critica_sin_area: {
-    etiqueta: 'Críticas sin área', caja: 'bg-critico-fondo text-critico-texto', punto: 'bg-critico-texto', activo: 'ring-critico-texto/60'
-  },
-  por_vencer: {
-    etiqueta: 'Por vencer', caja: 'bg-alerta-fondo text-alerta-texto', punto: 'bg-alerta-texto', activo: 'ring-alerta-texto/60'
-  },
-  vencido: {
-    etiqueta: 'Vencidas', caja: 'bg-critico-fondo text-critico-texto', punto: 'bg-critico-texto', activo: 'ring-critico-texto/60'
-  }
+function Kpi(props: { titulo: string; valor: number; tono: keyof typeof ESTILO_KPI }) {
+  return <div className={`${CLASE_KPI} ${ESTILO_KPI[props.tono].caja}`}><ContenidoKpi {...props} /></div>;
+}
+
+/** KPI que además filtra la tabla (vuelve a "Todas" al pulsarlo de nuevo). */
+function KpiFiltro({ activo, alPulsar, anillo, ...props }: {
+  titulo: string; valor: number; tono: keyof typeof ESTILO_KPI; activo: boolean; alPulsar: () => void; anillo: string;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={alPulsar}
+      aria-pressed={activo}
+      title={activo ? 'Quitar filtro' : `Filtrar: ${props.titulo.toLowerCase()}`}
+      className={`${CLASE_KPI} ${ESTILO_KPI[props.tono].caja} cursor-pointer transition-shadow hover:shadow-[0_2px_8px_rgba(6,18,36,0.12)] focus-visible:outline-none focus-visible:ring-2 ${
+        activo ? `ring-2 ${anillo}` : ''
+      }`}
+    >
+      <ContenidoKpi {...props} />
+    </button>
+  );
+}
+
+const KPI_FILTRO: Record<Exclude<FiltroRapido, 'todas'>, { titulo: string; tono: keyof typeof ESTILO_KPI; anillo: string }> = {
+  critica_sin_area: { titulo: 'Críticas sin área', tono: 'critico', anillo: 'ring-critico-texto/60' },
+  por_vencer: { titulo: 'Por vencer', tono: 'alerta', anillo: 'ring-alerta-texto/60' },
+  vencido: { titulo: 'Vencidas', tono: 'critico', anillo: 'ring-critico-texto/60' }
 };
 
 function Selector({ etiqueta, valor, alCambiar, opciones }: {
@@ -84,14 +103,13 @@ function Selector({ etiqueta, valor, alCambiar, opciones }: {
 
 export interface PropsCentroControl {
   incidencias: IncidenciaCentro[];
-  unidadesEnTaller: number;
   areas: string[];
   /** Hora del servidor al generar la página (evita diferencias de hidratación). */
   generadoEn: string;
   puedeEditar: boolean;
 }
 
-export function CentroControl({ incidencias, unidadesEnTaller, areas, generadoEn, puedeEditar }: PropsCentroControl) {
+export function CentroControl({ incidencias, areas, generadoEn, puedeEditar }: PropsCentroControl) {
   const [ahora, setAhora] = useState(() => new Date(generadoEn));
   const [versionDatos, setVersionDatos] = useState(0);
   const conexion = useTiempoReal('centro-control', TABLAS_TIEMPO_REAL, () => setVersionDatos((v) => v + 1), RELECTURA_FLOTA_MS);
@@ -171,51 +189,36 @@ export function CentroControl({ incidencias, unidadesEnTaller, areas, generadoEn
       <p className="text-[16.5px] leading-snug text-tinta-suave lg:pl-2.5">Operación, incidencias y alertas</p>
 
       {/* KPIs */}
-      <section aria-label="Indicadores" className="mt-3 grid grid-cols-2 gap-2.5 sm:grid-cols-4 lg:ml-2 lg:w-[728px]">
+      <section aria-label="Indicadores" className="mt-3 grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:ml-2 xl:grid-cols-6 2xl:w-[1100px]">
         <Kpi titulo="Críticas abiertas" valor={kpis.criticas} tono="neutro" />
         <Kpi titulo="Por atender" valor={kpis.porAtender} tono="neutro" />
         <Kpi titulo="En seguimiento" valor={kpis.enSeguimiento} tono="alerta" />
-        <Kpi titulo="Unidades en taller" valor={unidadesEnTaller} tono="critico" />
+        {(Object.keys(KPI_FILTRO) as (keyof typeof KPI_FILTRO)[]).map((k) => (
+          <KpiFiltro
+            key={k}
+            {...KPI_FILTRO[k]}
+            valor={kpis[k]}
+            activo={filtro === k}
+            alPulsar={() => setFiltro(filtro === k ? 'todas' : k)}
+          />
+        ))}
       </section>
 
       <div className="mt-4 grid flex-1 grid-cols-1 gap-2.5 lg:grid-cols-[minmax(0,1fr)_300px] xl:grid-cols-[minmax(0,1fr)_338px]">
         {/* Columna principal */}
         <div className="flex min-w-0 flex-col">
-          {/* Filtros rápidos */}
-          <div className="flex flex-wrap gap-3 rounded-[12px] border border-borde bg-superficie/90 px-3 py-3 shadow-[0_1px_3px_rgba(6,18,36,0.05)]">
+          {/* Barra de filtros: Todas + buscador + selectores */}
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2.5">
             <button
               type="button"
               onClick={() => setFiltro('todas')}
               aria-pressed={filtro === 'todas'}
-              className={`h-[38px] rounded-lg px-6 text-[16px] font-medium transition-colors ${
+              className={`h-10 rounded-lg px-6 text-[16px] font-medium transition-colors ${
                 filtro === 'todas' ? 'bg-marca-500 text-white' : 'bg-neutro-pildora text-neutro-texto hover:bg-borde'
               }`}
             >
               Todas
             </button>
-            {(Object.keys(PILDORA_FILTRO) as (keyof typeof PILDORA_FILTRO)[]).map((k) => {
-              const p = PILDORA_FILTRO[k];
-              const activo = filtro === k;
-              return (
-                <button
-                  key={k}
-                  type="button"
-                  onClick={() => setFiltro(activo ? 'todas' : k)}
-                  aria-pressed={activo}
-                  className={`flex h-[38px] items-center gap-2.5 rounded-lg px-5 text-[16px] font-medium ${p.caja} ${
-                    activo ? `ring-2 ${p.activo}` : ''
-                  }`}
-                >
-                  <span className={`size-[7px] rounded-full ${p.punto}`} aria-hidden />
-                  {p.etiqueta}
-                  <span className="ml-1.5 tabular-nums">{kpis[k]}</span>
-                </button>
-              );
-            })}
-          </div>
-
-          {/* Buscador y selectores */}
-          <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2.5">
             <label className="relative min-w-[220px] flex-1 basis-[250px]">
               <span className="sr-only">Buscar operador, unidad o folio</span>
               <Search className="pointer-events-none absolute left-3.5 top-1/2 size-5 -translate-y-1/2 text-tinta" aria-hidden />
@@ -298,7 +301,7 @@ export function CentroControl({ incidencias, unidadesEnTaller, areas, generadoEn
         </div>
 
         {/* Panel derecho */}
-        <div ref={panelRef} className="scroll-mt-16 lg:self-stretch">
+        <div ref={panelRef} className="scroll-mt-16 lg:sticky lg:top-4 lg:max-h-[calc(100vh-2rem)] lg:self-start">
           <DetalleIncidencia
             incidencia={seleccion}
             ahora={ahora}

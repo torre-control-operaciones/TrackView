@@ -2,22 +2,17 @@ import { TriangleAlert } from 'lucide-react';
 import { CentroControl } from '@/components/centro-control/CentroControl';
 import { aIncidenciaCentro } from '@/components/centro-control/tipos';
 import {
-  ErrorServicio, listarIncidencias, listarOpciones, listarUnidades, obtenerSesion
+  ErrorServicio, listarIncidencias, listarOpciones, obtenerSesion
 } from '@/lib/services';
 
 export const dynamic = 'force-dynamic';
 
-/** Estatus de UNIDADES (supabaseFlotaStorage) que cuenta como "en taller". */
-const ESTATUS_TALLER = 'En mantenimiento';
-
 export default async function CentroDeControl() {
   try {
-    const [sesion, incidencias, enTaller, areas] = await Promise.all([
+    const [sesion, incidencias, areas] = await Promise.all([
       obtenerSesion(),
       // supabaseOperacion · INCIDENCIAS abiertas cruzadas con OPERADORES y UNIDADES.
       listarIncidencias({ estatus: 'abierta', limite: 2000 }),
-      // supabaseFlotaStorage · UNIDADES con estatus 'En mantenimiento'.
-      listarUnidades({ estatus: ESTATUS_TALLER }),
       listarOpciones('areas_escalamiento')
     ]);
 
@@ -26,7 +21,6 @@ export default async function CentroDeControl() {
     return (
       <CentroControl
         incidencias={filas}
-        unidadesEnTaller={enTaller.length}
         areas={areas}
         generadoEn={new Date().toISOString()}
         puedeEditar={sesion?.permisos.editar ?? false}
