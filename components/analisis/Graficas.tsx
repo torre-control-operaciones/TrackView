@@ -71,7 +71,7 @@ export interface DatoBarra {
 
 export function BarrasHorizontales({
   datos, formato = 'numero', color = COLORES.marca, desglose, nombreValor = 'Total', vacio, altoFila = 30,
-  onSeleccion, seleccionado, compacta = false
+  onSeleccion, seleccionado, compacta = false, alto
 }: {
   datos: DatoBarra[];
   formato?: Formato;
@@ -87,6 +87,8 @@ export function BarrasHorizontales({
   seleccionado?: string | null;
   /** Tipografía y barras más pequeñas, para filas de varias gráficas. */
   compacta?: boolean;
+  /** Alto fijo en px (las filas se reparten en él) en lugar de calcularlo por fila. */
+  alto?: number;
 }) {
   const fuente = compacta ? 11 : 12;
   const grosor = compacta ? 12 : 18;
@@ -132,7 +134,7 @@ export function BarrasHorizontales({
     <Grafica
       hayDatos={datos.length > 0}
       vacio={vacio}
-      alto={Math.max(minimo, datos.length * altoFila + (desglose ? 60 : compacta ? 12 : 30))}
+      alto={alto ?? Math.max(minimo, datos.length * altoFila + (desglose ? 60 : compacta ? 12 : 30))}
       onEvents={clic}
       opcion={{
         grid: { left: compacta ? 2 : 8, right: compacta ? 58 : 64, top: desglose ? 30 : compacta ? 2 : 6, bottom: compacta ? 2 : 6, containLabel: true },

@@ -6,7 +6,7 @@
  * (30 %). Todo se compacta para caber en una pantalla de escritorio. Al hacer clic en la barra de un operador, el mapa muestra solo sus
  * estadías; un segundo clic o «Limpiar filtro» regresa al panorama general.
  */
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { MapPinned, X } from 'lucide-react';
 import type { Conteo, DatosEstadias, FilaRanking, PuntoMapa } from '@/lib/services';
 import { BarrasHorizontales, type DatoBarra } from './Graficas';
@@ -15,32 +15,20 @@ import { COLORES, formatear } from './formato';
 import { Panel } from './Desglose';
 
 const COLOR_ESTADIA = '#ea580c';
-/** Alto inicial del mapa (antes de medir) y espacio inferior bajo la tarjeta. */
-const ALTO_MAPA_INICIAL = 'max(240px, calc(100vh - 640px))';
-const MARGEN_INFERIOR = 26;
+/** Alto del mapa y de la tarjeta de estados en escritorio (lg+); en móvil, más bajo. */
+const ALTO_MAPA = 600;
+const ALTO_MAPA_MOVIL = 380;
 
-/**
- * En escritorio (lg+) el mapa ocupa exactamente lo que queda de la pantalla
- * debajo de las KPI y las gráficas, para que la pestaña no requiera scroll.
- */
-function useAltoRestante() {
-  const ref = useRef<HTMLDivElement>(null);
-  const [alto, setAlto] = useState<number | string>(ALTO_MAPA_INICIAL);
+function useAltoMapa() {
+  const [alto, setAlto] = useState(ALTO_MAPA);
   useEffect(() => {
-    const medir = () => {
-      const el = ref.current;
-      if (!el) return;
-      if (window.innerWidth < 1024) { setAlto(380); return; }
-      const arriba = el.getBoundingClientRect().top + window.scrollY;
-      setAlto(Math.max(240, Math.floor(window.innerHeight - arriba - MARGEN_INFERIOR)));
-    };
-    medir();
-    const obs = new ResizeObserver(medir);
-    obs.observe(document.body);
-    window.addEventListener('resize', medir);
-    return () => { obs.disconnect(); window.removeEventListener('resize', medir); };
+    const medio = window.matchMedia('(min-width: 1024px)');
+    const actualizar = () => setAlto(medio.matches ? ALTO_MAPA : ALTO_MAPA_MOVIL);
+    actualizar();
+    medio.addEventListener('change', actualizar);
+    return () => medio.removeEventListener('change', actualizar);
   }, []);
-  return { ref, alto };
+  return alto;
 }
 const FILA = 21;
 
@@ -56,7 +44,7 @@ export function EstadiasInteractivas({
   riesgo, topReincidencia, topIndividuales, topAcumuladas, topCercanas, porOperador, porEstado, distanciaCercana
 }: Props) {
   const [operador, setOperador] = useState<string | null>(null);
-  const { ref: refMapa, alto: altoMapa } = useAltoRestante();
+  const altoMapa = useAltoMapa();
   const alternar = (nombre: string) => setOperador((actual) => (actual === nombre ? null : nombre));
 
   const mapa = useMemo(() => {
@@ -114,19 +102,19 @@ export function EstadiasInteractivas({
               </button>
             </div>
           )}
-          <div className="mt-2" ref={refMapa}>
+          <div className="mt-2">
             {operador && !mapa.marcadores.length ? (
               <div style={{ height: altoMapa }} className="flex items-center justify-center rounded-xl border border-dashed border-borde text-sm text-tinta-suave">
                 Las estadías de este operador no tienen coordenadas.
               </div>
             ) : (
               <MapaAnalisis puntos={mapa.puntos} marcadores={mapa.marcadores} colorMarcador={COLOR_ESTADIA} alto={altoMapa}
-                maxZoomEncuadre={operador ? 13 : 9} />
+                maxZoomEncuadre={operador ? 13 : 9} margenEncuadre={0.03} zoomFino />
             )}
           </div>
         </Panel>
         <Panel compacto titulo="Estadías por Estado de la República" detalle="Top 10 · columna Estado o, si no es un estado, por coordenadas" className="lg:col-span-3">
-          <div className="mt-2"><BarrasHorizontales compacta datos={top10Estados} nombreValor="Estadías" vacio="Sin estadías en el rango." altoFila={24} /></div>
+          <div className="mt-2"><BarrasHorizontales compacta datos={top10Estados} nombreValor="Estadías" vacio="Sin estadías en el rango." alto={altoMapa} /></div>
         </Panel>
       </div>
     </>

@@ -23,6 +23,10 @@ export interface PropsMapa {
   alto?: number | string;
   /** Zoom máximo al encuadrar los datos (más alto para ver ubicaciones exactas). */
   maxZoomEncuadre?: number;
+  /** Margen alrededor de los datos al encuadrar (fracción del área). */
+  margenEncuadre?: number;
+  /** Zoom en pasos de 0.25 para que el encuadre aproveche mejor el alto. */
+  zoomFino?: boolean;
 }
 
 const CENTRO_MX: [number, number] = [23.6, -102.5];
@@ -45,8 +49,8 @@ function CapaCalor({ puntos }: { puntos: PuntoMapa[] }) {
   return null;
 }
 
-function Encuadre({ puntos, marcadores, maxZoom, alto }: {
-  puntos: PuntoMapa[]; marcadores: MarcadorMapa[]; maxZoom: number; alto: number | string;
+function Encuadre({ puntos, marcadores, maxZoom, alto, margen }: {
+  puntos: PuntoMapa[]; marcadores: MarcadorMapa[]; maxZoom: number; alto: number | string; margen: number;
 }) {
   const mapa = useMap();
   useEffect(() => {
@@ -55,15 +59,15 @@ function Encuadre({ puntos, marcadores, maxZoom, alto }: {
     const todos = [...puntos, ...marcadores];
     if (!todos.length) return;
     const limites = new LatLngBounds(todos.map((p) => [p.lat, p.lng] as [number, number]));
-    mapa.fitBounds(limites.pad(0.08), { maxZoom, animate: false });
-  }, [mapa, puntos, marcadores, maxZoom, alto]);
+    mapa.fitBounds(limites.pad(margen), { maxZoom, animate: false });
+  }, [mapa, puntos, marcadores, maxZoom, alto, margen]);
   return null;
 }
 
-export default function MapaCalor({ puntos, marcadores = [], colorMarcador = '#dc0000', alto = 420, maxZoomEncuadre = 9 }: PropsMapa) {
+export default function MapaCalor({ puntos, marcadores = [], colorMarcador = '#dc0000', alto = 420, maxZoomEncuadre = 9, margenEncuadre = 0.08, zoomFino = false }: PropsMapa) {
   return (
     <div className="relative overflow-hidden rounded-xl border border-borde" style={{ height: alto }}>
-      <MapContainer center={CENTRO_MX} zoom={5} minZoom={4} scrollWheelZoom={false} className="h-full w-full" attributionControl>
+      <MapContainer center={CENTRO_MX} zoom={5} minZoom={4} zoomSnap={zoomFino ? 0.25 : 1} zoomDelta={zoomFino ? 0.5 : 1} scrollWheelZoom={false} className="h-full w-full" attributionControl>
         <TileLayer
           url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
           attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
@@ -84,7 +88,7 @@ export default function MapaCalor({ puntos, marcadores = [], colorMarcador = '#d
             </Popup>
           </CircleMarker>
         ))}
-        <Encuadre puntos={puntos} marcadores={marcadores} maxZoom={maxZoomEncuadre} alto={alto} />
+        <Encuadre puntos={puntos} marcadores={marcadores} maxZoom={maxZoomEncuadre} alto={alto} margen={margenEncuadre} />
       </MapContainer>
       <div className="pointer-events-none absolute bottom-2 left-2 z-[400] rounded-lg bg-white/90 px-2.5 py-1.5 text-xs text-tinta-suave shadow-sm">
         <span className="mb-1 block font-semibold text-tinta">Concentración</span>
