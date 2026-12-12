@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { ArrowLeft, Phone, Route, Truck } from 'lucide-react';
+import { ArrowLeft, IdCard, Phone, Route, Truck } from 'lucide-react';
 import type { Ficha360, IncidenciaCruzada, Operador, PrestamoMaterial, Viaje } from '@/lib/types/dominio';
 import { etiquetaEmpleado, type CatalogosNuevaIncidencia, type OperadorIncidencia } from '@/lib/types/bitacoras';
 import { PanelNuevaIncidencia } from '@/components/incidencias/PanelNuevaIncidencia';
@@ -101,9 +101,13 @@ export function Ficha360Operador({
             </Link>
             <p className="mt-2 text-[26px] font-bold leading-tight tracking-tight">Ficha 360 del operador</p>
             <h1 className="text-[26px] font-bold leading-tight tracking-tight">
-              {formatearNombreOperador(operador.nombre)} · <span title={`NO. EMPLEADO ${operador.noEmpleado}`}>{etiqueta}</span>
+              {formatearNombreOperador(operador.nombre) ?? 'Sin nombre'}
             </h1>
             <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-[16px]">
+              <span className="inline-flex items-center gap-2" title={`NO. EMPLEADO ${operador.noEmpleado}`}>
+                <IdCard className="size-5 text-tinta-suave" aria-hidden /> No. Empleado: <span className="font-semibold">{etiqueta}</span>
+              </span>
+              <span className="hidden h-5 w-px bg-borde sm:block" aria-hidden />
               <span className="inline-flex items-center gap-2"><Truck className="size-5 text-tinta-suave" aria-hidden /> Unidad: {unidad ?? 'sin asignar'}</span>
               <span className="hidden h-5 w-px bg-borde sm:block" aria-hidden />
               <span className="inline-flex items-center gap-2"><Route className="size-5 text-tinta-suave" aria-hidden /> Viaje: {viaje ?? 'sin viaje'}</span>

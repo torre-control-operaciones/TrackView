@@ -3,7 +3,7 @@
 import { useEffect, useId, useMemo, useRef, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import {
-  ChevronDown, Clock, Crosshair, LoaderCircle, Route, Search, Truck, UserRound, X
+  ChevronDown, Clock, Crosshair, IdCard, LoaderCircle, Route, Search, Truck, UserRound, X
 } from 'lucide-react';
 import {
   cargarCatalogosNuevaIncidencia, registrarNuevaIncidencia
@@ -250,8 +250,11 @@ function Formulario({
             <div className="min-w-0 flex-1">
               {operador ? (
                 <>
-                  <p className="truncate text-xl font-bold">{formatearNombreOperador(operador.nombre)} · {operador.etiqueta}</p>
+                  <p className="truncate text-xl font-bold">{formatearNombreOperador(operador.nombre) ?? 'Sin nombre'}</p>
                   <div className="mt-2 flex flex-wrap gap-2 text-sm">
+                    <span className="inline-flex items-center gap-1.5 rounded-full border border-borde bg-superficie px-3 py-1">
+                      <IdCard className="size-4 text-tinta-suave" aria-hidden /> No. Empleado {operador.etiqueta}
+                    </span>
                     <span className="inline-flex items-center gap-1.5 rounded-full border border-borde bg-superficie px-3 py-1">
                       <Truck className="size-4 text-tinta-suave" aria-hidden /> Unidad {operador.unidad ?? 'sin asignar'}
                     </span>
@@ -299,7 +302,8 @@ function Formulario({
                       onClick={() => elegirOperador(o)}
                       className="flex w-full items-center justify-between gap-3 px-3 py-2 text-left text-sm hover:bg-marca-50"
                     >
-                      <span className="truncate font-semibold">{formatearNombreOperador(o.nombre)} · {o.etiqueta}</span>
+                      <span className="w-[76px] shrink-0 text-xs font-semibold tabular-nums text-tinta-suave">{o.etiqueta}</span>
+                      <span className="min-w-0 flex-1 truncate font-semibold">{formatearNombreOperador(o.nombre) ?? 'Sin nombre'}</span>
                       <span className="shrink-0 text-xs text-tinta-suave">{[o.unidad, o.viaje].filter(Boolean).join(' · ')}</span>
                     </button>
                   </li>

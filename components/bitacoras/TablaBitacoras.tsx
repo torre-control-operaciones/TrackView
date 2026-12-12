@@ -102,10 +102,11 @@ export function TablaBitacoras({ tablero, catalogos }: { tablero: TableroBitacor
 
       {/* Tabla */}
       <div className="mt-4 overflow-x-auto rounded-tarjeta border border-borde bg-superficie">
-        <table className="w-full min-w-[860px] text-left text-[15px]">
+        <table className="w-full min-w-[960px] text-left text-[15px]">
           <thead className="bg-superficie-suave text-sm text-tinta">
             <tr className="border-b border-borde">
-              <th scope="col" className="px-4 py-3 font-semibold">Operador</th>
+              <th scope="col" className="whitespace-nowrap px-4 py-3 font-semibold">No. Empleado</th>
+              <th scope="col" className="px-3 py-3 font-semibold">Operador</th>
               <th scope="col" className="px-3 py-3 font-semibold">Unidad</th>
               <th scope="col" className="px-3 py-3 font-semibold">Viaje</th>
               <th scope="col" className="px-3 py-3 text-center font-semibold">Incidencias</th>
@@ -121,12 +122,15 @@ export function TablaBitacoras({ tablero, catalogos }: { tablero: TableroBitacor
                   key={f.noEmpleado}
                   className={`group border-b border-borde-suave last:border-0 ${seleccionada ? 'bg-marca-50' : 'hover:bg-marca-50/60'}`}
                 >
-                  <td className="px-4 py-3">
+                  <td className="whitespace-nowrap px-4 py-3 font-semibold tabular-nums" title={`NO. EMPLEADO ${f.noEmpleado}`}>
+                    {f.etiqueta}
+                  </td>
+                  <td className="px-3 py-3">
                     <Link
                       href={rutaFicha360(f.noEmpleado)}
                       className="font-semibold text-tinta decoration-marca-500 underline-offset-2 hover:text-marca-500 hover:underline"
                     >
-                      {formatearNombreOperador(f.nombre)} · {f.etiqueta}
+                      {formatearNombreOperador(f.nombre) ?? 'Sin nombre'}
                     </Link>
                   </td>
                   <td className="px-3 py-3 whitespace-nowrap">{f.unidad ?? <Vacio />}</td>
@@ -166,7 +170,7 @@ export function TablaBitacoras({ tablero, catalogos }: { tablero: TableroBitacor
             })}
             {!filtradas.length && (
               <tr>
-                <td colSpan={6} className="px-4 py-10 text-center text-tinta-suave">
+                <td colSpan={7} className="px-4 py-10 text-center text-tinta-suave">
                   No hay operadores que coincidan con la búsqueda.
                 </td>
               </tr>
