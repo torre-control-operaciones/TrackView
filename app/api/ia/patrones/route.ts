@@ -1,4 +1,4 @@
-import { obtenerSesion } from '@/lib/services';
+import { medir, obtenerSesion } from '@/lib/services';
 import { modulosPermitidos } from '@/lib/auth/modulos';
 import { detectarPatrones } from '@/lib/services/ia/patrones.service';
 import { dentroDeLimite, mismoOrigen, respuestaError } from '@/lib/services/ia/http';
@@ -20,7 +20,7 @@ export async function GET() {
   try {
     const a = await autorizado();
     if (a.error) return a.error;
-    const resultado = await detectarPatrones();
+    const resultado = await medir('GET /api/ia/patrones', () => detectarPatrones());
     return Response.json(resultado, { headers: { 'Cache-Control': 'no-store' } });
   } catch (e) {
     return respuestaError(e, 'ia/patrones', 'No se pudo completar el análisis de patrones.');
@@ -36,7 +36,7 @@ export async function POST(request: Request) {
     if (!dentroDeLimite(`patrones:${a.sesion.usuarioId}`, 4)) {
       return Response.json({ error: 'Espera un minuto antes de volver a actualizar el análisis.' }, { status: 429 });
     }
-    const resultado = await detectarPatrones({ forzar: true });
+    const resultado = await medir('POST /api/ia/patrones', () => detectarPatrones({ forzar: true }));
     return Response.json(resultado, { headers: { 'Cache-Control': 'no-store' } });
   } catch (e) {
     return respuestaError(e, 'ia/patrones', 'No se pudo completar el análisis de patrones.');

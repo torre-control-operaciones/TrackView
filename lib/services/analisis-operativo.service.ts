@@ -15,6 +15,7 @@ import {
 } from './analisis.service';
 import { TABLAS, col, leerTodo } from './base';
 import { requerirContexto } from './contexto';
+import { CACHE, TTL_CORTO_MS, enCache, medir } from './cache';
 import { listarOpciones } from './catalogos.service';
 import { leerTablaAnalisis, type TablaAnalisis } from './flota.service';
 import { ubicarVarios } from './geocodificacion.service';
@@ -205,6 +206,22 @@ async function leerSeguro(tabla: TablaAnalisis) {
   }
 }
 
+/* ───────── Caché de resultados por pestaña ───────── */
+
+/**
+ * Cada combinación pestaña + filtros se calcula una vez y se guarda 2 min
+ * (por usuario, porque OPERADORES / INCIDENCIAS se leen con su sesión).
+ * Volver a una pestaña o a un filtro ya visto responde desde memoria; las
+ * tablas crudas (VELOCIDADES, ESTADIAS, CAMARAS) tienen su propia caché, así
+ * que una combinación nueva solo recalcula en memoria sin volver a Supabase.
+ */
+async function resultadoEnCache<T>(pestana: string, f: FiltrosOperativos, calcular: () => Promise<T>): Promise<T> {
+  const { sesion } = await requerirContexto();
+  const filtros = [f.desde, f.hasta, f.zona ?? '', pestana === 'incidencias' ? f.area ?? '' : '', f.operador ?? ''].join('|');
+  return medir(`analisis ${pestana} [${filtros}]`, () =>
+    enCache(`${CACHE.operacion}${sesion.usuarioId}:analisis:${pestana}:${filtros}`, calcular, TTL_CORTO_MS));
+}
+
 /* ───────── Contexto compartido (opciones de filtros) ───────── */
 
 export interface OpcionesFiltros {
@@ -295,13 +312,19 @@ function diaHora(f: FilaInc): { dia: number; hora: number } | null {
   return { dia: (d.getUTCDay() + 6) % 7, hora: d.getUTCHours() };
 }
 
+/** Pestaña Incidencias: resultado en caché por usuario y filtros (ver resultadoEnCache). */
 export async function analisisIncidencias(f: FiltrosOperativos): Promise<DatosIncidencias> {
+  return resultadoEnCache('incidencias', f, () => calcularIncidencias(f));
+}
+
+async function calcularIncidencias(f: FiltrosOperativos): Promise<DatosIncidencias> {
   const ctx = await requerirContexto();
   const [filas, ops, catalogoAreas] = await Promise.all([
-    leerTodo<FilaInc>(
+    // Solo las columnas que usa la pestaña; una descarga por usuario cada 2 min (o tras registrar/editar).
+    enCache(`${CACHE.operacion}${ctx.sesion.usuarioId}:analisis-crudo:incidencias`, () => leerTodo<FilaInc>(
       (a, b) => ctx.op.from(TABLAS.incidencias).select(COLUMNAS_INC.map(col).join(',')).order('id').range(a, b).returns<FilaInc[]>(),
       'Leer INCIDENCIAS'
-    ),
+    ), TTL_CORTO_MS),
     cargarIndiceOperadores().catch(() => null),
     listarOpciones('areas_escalamiento').catch(() => [] as string[])
   ]);
@@ -480,7 +503,12 @@ export function estadoSemanaCamara(v: unknown): 'ok' | 'obstruida' | null {
   return /obstruid/.test(t) ? 'obstruida' : 'ok';
 }
 
+/** Pestaña Camaras: resultado en caché por usuario y filtros (ver resultadoEnCache). */
 export async function analisisCamaras(f: FiltrosOperativos): Promise<DatosCamaras> {
+  return resultadoEnCache('camaras', f, () => calcularCamaras(f));
+}
+
+async function calcularCamaras(f: FiltrosOperativos): Promise<DatosCamaras> {
   await requerirContexto();
   const [{ ok, filas }, ops] = await Promise.all([leerSeguro('CAMARAS'), cargarIndiceOperadores().catch(() => null)]);
   const resolver = crearResolver(ops);
@@ -605,7 +633,12 @@ function ubicacionFlota(x: FilaAnalisis, p: { lat: number; lng: number } | null)
   return { estado, zona: zonaDeEstado(estado) };
 }
 
+/** Pestaña Velocidad: resultado en caché por usuario y filtros (ver resultadoEnCache). */
 export async function analisisVelocidad(f: FiltrosOperativos): Promise<DatosVelocidad> {
+  return resultadoEnCache('velocidad', f, () => calcularVelocidad(f));
+}
+
+async function calcularVelocidad(f: FiltrosOperativos): Promise<DatosVelocidad> {
   await requerirContexto();
   const [{ ok, filas }, ops] = await Promise.all([leerSeguro('VELOCIDADES'), cargarIndiceOperadores().catch(() => null)]);
   const resolver = crearResolver(ops);
@@ -747,7 +780,12 @@ export interface DatosEstadias {
 const MAX_MARCADORES_OPERADOR = 400;
 const RE_RIESGO = /riesgo|insegur|no\s*segur|peligros|zona\s*roja/;
 
+/** Pestaña Estadias: resultado en caché por usuario y filtros (ver resultadoEnCache). */
 export async function analisisEstadias(f: FiltrosOperativos): Promise<DatosEstadias> {
+  return resultadoEnCache('estadias', f, () => calcularEstadias(f));
+}
+
+async function calcularEstadias(f: FiltrosOperativos): Promise<DatosEstadias> {
   await requerirContexto();
   const [{ ok, filas }, ops] = await Promise.all([leerSeguro('ESTADIAS'), cargarIndiceOperadores().catch(() => null)]);
   const resolver = crearResolver(ops);

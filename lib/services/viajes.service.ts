@@ -9,6 +9,7 @@ import { requerirContexto } from './contexto';
 import { cargarIndiceFlota } from './flota.service';
 import { aViaje } from './mapeos';
 import { variantesEmpleado } from './operadores.service';
+import { CACHE, invalidarCache } from './cache';
 
 export interface FiltrosViajes {
   noEmpleado?: string;
@@ -95,6 +96,7 @@ export async function crearViaje(d: DatosViaje & { codigo: string }): Promise<Vi
     await ctx.op.from(TABLAS.viajes).insert(aFila(await normalizarEcos(d))).select('*').single(),
     'Registrar viaje'
   ) as FilaViaje;
+  invalidarCache(CACHE.operacion);
   return aViaje(fila);
 }
 
@@ -105,5 +107,6 @@ export async function actualizarViaje(codigo: string, d: DatosViaje): Promise<Vi
     `Actualizar viaje ${codigo}`
   ) as FilaViaje[];
   if (!data.length) throw new ErrorServicio('NO_ENCONTRADO', `No existe el viaje ${codigo}.`);
+  invalidarCache(CACHE.operacion);
   return aViaje(data[0]);
 }

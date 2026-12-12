@@ -8,20 +8,18 @@
  * como funciones, porque las páginas del servidor no pueden enviar funciones
  * a componentes de cliente.
  */
-import ReactEChartsCore from 'echarts-for-react/lib/core';
-import * as echarts from 'echarts/core';
-import { BarChart, HeatmapChart, LineChart, PieChart } from 'echarts/charts';
-import {
-  GraphicComponent, GridComponent, LegendComponent, MarkLineComponent, TooltipComponent, VisualMapComponent
-} from 'echarts/components';
-import { CanvasRenderer } from 'echarts/renderers';
+import dynamic from 'next/dynamic';
 import type { EChartsOption } from 'echarts';
 import { COLORES, formatear, nf, type Formato } from './formato';
 
-echarts.use([
-  LineChart, BarChart, PieChart, HeatmapChart, GraphicComponent, GridComponent, TooltipComponent, LegendComponent,
-  MarkLineComponent, VisualMapComponent, CanvasRenderer
-]);
+/**
+ * ECharts se carga de forma diferida y solo en el navegador: mientras llega
+ * el paquete se muestra un marcador del mismo alto (sin saltos de diseño).
+ */
+const MotorGrafica = dynamic(() => import('./MotorGrafica'), {
+  ssr: false,
+  loading: () => <div className="h-full min-h-[120px] w-full animate-pulse rounded-lg bg-superficie-suave" />
+});
 
 /** Paleta de la dona de visibilidad (imagen de referencia). */
 const PALETA_DONA = ['#4285f4', '#f6a05a', '#b07fe8', '#b5c46a', '#26b5c8', '#f2c531', '#ef6b73', '#5bc47b', '#8c9bb5', '#d97ad1'];
@@ -47,15 +45,9 @@ function Grafica({ opcion, alto = 300, vacio, hayDatos = true, onEvents }: {
     return <p className="flex items-center justify-center text-center text-sm text-tinta-suave" style={{ height: alto }}>{vacio ?? 'Sin datos en el período.'}</p>;
   }
   return (
-    <ReactEChartsCore
-      echarts={echarts}
-      option={{ ...BASE, ...opcion }}
-      notMerge
-      lazyUpdate
-      style={{ height: alto, width: '100%' }}
-      opts={{ renderer: 'canvas' }}
-      onEvents={onEvents}
-    />
+    <div style={{ height: alto, width: '100%' }}>
+      <MotorGrafica opcion={{ ...BASE, ...opcion }} alto={alto} onEvents={onEvents} />
+    </div>
   );
 }
 
@@ -217,9 +209,10 @@ export function LineaTendencia({
           symbol: 'circle', symbolSize: 9, showSymbol: valores.length <= 24,
           lineStyle: { width: 3, color }, itemStyle: { color, borderColor: '#fff', borderWidth: 2 },
           areaStyle: {
-            color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
-              { offset: 0, color: 'rgba(0, 72, 240, 0.28)' }, { offset: 1, color: 'rgba(0, 72, 240, 0.02)' }
-            ])
+            color: {
+              type: 'linear', x: 0, y: 0, x2: 0, y2: 1,
+              colorStops: [{ offset: 0, color: 'rgba(0, 72, 240, 0.28)' }, { offset: 1, color: 'rgba(0, 72, 240, 0.02)' }]
+            }
           },
           markLine: meta ? {
             symbol: 'none', silent: true,

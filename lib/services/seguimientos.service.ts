@@ -6,12 +6,16 @@ import { ErrorServicio, TABLAS, leerTodo, verificar } from './base';
 import { requerirContexto } from './contexto';
 import { aSeguimiento } from './mapeos';
 import { registrarEventoBitacora } from './bitacora.service';
+import { CACHE, invalidarCache } from './cache';
+
+/** Columnas que lee aSeguimiento (en lugar de `select('*')`). */
+const COLUMNAS_SEGUIMIENTO = 'id,id_incidencia,fecha_hora,coordinador,siguiente_paso,fecha_limite,creado_por';
 
 /** Línea de tiempo de una incidencia (más reciente primero). */
 export async function listarSeguimientos(idIncidencia: string): Promise<Seguimiento[]> {
   const ctx = await requerirContexto();
   const filas = verificar(
-    await ctx.op.from(TABLAS.seguimientos).select('*')
+    await ctx.op.from(TABLAS.seguimientos).select(COLUMNAS_SEGUIMIENTO)
       .eq('id_incidencia', idIncidencia)
       .order('fecha_hora', { ascending: false }),
     'Leer SEGUIMIENTOS'
@@ -28,7 +32,7 @@ export async function listarSeguimientosDe(idsIncidencia: string[]): Promise<Seg
   for (let i = 0; i < idsIncidencia.length; i += 150) {
     const lote = idsIncidencia.slice(i, i + 150);
     const filas = await leerTodo<FilaSeguimiento>(
-      (a, b) => ctx.op.from(TABLAS.seguimientos).select('*').in('id_incidencia', lote)
+      (a, b) => ctx.op.from(TABLAS.seguimientos).select(COLUMNAS_SEGUIMIENTO).in('id_incidencia', lote)
         .order('fecha_hora', { ascending: false }).range(a, b),
       'Leer SEGUIMIENTOS'
     );
@@ -88,5 +92,6 @@ export async function registrarSeguimiento(datos: NuevoSeguimiento): Promise<Seg
     incidenciaId: String(incidencia.id)
   }, { silencioso: true });
 
+  invalidarCache(CACHE.operacion);
   return aSeguimiento(creado);
 }

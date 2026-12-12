@@ -9,6 +9,7 @@ import { ErrorServicio, TABLAS, col, sinIndefinidos, verificar } from './base';
 import { requerirContexto } from './contexto';
 import { cargarIndiceFlota, conFotos, listarRemolques, listarUnidades, type FiltrosUnidades } from './flota.service';
 import { aUnidad } from './mapeos';
+import { CACHE, invalidarCache } from './cache';
 import { registrarEventoAuditoria } from './auditoria.service';
 import { cargarIndiceOperadores } from './operadores.service';
 import { elegirViajeActual, listarViajes } from './viajes.service';
@@ -219,6 +220,7 @@ export async function crearUnidad(d: DatosUnidad): Promise<Unidad> {
     await ctx.flota.from(TABLAS.unidades).insert({ ...aFilaUnidad(d), ECO: eco }).select('*').single(),
     `Registrar unidad ${eco}`
   );
+  invalidarCache(CACHE.indiceFlota);
   return aUnidad(data as FilaUnidad);
 }
 
@@ -235,6 +237,7 @@ export async function editarUnidad(eco: string, d: DatosUnidad): Promise<Unidad>
     await ctx.flota.from(TABLAS.unidades).update(aFilaUnidad(resto)).eq('id', actual.id).select('*').single(),
     `Actualizar unidad ${eco}`
   );
+  invalidarCache(CACHE.indiceFlota);
   return aUnidad(data as FilaUnidad);
 }
 
@@ -466,6 +469,7 @@ export async function subirFotoUnidad(eco: string, archivo: File, descripcion?: 
     await ctx.flota.storage.from(BUCKET_FOTOS).remove([ruta]);
     throw new ErrorServicio('BASE_DE_DATOS', `Guardar galería de ${u.eco}: ${r.error.message}`);
   }
+  invalidarCache(CACHE.indiceFlota);
 }
 
 /** Sube un documento (PDF/imagen) y guarda su ruta en POLIZA, T.P o URL DOCUMENTOS. */
@@ -488,4 +492,5 @@ export async function subirDocumentoUnidad(eco: string, tipo: TipoDocumento, arc
     await ctx.flota.storage.from(BUCKET_DOCUMENTOS).remove([ruta]);
     throw new ErrorServicio('BASE_DE_DATOS', `Guardar ${def.etiqueta}: ${r.error.message}`);
   }
+  invalidarCache(CACHE.indiceFlota);
 }

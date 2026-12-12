@@ -6,6 +6,7 @@ import { normalizarNumeroEmpleado } from '@/lib/utils/claves';
 import { ErrorServicio, TABLAS, verificar } from './base';
 import { requerirContexto } from './contexto';
 import { variantesEmpleado } from './operadores.service';
+import { CACHE, invalidarCache } from './cache';
 
 export interface FiltrosBitacora {
   noEmpleado?: string;
@@ -66,10 +67,12 @@ export async function registrarEventoBitacora(
       coordenadas: e.coordenadas ?? null,
       registrado_por: ctx.sesion.nombre
     };
-    return verificar(
+    const creado = verificar(
       await ctx.op.from(TABLAS.bitacora).insert(fila).select('*').single(),
       'Registrar evento de bitácora'
     ) as FilaBitacoraEvento;
+    invalidarCache(CACHE.operacion);
+    return creado;
   } catch (error) {
     if (opciones.silencioso) {
       console.error('[bitacora] No se pudo registrar el evento:', error);

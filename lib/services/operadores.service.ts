@@ -6,8 +6,9 @@ import type { Operador } from '@/lib/types/dominio';
 import { claveEmpleado, indexarUnico, normalizarNumeroEmpleado } from '@/lib/utils/claves';
 import { ErrorServicio, TABLAS, col, leerTodo, sinIndefinidos, verificar } from './base';
 import { crearClienteOperacion } from '@/lib/supabase/operacion';
-import { requerirContexto } from './contexto';
+import { obtenerSesion, requerirContexto } from './contexto';
 import { aOperador } from './mapeos';
+import { CACHE, TTL_LARGO_MS, enCache, invalidarCache } from './cache';
 
 /**
  * Variantes de NO. EMPLEADO para consultas exactas: "24" busca también "024",
@@ -27,8 +28,18 @@ export interface IndiceOperadores {
   porClave: Map<string, Operador>;
 }
 
-/** OPERADORES completo indexado por claveEmpleado (memorizado por petición). */
+/**
+ * OPERADORES completo indexado por claveEmpleado. Memorizado por petición y,
+ * por usuario (se lee con su sesión y RLS), 3 min en memoria del servidor con
+ * revalidación en segundo plano. Se invalida al editar un operador.
+ */
 export const cargarIndiceOperadores = cache(async (): Promise<IndiceOperadores> => {
+  const sesion = await obtenerSesion();
+  if (!sesion) return leerIndiceOperadores();
+  return enCache(`${CACHE.operacion}${sesion.usuarioId}:operadores`, leerIndiceOperadores, TTL_LARGO_MS);
+});
+
+async function leerIndiceOperadores(): Promise<IndiceOperadores> {
   const op = await crearClienteOperacion();
   const filas = await leerTodo<FilaOperador>(
     (a, b) => op.from(TABLAS.operadores).select('*').order(col('OPERADOR')).range(a, b),
@@ -36,7 +47,7 @@ export const cargarIndiceOperadores = cache(async (): Promise<IndiceOperadores> 
   );
   const operadores = filas.map(aOperador).filter((o) => o.clave);
   return { operadores, porClave: indexarUnico(operadores, (o) => o.clave) };
-});
+}
 
 export interface FiltrosOperadores {
   busqueda?: string;
@@ -111,5 +122,6 @@ export async function actualizarContactoOperador(
     `Actualizar operador ${noEmpleado}`
   ) as FilaOperador[] | null;
   if (!data?.length) throw new ErrorServicio('NO_ENCONTRADO', `No existe el operador ${noEmpleado}.`);
+  invalidarCache(CACHE.operacion);
   return aOperador(data[0]);
 }

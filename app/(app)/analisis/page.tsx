@@ -1,5 +1,4 @@
 import type { Metadata } from 'next';
-import Link from 'next/link';
 import { unstable_rethrow } from 'next/navigation';
 import { Info } from 'lucide-react';
 import {
@@ -10,6 +9,7 @@ import {
   type FiltrosOperativos as Filtros, type PestanaAnalisis
 } from '@/lib/services';
 import { FiltrosOperativos } from '@/components/analisis/FiltrosOperativos';
+import { PestanaEnlace } from '@/components/analisis/PestanaEnlace';
 import { HallazgosPatrones } from '@/components/analisis/HallazgosPatrones';
 import { SeguimientoEnVivo } from '@/components/analisis/SeguimientoEnVivo';
 import { MapaAnalisis } from '@/components/analisis/MapaAnalisis';
@@ -26,8 +26,6 @@ export const dynamic = 'force-dynamic';
 
 type Busqueda = Promise<{ [k: string]: string | string[] | undefined }>;
 const uno = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
-
-/** Alto del mapa ampliado y de la gráfica que lo acompaña a la derecha. */
 
 const aBarras = (r: FilaRanking[]): DatoBarra[] =>
   r.map((x) => ({ etiqueta: x.operador, valor: x.valor, extra: x.extra, detalle: x.detalle }));
@@ -104,17 +102,9 @@ export default async function PaginaAnalisis({ searchParams }: { searchParams: B
         {PESTANAS_ANALISIS.map((p) => {
           const activa = p.clave === pestana;
           return (
-            <Link
-              key={p.clave}
-              href={enlacePestana(p.clave, filtros)}
-              aria-current={activa ? 'page' : undefined}
-              scroll={false}
-              className={`rounded-xl border px-5 py-2 text-sm font-semibold shadow-sm transition-colors ${
-                activa ? 'border-marca-500 bg-marca-500 text-white' : 'border-borde bg-superficie text-tinta hover:bg-marca-50'
-              }`}
-            >
+            <PestanaEnlace key={p.clave} href={enlacePestana(p.clave, filtros)} activa={activa}>
               {p.nombre}
-            </Link>
+            </PestanaEnlace>
           );
         })}
       </nav>

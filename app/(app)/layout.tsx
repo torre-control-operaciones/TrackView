@@ -1,8 +1,10 @@
+import { Suspense } from 'react';
 import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { MenuLateral } from '@/components/layout/MenuLateral';
 import { ProveedorSesion, type SesionCliente } from '@/components/layout/SesionCliente';
 import { AsistenteGlobal } from '@/components/asistente/AsistenteGlobal';
+import { NavegacionRapida } from '@/components/layout/NavegacionRapida';
 import { obtenerSesion, type Sesion } from '@/lib/services';
 import { modulosPermitidos, puedeVerRuta, rutaInicial } from '@/lib/auth/modulos';
 
@@ -56,6 +58,7 @@ export default async function LayoutPrincipal({ children }: { children: React.Re
         <MenuLateral perfil={{ nombre: cliente.nombre, rol: cliente.rol }} permitidos={permitidos.map((m) => m.clave)} />
         <div className="lg:pl-[210px]">{children}</div>
         <AsistenteGlobal nombre={cliente.nombre} />
+        <Suspense fallback={null}><NavegacionRapida /></Suspense>
       </div>
     </ProveedorSesion>
   );

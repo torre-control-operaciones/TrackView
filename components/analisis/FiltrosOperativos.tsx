@@ -3,6 +3,7 @@
 import { useEffect, useState, useTransition } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { CalendarDays, ChevronDown, LoaderCircle, MapPinned, UserRound, Users, X } from 'lucide-react';
+import { marcarInicioNavegacion } from '@/components/layout/NavegacionRapida';
 
 export interface ValoresFiltros {
   desde: string;
@@ -58,6 +59,7 @@ export function FiltrosOperativos({
     if (v.zona) q.set('zona', v.zona);
     if (v.area) q.set('area', v.area);
     if (v.operador) q.set('operador', v.operador);
+    marcarInicioNavegacion(`${ruta}?${q}`);
     iniciar(() => router.push(`${ruta}?${q}`, { scroll: false }));
   }
 

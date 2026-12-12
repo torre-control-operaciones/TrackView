@@ -6,6 +6,7 @@ import { turnoDe } from '@/lib/utils/turnos';
 import { ErrorServicio, TABLAS, texto, verificar } from './base';
 import { requerirContexto } from './contexto';
 import { listarIncidencias } from './incidencias.service';
+import { CACHE, invalidarCache } from './cache';
 
 export { TURNOS, turnoDe, turnoSiguiente } from '@/lib/utils/turnos';
 
@@ -65,7 +66,7 @@ export async function registrarEntregaTurno(
   if (pendiente.length) {
     throw new ErrorServicio('DATOS_INVALIDOS', 'Ya hay una entrega pendiente de recepción. Confírmala antes de registrar otra.');
   }
-  return verificar(
+  const creada = verificar(
     await ctx.op.from(TABLAS.entregasTurno).insert({
       turno_saliente: d.turnoSaliente,
       turno_entrante: d.turnoEntrante,
@@ -78,6 +79,8 @@ export async function registrarEntregaTurno(
     }).select('*').single(),
     'Registrar entrega de turno'
   ) as FilaEntregaTurno;
+  invalidarCache(CACHE.operacion);
+  return creada;
 }
 
 /**
@@ -108,6 +111,7 @@ export async function confirmarRecepcionTurno(id: number): Promise<EntregaTurno>
     'Confirmar recepción de turno'
   ) as FilaEntregaTurno[];
   if (!data.length) throw new ErrorServicio('NO_ENCONTRADO', 'La entrega no existe o ya fue recibida.');
+  invalidarCache(CACHE.operacion);
   return data[0];
 }
 

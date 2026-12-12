@@ -1,4 +1,4 @@
-import { ErrorServicio, analisisSeguimiento, obtenerSesion } from '@/lib/services';
+import { ErrorServicio, analisisSeguimiento, medir, obtenerSesion } from '@/lib/services';
 import { modulosPermitidos } from '@/lib/auth/modulos';
 
 export const dynamic = 'force-dynamic';
@@ -11,7 +11,7 @@ export async function GET() {
     const puede = modulosPermitidos({ secciones: sesion.secciones, administrar: sesion.permisos.administrar })
       .some((m) => m.clave === 'analisis');
     if (!puede) return Response.json({ error: 'Tu perfil no tiene acceso al módulo Análisis.' }, { status: 403 });
-    return Response.json(await analisisSeguimiento(), { headers: { 'Cache-Control': 'no-store' } });
+    return Response.json(await medir('GET /api/analisis/seguimiento', analisisSeguimiento), { headers: { 'Cache-Control': 'no-store' } });
   } catch (e) {
     const codigo = e instanceof ErrorServicio ? e.codigo : 'BASE_DE_DATOS';
     const status = codigo === 'NO_AUTENTICADO' ? 401 : codigo === 'SIN_PERMISO' ? 403 : 500;

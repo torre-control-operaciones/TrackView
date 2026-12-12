@@ -76,3 +76,5 @@ export {
   obtenerAnalisis, normalizarFiltros as normalizarFiltrosAnalisis, PERIODOS_ANALISIS, SIN_AREA as SIN_AREA_ANALISIS,
   type Analisis, type FiltrosAnalisis, type ClavePeriodo, type Rebanada, type TiempoAtencion
 } from './analisis.service';
+
+export { invalidarCache, medir, CACHE } from './cache';

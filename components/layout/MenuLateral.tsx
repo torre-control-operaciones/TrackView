@@ -1,13 +1,13 @@
 'use client';
 
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
-import { useEffect, useState } from 'react';
+import { usePathname, useRouter } from 'next/navigation';
+import { useEffect, useState, useTransition } from 'react';
 import {
-  ArrowLeftRight, ChartLine, ClipboardList, House, LogOut, Menu, TriangleAlert, Truck, X, type LucideIcon
+  ArrowLeftRight, ChartLine, ClipboardList, House, LogOut, Menu, RefreshCw, TriangleAlert, Truck, X, type LucideIcon
 } from 'lucide-react';
 import { MODULOS_APP } from '@/lib/auth/modulos';
-import { cerrarSesion } from '@/app/(app)/acciones';
+import { actualizarDatos, cerrarSesion } from '@/app/(app)/acciones';
 
 /** Los 6 módulos de la aplicación (navegación del lado del cliente, sin recarga). */
 const ICONOS: Record<string, LucideIcon> = {
@@ -49,9 +49,34 @@ function Logotipo() {
   );
 }
 
+/** Botón discreto para descartar la caché y traer datos nuevos de la vista actual. */
+function BotonActualizar() {
+  const [actualizando, iniciar] = useTransition();
+  return (
+    <button
+      type="button"
+      title="Actualizar datos"
+      aria-label="Actualizar datos"
+      disabled={actualizando}
+      onClick={() => iniciar(async () => {
+        console.time('⏱ actualizar datos');
+        await actualizarDatos();
+        console.timeEnd('⏱ actualizar datos');
+      })}
+      className="grid size-7 shrink-0 place-items-center rounded-md text-white/80 hover:bg-white/10 hover:text-white disabled:opacity-60"
+    >
+      <RefreshCw className={`size-[17px] ${actualizando ? 'animate-spin' : ''}`} strokeWidth={1.75} aria-hidden />
+    </button>
+  );
+}
+
 function Contenido({ perfil, modulos, actual, alNavegar }: {
   perfil: PerfilMenu; modulos: typeof MODULOS; actual: string; alNavegar?: () => void;
 }) {
+  const router = useRouter();
+  // Al mostrar intención (cursor, foco o toque) se precarga la vista completa
+  // (datos incluidos); queda en la caché del router 3 min (staleTimes.static).
+  const precargar = (ruta: string) => router.prefetch(ruta, { kind: 'full' });
   return (
     <div className="flex h-full flex-col bg-gradient-to-b from-lateral-950 to-lateral-900 px-1.5 pb-4 pt-3 text-white">
       <Logotipo />
@@ -63,6 +88,9 @@ function Contenido({ perfil, modulos, actual, alNavegar }: {
             <Link
               key={ruta}
               href={ruta}
+              onMouseEnter={() => precargar(ruta)}
+              onFocus={() => precargar(ruta)}
+              onTouchStart={() => precargar(ruta)}
               onClick={alNavegar}
               aria-current={activo ? 'page' : undefined}
               className={`flex h-[42px] items-center gap-3.5 whitespace-nowrap rounded-lg border px-3.5 text-[15px] transition-colors ${
@@ -87,6 +115,7 @@ function Contenido({ perfil, modulos, actual, alNavegar }: {
             <p className="truncate text-[13px] font-medium leading-tight">{perfil.nombre}</p>
             <p className="truncate text-[11px] leading-tight text-white/60">{perfil.rol}</p>
           </div>
+          <BotonActualizar />
           <form action={cerrarSesion}>
             <button
               type="submit"

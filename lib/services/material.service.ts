@@ -8,6 +8,7 @@ import { requerirContexto } from './contexto';
 import { aMaterial } from './mapeos';
 import { cargarIndiceOperadores, variantesEmpleado } from './operadores.service';
 import { registrarEventoBitacora } from './bitacora.service';
+import { CACHE, invalidarCache } from './cache';
 
 export async function listarMaterial(f: { noEmpleado?: string } = {}): Promise<PrestamoMaterial[]> {
   const ctx = await requerirContexto();
@@ -54,6 +55,7 @@ export async function registrarPrestamo(d: NuevoPrestamo): Promise<PrestamoMater
     detalle: d.condicionesPrestamo ? `Condiciones: ${d.condicionesPrestamo}` : null
   }, { silencioso: true });
 
+  invalidarCache(CACHE.operacion);
   return aMaterial(creado);
 }
 
@@ -78,5 +80,6 @@ export async function registrarDevolucion(
     noEmpleado: m.noEmpleado, detalle: d.condicionesEntrega ?? null
   }, { silencioso: true });
 
+  invalidarCache(CACHE.operacion);
   return m;
 }

@@ -11,6 +11,7 @@ import { cargarIndiceOperadores, variantesEmpleado } from './operadores.service'
 import { alertaSeguimiento, estadoVisual, resumirIncidencias } from './reglas';
 import { listarSeguimientos } from './seguimientos.service';
 import { registrarEventoBitacora } from './bitacora.service';
+import { CACHE, invalidarCache, medir } from './cache';
 
 /**
  * Cruce central de la aplicación:
@@ -47,9 +48,18 @@ export interface FiltrosIncidencias {
   limite?: number;
 }
 
+/** Columnas que lee aIncidencia (en lugar de `select('*')`). */
+const COLUMNAS_LISTA = [
+  'id', 'folio', 'OPERADOR', 'NO. EMPLEADO', 'FECHA', 'HORA', 'INCIDENCIA', 'UNIDAD', 'REMOLQUE 1', 'REMOLQUE 2',
+  'UBICACION', 'COORDENADAS', '¿OP CONTESTO?', 'REPORTA', 'COMENTARIOS', 'NO. DE SINIESTRO', 'AJUSTADOR',
+  'RESPONSABILIDAD', 'GENERO COSTO', 'estatus', 'area_escalamiento', 'prioridad', 'viaje_codigo',
+  'proximo_seguimiento', 'ultimo_seguimiento_fecha', 'ultimo_seguimiento_texto', 'creado_en', 'creado_por'
+] as const satisfies readonly (keyof FilaIncidencia)[];
+const SELECT_LISTA = COLUMNAS_LISTA.map(col).join(',');
+
 /** Consulta base con filtros que PostgREST puede resolver en la base. */
 function consultaIncidencias(ctx: Contexto, f: FiltrosIncidencias) {
-  let q = ctx.op.from(TABLAS.incidencias).select('*');
+  let q = ctx.op.from(TABLAS.incidencias).select(SELECT_LISTA);
   if (f.estatus && f.estatus !== 'todas') q = q.eq('estatus', f.estatus);
   if (f.prioridad) q = q.eq('prioridad', f.prioridad);
   if (f.area === 'sin_asignar') q = q.is('area_escalamiento', null);
@@ -66,14 +76,19 @@ function consultaIncidencias(ctx: Contexto, f: FiltrosIncidencias) {
 }
 
 export async function listarIncidencias(filtros: FiltrosIncidencias = {}): Promise<IncidenciaCruzada[]> {
+  return medir(`listarIncidencias ${filtros.estatus ?? 'todas'}`, () => leerIncidencias(filtros));
+}
+
+async function leerIncidencias(filtros: FiltrosIncidencias): Promise<IncidenciaCruzada[]> {
   const ctx = await requerirContexto();
   const limite = Math.min(Math.max(filtros.limite ?? 500, 1), 5000);
   const filas = verificar(
     await consultaIncidencias(ctx, filtros)
       .order('creado_en', { ascending: false, nullsFirst: false })
-      .limit(limite),
+      .limit(limite)
+      .returns<FilaIncidencia[]>(),
     'Leer INCIDENCIAS'
-  ) as FilaIncidencia[];
+  ) ?? [];
 
   let lista = await cruzarIncidencias(filas.map(aIncidencia));
 
@@ -177,6 +192,7 @@ export async function crearIncidencia(datos: NuevaIncidencia): Promise<Incidenci
     coordenadas: incidencia.coordenadas
   }, { silencioso: true });
 
+  invalidarCache(CACHE.operacion);
   return incidencia;
 }
 
@@ -197,6 +213,7 @@ export async function actualizarIncidencia(id: string, cambios: DatosIncidencia)
   ) as FilaIncidencia[];
   if (!data.length) throw new ErrorServicio('NO_ENCONTRADO', `No existe la incidencia ${id} o no tienes acceso.`);
   const [incidencia] = await cruzarIncidencias([aIncidencia(data[0])]);
+  invalidarCache(CACHE.operacion);
   return incidencia;
 }
 

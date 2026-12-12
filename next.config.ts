@@ -3,6 +3,13 @@ import type { NextConfig } from 'next';
 const nextConfig: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
+  experimental: {
+    // Caché del router en el cliente: cada vista visitada (módulo, pestaña o
+    // filtro) se reutiliza al instante durante 3 min; components/layout/
+    // NavegacionRapida.tsx la revalida en segundo plano. Las Server Actions
+    // que llaman revalidatePath (registrar/editar) la invalidan.
+    staleTimes: { dynamic: 180, static: 180 }
+  },
   images: {
     // Fotos de unidades servidas desde Supabase Storage (URLs firmadas).
     remotePatterns: [{ protocol: 'https', hostname: '*.supabase.co' }]

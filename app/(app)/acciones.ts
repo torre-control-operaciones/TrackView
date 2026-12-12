@@ -4,7 +4,7 @@ import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { crearClienteOperacion } from '@/lib/supabase/operacion';
 import {
-  ErrorServicio, listarSeguimientos, registrarSeguimiento, type NuevoSeguimiento
+  CACHE, ErrorServicio, invalidarCache, listarSeguimientos, requerirContexto, registrarSeguimiento, type NuevoSeguimiento
 } from '@/lib/services';
 import type { Seguimiento } from '@/lib/types/dominio';
 
@@ -22,6 +22,17 @@ export async function cerrarSesion(): Promise<void> {
   const op = await crearClienteOperacion();
   await op.auth.signOut();
   redirect('/login');
+}
+
+/**
+ * Botón "Actualizar datos" del menú: descarta la caché del servidor de este
+ * usuario y de Flota (UNIDADES, VELOCIDADES, ESTADIAS, CAMARAS) y la caché de
+ * navegación del cliente, y vuelve a pintar la vista actual con datos nuevos.
+ */
+export async function actualizarDatos(): Promise<void> {
+  const { sesion } = await requerirContexto();
+  invalidarCache(`${CACHE.operacion}${sesion.usuarioId}:`, CACHE.indiceFlota, CACHE.analisisFlota);
+  revalidatePath('/', 'layout');
 }
 
 /** Historial de SEGUIMIENTOS de una incidencia (más reciente primero). */
