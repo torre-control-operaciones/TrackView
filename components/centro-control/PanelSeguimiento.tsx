@@ -1,15 +1,15 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { useCallback, useEffect, useRef, useState, useTransition } from 'react';
+import { useCallback, useEffect, useId, useRef, useState, useTransition } from 'react';
 import { createPortal } from 'react-dom';
-import { CalendarClock, LoaderCircle, Lock, Settings, ShieldAlert, User, X } from 'lucide-react';
+import { CalendarClock, FileText, LoaderCircle, Settings, User, X } from 'lucide-react';
 import { historialSeguimientos, nuevoSeguimiento } from '@/app/(app)/acciones';
 import { fechaHoraOperacion } from '@/lib/utils/formato';
 import { alertaSeguimiento } from '@/lib/services/reglas';
 import type { Seguimiento } from '@/lib/types/dominio';
 import { Pildora, tonoAlerta, tonoEstado, tonoPrioridad } from './Pildoras';
-import { faltanDatosAseguradora, type IncidenciaCentro } from './tipos';
+import { faltanDatosAseguradora, involucraAseguradora, type IncidenciaCentro } from './tipos';
 import { formatearNombreOperador } from '@/lib/utils/nombres';
 
 /**
@@ -37,7 +37,10 @@ export function PanelSeguimiento({ incidencia, puedeEditar, versionDatos, alCerr
     noSiniestro: incidencia.noSiniestro?.trim() || aseguradora.noSiniestro?.trim() || null,
     ajustador: incidencia.ajustador?.trim() || aseguradora.ajustador?.trim() || null
   };
-  const capturarAseguradora = faltanDatosAseguradora(datos);
+  // Captura solo si aplica aseguradora, falta algún dato y el perfil puede editar.
+  const capturarAseguradora = puedeEditar && faltanDatosAseguradora(datos);
+  const mostrarAseguradora = involucraAseguradora(datos);
+  const idForm = useId();
   const dialogoRef = useRef<HTMLDivElement>(null);
 
   const cargar = useCallback(async () => {
@@ -119,6 +122,14 @@ export function PanelSeguimiento({ incidencia, puedeEditar, versionDatos, alCerr
 
         <div className="flex-1 overflow-y-auto px-5 py-4">
           <Resumen incidencia={incidencia} />
+          {mostrarAseguradora && (
+            <SiniestroAseguradora
+              noSiniestro={datos.noSiniestro}
+              ajustador={datos.ajustador}
+              capturar={capturarAseguradora}
+              idForm={idForm}
+            />
+          )}
           <h3 className="mt-5 text-[15px] font-semibold">Historial</h3>
           {errorCarga && <p role="alert" className="mt-3 rounded-lg bg-critico-fondo px-3 py-2 text-sm text-critico-texto">{errorCarga}</p>}
           {!historial && !errorCarga && (
@@ -151,8 +162,7 @@ export function PanelSeguimiento({ incidencia, puedeEditar, versionDatos, alCerr
 
         <footer className="border-t border-borde bg-superficie-suave px-5 py-4">
           {puedeEditar ? (
-            <form ref={formRef} onSubmit={registrar} className="space-y-3">
-              {capturarAseguradora && <CapturaAseguradora noSiniestro={datos.noSiniestro} ajustador={datos.ajustador} />}
+            <form id={idForm} ref={formRef} onSubmit={registrar} className="space-y-3">
               <label className="block text-[14px] font-medium">
                 Actualización / siguiente paso
                 <textarea name="siguientePaso" required maxLength={2000} rows={3}
@@ -182,37 +192,51 @@ export function PanelSeguimiento({ incidencia, puedeEditar, versionDatos, alCerr
 }
 
 /**
- * No. de siniestro y ajustador: se capturan una sola vez junto con el seguimiento.
- * El dato que ya está registrado se muestra bloqueado; cuando ambos existen el apartado no se muestra.
+ * Recuadro "Siniestro / aseguradora" (mismo diseño que el detalle del Centro de control).
+ * - Con ambos datos registrados: solo lectura.
+ * - Si falta alguno y se puede capturar: el dato vacío se vuelve campo editable
+ *   (asociado al formulario del pie con `form`) y se guarda con la actualización.
+ *   Lo ya registrado se muestra fijo: se capturan una sola vez.
  */
-function CapturaAseguradora({ noSiniestro, ajustador }: { noSiniestro: string | null; ajustador: string | null }) {
-  const campo = 'mt-1 h-10 w-full rounded-lg border border-borde bg-superficie px-3 text-[15px] outline-none focus:border-marca-500';
-  const fijo = (valor: string) => (
-    <p className="mt-1 flex h-10 items-center gap-2 rounded-lg border border-borde bg-fondo px-3 text-[15px] text-tinta-suave">
-      <Lock className="size-3.5 shrink-0" aria-hidden /> <span className="truncate">{valor}</span>
-    </p>
-  );
+function SiniestroAseguradora({ noSiniestro, ajustador, capturar, idForm }: {
+  noSiniestro: string | null;
+  ajustador: string | null;
+  capturar: boolean;
+  idForm: string;
+}) {
+  const campo = 'mt-0.5 h-9 w-full rounded-lg border border-borde bg-superficie px-2.5 text-[13.5px] font-medium outline-none focus:border-marca-500 focus:ring-2 focus:ring-marca-100';
+  const columnas: [string, string | null, string, number, string][] = [
+    ['No. de siniestro', noSiniestro, 'noSiniestro', 100, 'Ej. 0412345678'],
+    ['Ajustador', ajustador, 'ajustador', 150, 'Nombre del ajustador']
+  ];
   return (
-    <fieldset className="rounded-[10px] border border-alerta-borde bg-alerta-fondo/40 px-3.5 pb-3.5 pt-2.5">
-      <legend className="flex items-center gap-1.5 px-1 text-[14px] font-semibold text-alerta-texto">
-        <ShieldAlert className="size-4" aria-hidden /> Datos de aseguradora
-      </legend>
-      <p className="text-[12.5px] text-tinta-suave">Se guardan una sola vez y ya no podrán modificarse desde aquí.</p>
-      <div className="mt-2 grid grid-cols-2 gap-3">
-        <label className="block text-[14px] font-medium">
-          No. de siniestro
-          {noSiniestro ? fijo(noSiniestro) : (
-            <input name="noSiniestro" maxLength={100} autoComplete="off" placeholder="Ej. 0412345678" className={campo} />
-          )}
-        </label>
-        <label className="block text-[14px] font-medium">
-          Ajustador
-          {ajustador ? fijo(ajustador) : (
-            <input name="ajustador" maxLength={150} autoComplete="off" placeholder="Nombre del ajustador" className={campo} />
-          )}
-        </label>
-      </div>
-    </fieldset>
+    <section className="mt-3 rounded-[10px] border border-borde bg-superficie-suave px-3 py-2.5" aria-label="Siniestro y aseguradora">
+      <p className="flex items-center gap-2 text-[13.5px] font-semibold">
+        <FileText className="size-4 text-tinta-suave" aria-hidden />
+        Siniestro / aseguradora
+      </p>
+      <dl className="mt-1.5 grid grid-cols-2 gap-x-3 gap-y-1 text-[12.5px]">
+        {columnas.map(([etiqueta, valor, nombre, max, ejemplo]) => (
+          <div key={nombre} className="min-w-0">
+            <dt className="text-tinta-suave">
+              {capturar && !valor ? <label htmlFor={`${idForm}-${nombre}`}>{etiqueta}</label> : etiqueta}
+            </dt>
+            {/* Sin truncate cuando hay campo: el overflow oculto recortaría el anillo de foco. */}
+            <dd className={valor || !capturar ? 'truncate font-medium' : ''} title={valor ?? undefined}>
+              {valor ?? (capturar ? (
+                <input id={`${idForm}-${nombre}`} form={idForm} name={nombre} maxLength={max} autoComplete="off"
+                  placeholder={ejemplo} className={campo} />
+              ) : <span className="font-normal text-tinta-suave">Sin registrar</span>)}
+            </dd>
+          </div>
+        ))}
+      </dl>
+      {capturar && (
+        <p className="mt-2 text-[12px] text-tinta-suave">
+          Se guardan al registrar la actualización y ya no podrán modificarse.
+        </p>
+      )}
+    </section>
   );
 }
 
