@@ -7,9 +7,10 @@ import type { Unidad } from '@/lib/types/dominio';
 import { claveEco } from '@/lib/utils/claves';
 import { ErrorServicio, TABLAS, col, sinIndefinidos, verificar } from './base';
 import { requerirContexto } from './contexto';
-import { cargarIndiceFlota, listarUnidades, type FiltrosUnidades } from './flota.service';
+import { cargarIndiceFlota, conFotos, listarUnidades, type FiltrosUnidades } from './flota.service';
 import { aUnidad } from './mapeos';
 import { registrarEventoAuditoria } from './auditoria.service';
+import { categoriaEstatus, normalEstatus } from '@/lib/utils/estatus-unidad';
 
 /**
  * Módulo "Unidades" (control de tráileres en supabaseFlotaStorage.UNIDADES):
@@ -18,24 +19,12 @@ import { registrarEventoAuditoria } from './auditoria.service';
 
 // ---------------------------------------------------------------- Estatus / KPIs
 
-export type CategoriaEstatus = 'activa' | 'mantenimiento' | 'fuera' | 'otro';
+export { categoriaEstatus, type CategoriaEstatus } from '@/lib/utils/estatus-unidad';
 
 /** Estatus sugeridos al capturar. Los valores existentes en la base también se ofrecen. */
 export const ESTATUS_UNIDAD = ['Activa', 'En mantenimiento', 'Fuera de servicio'] as const;
 
-function normal(v: string | null | undefined): string {
-  return (v ?? '').trim().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
-}
-
-/** Agrupa el texto libre de "Estatus" en las categorías de los KPIs. */
-export function categoriaEstatus(estatus: string | null | undefined): CategoriaEstatus {
-  const v = normal(estatus);
-  if (!v) return 'otro';
-  if (/mant|taller|repar|servicio prev|correctiv/.test(v)) return 'mantenimiento';
-  if (/fuera|baja|inactiv|siniestr|detenid|no disponible|vendid/.test(v)) return 'fuera';
-  if (/activ|operando|operativ|disponible|en ruta|en servicio/.test(v)) return 'activa';
-  return 'otro';
-}
+const normal = normalEstatus;
 
 export interface ResumenUnidades {
   total: number;
@@ -214,6 +203,26 @@ export async function documentosUnidad(u: Unidad): Promise<DocumentoUnidad[]> {
       };
     })
   );
+}
+
+/** Vista previa del listado de Unidades: foto principal y documentos firmados. */
+export interface VistaPreviaUnidad {
+  eco: string;
+  foto: string | null;
+  documentos: { tipo: TipoDocumento; etiqueta: string; url: string | null; tieneValor: boolean }[];
+}
+
+export async function vistaPreviaUnidad(eco: string): Promise<VistaPreviaUnidad | null> {
+  await requerirContexto();
+  const base = (await cargarIndiceFlota()).unidadPorEco.get(claveEco(eco));
+  if (!base) return null;
+  const [u, docs] = await Promise.all([conFotos(base), documentosUnidad(base)]);
+  const galeria = [...u.fotosGaleria].sort((a, b) => Number(!!b.principal) - Number(!!a.principal));
+  return {
+    eco: u.eco,
+    foto: u.urlImagen ?? galeria.find((g) => g.url)?.url ?? null,
+    documentos: docs.map((d) => ({ tipo: d.tipo, etiqueta: d.etiqueta, url: d.url, tieneValor: !!d.valor }))
+  };
 }
 
 // ---------------------------------------------------------------- Storage

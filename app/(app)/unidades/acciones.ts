@@ -2,7 +2,9 @@
 
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
-import { ErrorServicio, crearUnidad, editarUnidad, type DatosUnidad } from '@/lib/services';
+import {
+  ErrorServicio, crearUnidad, editarUnidad, vistaPreviaUnidad, type DatosUnidad, type VistaPreviaUnidad
+} from '@/lib/services';
 
 export interface EstadoFormUnidad {
   error: string | null;
@@ -59,4 +61,15 @@ export async function editarUnidadAccion(
   revalidatePath('/unidades');
   revalidatePath(`/unidades/${encodeURIComponent(eco)}`);
   redirect(`/unidades/${encodeURIComponent(eco)}`);
+}
+
+/** Foto y documentos (URLs firmadas) para el panel lateral del listado. */
+export async function vistaPreviaUnidadAccion(eco: string): Promise<VistaPreviaUnidad | null> {
+  if (typeof eco !== 'string' || !eco.trim() || eco.length > 40) return null;
+  try {
+    return await vistaPreviaUnidad(eco);
+  } catch (e) {
+    console.error('[unidades] vista previa', e);
+    return null;
+  }
 }

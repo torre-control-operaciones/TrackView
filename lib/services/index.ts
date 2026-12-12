@@ -60,8 +60,8 @@ export { obtenerFichaUnidad, obtenerFichaRemolque } from './fichas-flota.service
 export {
   resumenUnidades, buscarUnidades, exportarUnidadesCsv, crearUnidad, editarUnidad, documentosUnidad,
   subirFotoUnidad, subirDocumentoUnidad, categoriaEstatus, ESTATUS_UNIDAD, DOCUMENTOS,
-  LIMITE_FOTO_MB, LIMITE_DOC_MB,
-  type ResumenUnidades, type CategoriaEstatus, type DatosUnidad, type DocumentoUnidad, type TipoDocumento
+  LIMITE_FOTO_MB, LIMITE_DOC_MB, vistaPreviaUnidad,
+  type ResumenUnidades, type VistaPreviaUnidad, type CategoriaEstatus, type DatosUnidad, type DocumentoUnidad, type TipoDocumento
 } from './unidades.service';
 export {
   obtenerAnalisis, normalizarFiltros as normalizarFiltrosAnalisis, PERIODOS_ANALISIS, SIN_AREA as SIN_AREA_ANALISIS,

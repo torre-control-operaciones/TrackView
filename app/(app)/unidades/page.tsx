@@ -1,6 +1,6 @@
 import Link from 'next/link';
-import { buscarUnidades, obtenerSesion, resumenUnidades } from '@/lib/services';
-import { EstatusBadge } from './_componentes/EstatusBadge';
+import { buscarUnidades, obtenerSesion, resumenUnidades, vistaPreviaUnidad } from '@/lib/services';
+import { ListadoUnidades } from './_componentes/ListadoUnidades';
 
 export const dynamic = 'force-dynamic';
 
@@ -42,9 +42,11 @@ export default async function ControlUnidades({ searchParams }: { searchParams: 
   const pagina = Math.min(paginas, Math.max(1, Number.parseInt(uno(sp.pagina), 10) || 1));
   const visibles = unidades.slice((pagina - 1) * POR_PAGINA, pagina * POR_PAGINA);
   const desde = unidades.length ? (pagina - 1) * POR_PAGINA + 1 : 0;
+  // La primera unidad de la página llega ya con foto y documentos firmados.
+  const vistaInicial = visibles[0] ? await vistaPreviaUnidad(visibles[0].eco).catch(() => null) : null;
 
   return (
-    <div className="mx-auto max-w-7xl space-y-6 p-6">
+    <div className="mx-auto max-w-[1440px] space-y-6 p-6">
       <header className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <h1 className="text-3xl font-bold tracking-tight text-slate-900">Control de unidades</h1>
@@ -116,74 +118,39 @@ export default async function ControlUnidades({ searchParams }: { searchParams: 
         )}
       </form>
 
-      <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm">
-            <thead className="border-b border-slate-200 bg-slate-50 text-slate-600">
-              <tr>
-                <th scope="col" className="px-4 py-3 font-semibold">ECO</th>
-                <th scope="col" className="px-4 py-3 font-semibold">Marca / Modelo</th>
-                <th scope="col" className="px-4 py-3 font-semibold">Placas</th>
-                <th scope="col" className="px-4 py-3 font-semibold">Proveedor</th>
-                <th scope="col" className="px-4 py-3 font-semibold">Capacidad</th>
-                <th scope="col" className="px-4 py-3 font-semibold">Estatus</th>
-                <th scope="col" className="px-4 py-3 font-semibold"><span className="sr-only">Acción</span></th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {visibles.map((u) => (
-                <tr key={String(u.id)} className="hover:bg-blue-50/50">
-                  <td className="px-4 py-3 font-bold text-slate-900">{u.eco}</td>
-                  <td className="px-4 py-3 text-slate-700">{[u.marca, u.modelo].filter(Boolean).join(' ') || '—'}</td>
-                  <td className="px-4 py-3 text-slate-700">{u.placas ?? '—'}</td>
-                  <td className="px-4 py-3 text-slate-700">{u.proveedor ?? '—'}</td>
-                  <td className="px-4 py-3 text-slate-700">{u.capacidad ?? '—'}</td>
-                  <td className="px-4 py-3"><EstatusBadge estatus={u.estatus} /></td>
-                  <td className="px-4 py-3 text-right">
-                    <Link
-                      href={`/unidades/${encodeURIComponent(u.eco)}`}
-                      className="font-semibold text-blue-700 hover:underline"
-                    >
-                      Ver ficha
-                    </Link>
-                  </td>
-                </tr>
-              ))}
-              {!visibles.length && (
-                <tr>
-                  <td colSpan={7} className="px-4 py-12 text-center text-slate-500">
-                    No hay unidades que coincidan con los filtros.
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
-        <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 px-4 py-3 text-sm text-slate-600">
-          <span>
-            Mostrando {desde}–{desde ? desde + visibles.length - 1 : 0} de {unidades.length.toLocaleString('es-MX')}
-          </span>
-          {paginas > 1 && (
-            <nav aria-label="Paginación" className="flex items-center gap-1">
-              <Link
-                aria-disabled={pagina === 1}
-                href={enlace({ eco, estatus, pagina: Math.max(1, pagina - 1) })}
-                className={`rounded-lg border border-slate-300 px-3 py-1.5 ${pagina === 1 ? 'pointer-events-none opacity-40' : 'hover:bg-slate-50'}`}
-              >
-                ‹ Anterior
-              </Link>
-              <span className="px-3 tabular-nums">Página {pagina} de {paginas}</span>
-              <Link
-                aria-disabled={pagina === paginas}
-                href={enlace({ eco, estatus, pagina: Math.min(paginas, pagina + 1) })}
-                className={`rounded-lg border border-slate-300 px-3 py-1.5 ${pagina === paginas ? 'pointer-events-none opacity-40' : 'hover:bg-slate-50'}`}
-              >
-                Siguiente ›
-              </Link>
-            </nav>
-          )}
-        </footer>
-      </section>
+      <ListadoUnidades
+        unidades={visibles.map((u) => ({
+          id: String(u.id), eco: u.eco, marca: u.marca, modelo: u.modelo, placas: u.placas,
+          proveedor: u.proveedor, capacidad: u.capacidad, estatus: u.estatus, poliza: u.poliza
+        }))}
+        vistaInicial={vistaInicial}
+        pie={
+          <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 px-4 py-3 text-sm text-slate-600">
+            <span>
+              Mostrando {desde}–{desde ? desde + visibles.length - 1 : 0} de {unidades.length.toLocaleString('es-MX')}
+            </span>
+            {paginas > 1 && (
+              <nav aria-label="Paginación" className="flex items-center gap-1">
+                <Link
+                  aria-disabled={pagina === 1}
+                  href={enlace({ eco, estatus, pagina: Math.max(1, pagina - 1) })}
+                  className={`rounded-lg border border-slate-300 px-3 py-1.5 ${pagina === 1 ? 'pointer-events-none opacity-40' : 'hover:bg-slate-50'}`}
+                >
+                  ‹ Anterior
+                </Link>
+                <span className="px-3 tabular-nums">Página {pagina} de {paginas}</span>
+                <Link
+                  aria-disabled={pagina === paginas}
+                  href={enlace({ eco, estatus, pagina: Math.min(paginas, pagina + 1) })}
+                  className={`rounded-lg border border-slate-300 px-3 py-1.5 ${pagina === paginas ? 'pointer-events-none opacity-40' : 'hover:bg-slate-50'}`}
+                >
+                  Siguiente ›
+                </Link>
+              </nav>
+            )}
+          </footer>
+        }
+      />
     </div>
   );
 }

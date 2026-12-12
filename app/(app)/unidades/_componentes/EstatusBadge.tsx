@@ -1,4 +1,4 @@
-import { categoriaEstatus } from '@/lib/services';
+import { categoriaEstatus } from '@/lib/utils/estatus-unidad';
 
 const ESTILOS = {
   activa: 'bg-emerald-100 text-emerald-800 ring-emerald-200',
