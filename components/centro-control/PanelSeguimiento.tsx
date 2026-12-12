@@ -16,11 +16,13 @@ import { formatearNombreOperador } from '@/lib/utils/nombres';
  * Historial de SEGUIMIENTOS de la incidencia + alta de una actualización.
  * Se recarga solo cuando llega un cambio en tiempo real (versionDatos).
  */
-export function PanelSeguimiento({ incidencia, puedeEditar, versionDatos, alCerrar }: {
+export function PanelSeguimiento({ incidencia, puedeEditar, versionDatos, alCerrar, selector }: {
   incidencia: IncidenciaCentro;
   puedeEditar: boolean;
   versionDatos: number;
   alCerrar: () => void;
+  /** Contenido opcional bajo el encabezado (p. ej. alternar entre incidencias del operador en Bitácoras). */
+  selector?: React.ReactNode;
 }) {
   const router = useRouter();
   const [historial, setHistorial] = useState<Seguimiento[] | null>(null);
@@ -113,6 +115,7 @@ export function PanelSeguimiento({ incidencia, puedeEditar, versionDatos, alCerr
             <X className="size-5" aria-hidden />
           </button>
         </header>
+        {selector}
 
         <div className="flex-1 overflow-y-auto px-5 py-4">
           <Resumen incidencia={incidencia} />

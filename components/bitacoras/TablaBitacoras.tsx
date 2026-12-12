@@ -2,19 +2,19 @@
 
 import { useCallback, useDeferredValue, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { CheckCircle2, ChevronDown, Plus, Search } from 'lucide-react';
+import { CheckCircle2, ChevronDown, History, Plus, Search } from 'lucide-react';
 import {
   ESTADOS_BITACORA, coincideOperador, normalizarBusqueda, type CatalogosNuevaIncidencia, type EstadoBitacora, type FilaBitacora,
   type OperadorIncidencia, type TableroBitacoras
 } from '@/lib/types/bitacoras';
 import { PanelNuevaIncidencia } from '@/components/incidencias/PanelNuevaIncidencia';
+import { PanelSeguimiento } from '@/components/centro-control/PanelSeguimiento';
 import { IndicadorVivo, useTiempoReal } from '@/components/tiempo-real/TiempoReal';
 import { usePermisos } from '@/components/layout/SesionCliente';
 import { formatearNombreOperador } from '@/lib/utils/nombres';
 
 /** Cambios que alteran KPIs, estados, unidades o viajes de la tabla. */
 const TABLAS_TIEMPO_REAL = ['INCIDENCIAS', 'SEGUIMIENTOS', 'bitacora_eventos', 'viajes'] as const;
-const sinAccion = () => {};
 
 const POR_PAGINA = 100;
 
@@ -27,6 +27,9 @@ export function TablaBitacoras({ tablero, catalogos }: { tablero: TableroBitacor
   const [operadorForm, setOperadorForm] = useState<OperadorIncidencia | null>(null);
   const [formAbierto, setFormAbierto] = useState(false);
   const [aviso, setAviso] = useState<string | null>(null);
+  // Panel "Ver seguimiento": operador + incidencia elegida (null = la prioritaria).
+  const [seguimiento, setSeguimiento] = useState<{ noEmpleado: string; idIncidencia: string | null } | null>(null);
+  const [versionDatos, setVersionDatos] = useState(0);
   const q = normalizarBusqueda(useDeferredValue(busqueda));
 
   const filtradas = useMemo(
@@ -49,7 +52,14 @@ export function TablaBitacoras({ tablero, catalogos }: { tablero: TableroBitacor
   const cerrar = useCallback(() => setFormAbierto(false), []);
   const { kpis } = tablero;
   const { editar: puedeEditar } = usePermisos();
-  const conexion = useTiempoReal('bitacoras', TABLAS_TIEMPO_REAL, sinAccion);
+  const conexion = useTiempoReal('bitacoras', TABLAS_TIEMPO_REAL, useCallback(() => setVersionDatos((v) => v + 1), []));
+
+  // Se resuelve contra el tablero vigente para reflejar en vivo los cambios (router.refresh).
+  const filaSeguimiento = seguimiento ? tablero.filas.find((f) => f.noEmpleado === seguimiento.noEmpleado) : undefined;
+  const abiertasSeguimiento = filaSeguimiento?.abiertas ?? [];
+  const incidenciaSeguimiento =
+    abiertasSeguimiento.find((i) => i.id === seguimiento?.idIncidencia) ?? abiertasSeguimiento[0] ?? null;
+  const cerrarSeguimiento = useCallback(() => setSeguimiento(null), []);
 
   return (
     <main className="px-4 py-5 lg:px-5">
@@ -102,7 +112,7 @@ export function TablaBitacoras({ tablero, catalogos }: { tablero: TableroBitacor
 
       {/* Tabla */}
       <div className="mt-4 overflow-x-auto rounded-tarjeta border border-borde bg-superficie">
-        <table className="w-full min-w-[960px] text-left text-[15px]">
+        <table className="w-full min-w-[1120px] text-left text-[15px]">
           <thead className="bg-superficie-suave text-sm text-tinta">
             <tr className="border-b border-borde">
               <th scope="col" className="whitespace-nowrap px-4 py-3 font-semibold">No. Empleado</th>
@@ -117,10 +127,11 @@ export function TablaBitacoras({ tablero, catalogos }: { tablero: TableroBitacor
           <tbody>
             {filtradas.slice(0, limite).map((f) => {
               const seleccionada = formAbierto && operadorForm?.noEmpleado === f.noEmpleado;
+              const enSeguimiento = !!incidenciaSeguimiento && seguimiento?.noEmpleado === f.noEmpleado;
               return (
                 <tr
                   key={f.noEmpleado}
-                  className={`group border-b border-borde-suave last:border-0 ${seleccionada ? 'bg-marca-50' : 'hover:bg-marca-50/60'}`}
+                  className={`group border-b border-borde-suave last:border-0 ${seleccionada || enSeguimiento ? 'bg-marca-50' : 'hover:bg-marca-50/60'}`}
                 >
                   <td className="whitespace-nowrap px-4 py-3 font-semibold tabular-nums" title={`No. de empleado ${f.noEmpleado}`}>
                     {f.etiqueta}
@@ -152,6 +163,20 @@ export function TablaBitacoras({ tablero, catalogos }: { tablero: TableroBitacor
                       >
                         Ver ficha 360
                       </Link>
+                      {f.abiertas.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => setSeguimiento({ noEmpleado: f.noEmpleado, idIncidencia: null })}
+                          aria-label={`Ver seguimiento de ${formatearNombreOperador(f.nombre) ?? f.etiqueta}`}
+                          className={`inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-sm font-semibold transition-colors ${
+                            enSeguimiento
+                              ? 'border-marca-500 bg-marca-500 text-white'
+                              : 'border-marca-100 bg-marca-50 text-marca-600 hover:border-marca-500'
+                          }`}
+                        >
+                          <History className="size-4" aria-hidden /> Ver seguimiento
+                        </button>
+                      )}
                       {puedeEditar && <button
                         type="button"
                         onClick={() => abrirFormulario(f)}
@@ -197,6 +222,37 @@ export function TablaBitacoras({ tablero, catalogos }: { tablero: TableroBitacor
         onCerrar={cerrar}
         onGuardada={({ folio }) => setAviso(folio ? `Incidencia ${folio} registrada` : 'Incidencia registrada')}
       />
+
+      {incidenciaSeguimiento && (
+        <PanelSeguimiento
+          key={incidenciaSeguimiento.id}
+          incidencia={incidenciaSeguimiento}
+          puedeEditar={puedeEditar}
+          versionDatos={versionDatos}
+          alCerrar={cerrarSeguimiento}
+          selector={abiertasSeguimiento.length > 1 && (
+            <div className="border-b border-borde bg-superficie-suave px-5 py-3">
+              <label className="block text-[13px] font-medium text-tinta-suave">
+                Incidencias abiertas del operador ({abiertasSeguimiento.length})
+                <span className="relative mt-1 block">
+                  <select
+                    value={incidenciaSeguimiento.id}
+                    onChange={(e) => setSeguimiento((s) => s && { ...s, idIncidencia: e.target.value })}
+                    className="h-10 w-full appearance-none truncate rounded-lg border border-borde bg-superficie pl-3 pr-10 text-[15px] font-semibold text-tinta outline-none focus:border-marca-500 focus:ring-2 focus:ring-marca-100"
+                  >
+                    {abiertasSeguimiento.map((i) => (
+                      <option key={i.id} value={i.id}>
+                        {[i.folio ?? 'Sin folio', i.tipo, i.estadoVisual].filter(Boolean).join(' · ')}
+                      </option>
+                    ))}
+                  </select>
+                  <ChevronDown className="pointer-events-none absolute right-3 top-1/2 size-5 -translate-y-1/2 text-tinta-suave" aria-hidden />
+                </span>
+              </label>
+            </div>
+          )}
+        />
+      )}
 
       {aviso && (
         <div role="status" className="fixed bottom-6 right-6 z-40 flex items-center gap-2 rounded-lg border border-exito-borde bg-exito-fondo px-4 py-3 text-sm font-semibold text-exito-texto shadow-lg">

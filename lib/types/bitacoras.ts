@@ -1,3 +1,5 @@
+import type { IncidenciaCentro } from '@/components/centro-control/tipos';
+
 /**
  * Modelos de la pantalla "Bitácoras" (seguimiento por operador) y del
  * formulario reutilizable "Nueva incidencia". Solo tipos y constantes: se
@@ -26,6 +28,11 @@ export interface OperadorIncidencia {
 export interface FilaBitacora extends OperadorIncidencia {
   /** Incidencias abiertas del operador. */
   incidencias: number;
+  /**
+   * Incidencias abiertas (estatus 'abierta') para el panel "Ver seguimiento",
+   * ordenadas por prioridad de alerta (vencidas y críticas primero).
+   */
+  abiertas: IncidenciaCentro[];
   /** Incidencias abiertas con seguimiento vencido. */
   vencidos: number;
   estado: EstadoBitacora;

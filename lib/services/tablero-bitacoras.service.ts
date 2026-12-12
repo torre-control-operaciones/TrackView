@@ -7,6 +7,7 @@ import {
   type OperadorIncidencia, type TableroBitacoras
 } from '@/lib/types/bitacoras';
 import { claveEmpleado, indexarPor } from '@/lib/utils/claves';
+import { aIncidenciaCentro } from '@/components/centro-control/tipos';
 import { requerirContexto } from './contexto';
 import { cargarIndiceFlota } from './flota.service';
 import { listarIncidencias } from './incidencias.service';
@@ -75,6 +76,8 @@ const construirFilas = cache(async (): Promise<DatosBase> => {
       remolque1: viaje?.remolque1 ?? ultima?.remolque1 ?? null,
       remolque2: viaje?.remolque2 ?? ultima?.remolque2 ?? null,
       incidencias: propias.length,
+      // listarIncidencias ya ordena por alerta: la primera es la prioritaria.
+      abiertas: propias.map(aIncidenciaCentro),
       vencidos: propias.filter((i) => i.alerta?.tipo === 'vencido').length,
       estado: estadoDe(propias)
     });
