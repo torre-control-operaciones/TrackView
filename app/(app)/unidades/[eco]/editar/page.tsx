@@ -41,7 +41,8 @@ export default async function EditarUnidad({ params }: { params: Promise<{ eco: 
           capacidad: u.capacidad ?? '',
           estatus: u.estatus ?? 'Activa',
           poliza: u.poliza ?? '',
-          tarjetaCirculacion: u.tarjetaCirculacion ?? ''
+          tarjetaCirculacion: u.tarjetaCirculacion ?? '',
+          urlDocumentos: u.urlDocumentos ?? ''
         }}
         opcionesEstatus={opciones}
         cancelarHref={ficha}

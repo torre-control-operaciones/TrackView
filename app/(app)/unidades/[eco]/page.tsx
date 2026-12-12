@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import {
-  LIMITE_DOC_MB, LIMITE_FOTO_MB, documentosUnidad, obtenerFichaUnidad, obtenerSesion
+  LIMITE_FOTO_MB, documentosUnidad, obtenerFichaUnidad, obtenerSesion
 } from '@/lib/services';
 import { EstatusBadge } from '../_componentes/EstatusBadge';
 import { GaleriaFotos, type FotoVista } from '../_componentes/GaleriaFotos';
@@ -29,7 +29,8 @@ export default async function FichaUnidad({ params }: { params: Promise<{ eco: s
 
   const { unidad: u, viajeActual: viaje } = ficha;
   const puedeEditar = sesion?.permisos.editar === true;
-  const documentos = await documentosUnidad(u);
+  // Solo el enlace de "URL DOCUMENTOS" (externo; las rutas antiguas de Storage se firman).
+  const enlaceDocs = (await documentosUnidad(u)).find((d) => d.tipo === 'documentos')?.url ?? null;
   const ecoUrl = encodeURIComponent(u.eco);
 
   // Principal primero, luego la galería (sin duplicar la principal).
@@ -108,38 +109,24 @@ export default async function FichaUnidad({ params }: { params: Promise<{ eco: s
 
           <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
             <h2 className="mb-1 text-base font-semibold text-slate-900">Documentos</h2>
-            <ul className="divide-y divide-slate-100">
-              {documentos.map((d) => (
-                <li key={d.tipo} className="py-3">
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="min-w-0">
-                      <p className="text-sm font-medium text-slate-800">{d.etiqueta}</p>
-                      <p className="truncate text-xs text-slate-500" title={d.valor ?? undefined}>
-                        {d.url ? 'Archivo en Storage' : d.valor ? `Referencia: ${d.valor}` : 'Sin documento'}
-                      </p>
-                    </div>
-                    {d.url && (
-                      <a
-                        href={d.url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="shrink-0 text-sm font-semibold text-blue-700 hover:underline"
-                      >
-                        Ver documento ↗
-                      </a>
-                    )}
-                  </div>
-                  {puedeEditar && (
-                    <SubirArchivo
-                      className="mt-2"
-                      eco={u.eco} clase="documento" tipo={d.tipo}
-                      etiqueta={d.url ? 'Reemplazar archivo' : 'Subir archivo'}
-                      accept="application/pdf,image/jpeg,image/png,image/webp" limiteMb={LIMITE_DOC_MB}
-                    />
-                  )}
-                </li>
-              ))}
-            </ul>
+            <div className="flex items-start justify-between gap-3 py-3">
+              <div className="min-w-0">
+                <p className="text-sm font-medium text-slate-800">Documentos de la unidad</p>
+                <p className="truncate text-xs text-slate-500" title={u.urlDocumentos ?? undefined}>
+                  {enlaceDocs ? (u.urlDocumentos && /^https?:\/\//i.test(u.urlDocumentos) ? u.urlDocumentos : 'Archivo en Storage') : 'Sin enlace registrado'}
+                </p>
+              </div>
+              {enlaceDocs && (
+                <a
+                  href={enlaceDocs}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="shrink-0 text-sm font-semibold text-blue-700 hover:underline"
+                >
+                  Ver documento ↗
+                </a>
+              )}
+            </div>
           </section>
         </div>
       </div>

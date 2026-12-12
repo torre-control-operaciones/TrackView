@@ -110,6 +110,26 @@ export interface DatosUnidad {
   estatus?: string | null;
   poliza?: string | null;
   tarjetaCirculacion?: string | null;
+  /** Enlace externo al expediente (UNIDADES."URL DOCUMENTOS"). */
+  urlDocumentos?: string | null;
+}
+
+/** Solo enlaces http(s); vacío = sin enlace. */
+function enlaceDocumentos(v: string | null | undefined): string | null | undefined {
+  if (v === undefined) return undefined;
+  const t = (v ?? '').trim();
+  if (!t) return null;
+  let url: URL;
+  try {
+    url = new URL(t);
+  } catch {
+    throw new ErrorServicio('DATOS_INVALIDOS', 'El enlace de documentos no es una URL válida (debe iniciar con https://).');
+  }
+  if (url.protocol !== 'https:' && url.protocol !== 'http:') {
+    throw new ErrorServicio('DATOS_INVALIDOS', 'El enlace de documentos debe iniciar con https://.');
+  }
+  if (t.length > 2000) throw new ErrorServicio('DATOS_INVALIDOS', 'El enlace de documentos es demasiado largo.');
+  return t;
 }
 
 function limpio(v: string | null | undefined): string | null | undefined {
@@ -129,7 +149,8 @@ function aFilaUnidad(d: DatosUnidad): Record<string, unknown> {
     capacidad: limpio(d.capacidad),
     Estatus: limpio(d.estatus),
     POLIZA: limpio(d.poliza),
-    'T.P': limpio(d.tarjetaCirculacion)
+    'T.P': limpio(d.tarjetaCirculacion),
+    'URL DOCUMENTOS': enlaceDocumentos(d.urlDocumentos)
   });
 }
 
@@ -155,6 +176,8 @@ export async function editarUnidad(eco: string, d: DatosUnidad): Promise<Unidad>
   if (!actual) throw new ErrorServicio('NO_ENCONTRADO', `No existe la unidad ${eco}.`);
   const { eco: _ignorado, ...resto } = d;
   void _ignorado;
+  // Un archivo antiguo de Storage en "URL DOCUMENTOS" se conserva si no se cambia.
+  if ((resto.urlDocumentos ?? '').trim() === (actual.urlDocumentos ?? '').trim()) resto.urlDocumentos = undefined;
   const data = verificar(
     await ctx.flota.from(TABLAS.unidades).update(aFilaUnidad(resto)).eq('id', actual.id).select('*').single(),
     `Actualizar unidad ${eco}`

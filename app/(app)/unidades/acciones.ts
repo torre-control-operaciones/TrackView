@@ -26,7 +26,8 @@ function leer(form: FormData): DatosUnidad {
     capacidad: v('capacidad'),
     estatus: v('estatus'),
     poliza: v('poliza'),
-    tarjetaCirculacion: v('tarjetaCirculacion')
+    tarjetaCirculacion: v('tarjetaCirculacion'),
+    urlDocumentos: v('urlDocumentos')
   };
 }
 

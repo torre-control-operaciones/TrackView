@@ -16,6 +16,7 @@ export interface ValoresUnidad {
   estatus: string;
   poliza: string;
   tarjetaCirculacion: string;
+  urlDocumentos: string;
 }
 
 interface Props {
@@ -78,10 +79,16 @@ export function FormUnidad({ accion, valores = {}, opcionesEstatus, ecoBloqueado
       <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
         <h2 className="text-base font-semibold text-slate-900">Documentos</h2>
         <p className="mb-4 mt-1 text-sm text-slate-500">
-          Captura el número o referencia. Los archivos (PDF o imagen) se suben desde la ficha de la unidad.
+          Pega el enlace donde están los documentos de la unidad (póliza, tarjeta de circulación, etc.).
         </p>
         <div className="grid gap-4 sm:grid-cols-2">
-          <Campo nombre="poliza" etiqueta="Póliza" valor={valores.poliza} maxLength={500} />
+          <div className="sm:col-span-2">
+            <Campo
+              nombre="urlDocumentos" etiqueta="Enlace de documentos (URL DOCUMENTOS)" valor={valores.urlDocumentos}
+              type="url" inputMode="url" maxLength={2000} placeholder="https://…"
+            />
+          </div>
+          <Campo nombre="poliza" etiqueta="Póliza (número)" valor={valores.poliza} maxLength={500} />
           <Campo nombre="tarjetaCirculacion" etiqueta="Tarjeta de circulación (T.P)" valor={valores.tarjetaCirculacion} maxLength={500} />
         </div>
       </section>
