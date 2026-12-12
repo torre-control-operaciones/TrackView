@@ -3,13 +3,13 @@
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState, useTransition } from 'react';
 import { createPortal } from 'react-dom';
-import { CalendarClock, LoaderCircle, Settings, User, X } from 'lucide-react';
+import { CalendarClock, LoaderCircle, Lock, Settings, ShieldAlert, User, X } from 'lucide-react';
 import { historialSeguimientos, nuevoSeguimiento } from '@/app/(app)/acciones';
 import { fechaHoraOperacion } from '@/lib/utils/formato';
 import { alertaSeguimiento } from '@/lib/services/reglas';
 import type { Seguimiento } from '@/lib/types/dominio';
 import { Pildora, tonoAlerta, tonoEstado, tonoPrioridad } from './Pildoras';
-import type { IncidenciaCentro } from './tipos';
+import { faltanDatosAseguradora, type IncidenciaCentro } from './tipos';
 import { formatearNombreOperador } from '@/lib/utils/nombres';
 
 /**
@@ -28,6 +28,14 @@ export function PanelSeguimiento({ incidencia, puedeEditar, versionDatos, alCerr
   const [errorAlta, setErrorAlta] = useState<string | null>(null);
   const [guardando, iniciar] = useTransition();
   const formRef = useRef<HTMLFormElement>(null);
+  // Lo guardado en esta sesión del panel, para ocultar la captura sin esperar a que llegue la incidencia actualizada.
+  const [aseguradora, setAseguradora] = useState({ noSiniestro: incidencia.noSiniestro, ajustador: incidencia.ajustador });
+  const datos = {
+    tipo: incidencia.tipo,
+    noSiniestro: incidencia.noSiniestro?.trim() || aseguradora.noSiniestro?.trim() || null,
+    ajustador: incidencia.ajustador?.trim() || aseguradora.ajustador?.trim() || null
+  };
+  const capturarAseguradora = faltanDatosAseguradora(datos);
   const dialogoRef = useRef<HTMLDivElement>(null);
 
   const cargar = useCallback(async () => {
@@ -59,15 +67,23 @@ export function PanelSeguimiento({ incidencia, puedeEditar, versionDatos, alCerr
     e.preventDefault();
     const f = new FormData(e.currentTarget);
     const local = String(f.get('fechaLimite') ?? '');
+    // Solo se envían los campos que siguen vacíos: lo ya registrado no se modifica.
+    const noSiniestro = capturarAseguradora && !datos.noSiniestro ? String(f.get('noSiniestro') ?? '').trim() : '';
+    const ajustador = capturarAseguradora && !datos.ajustador ? String(f.get('ajustador') ?? '').trim() : '';
     setErrorAlta(null);
     iniciar(async () => {
       const r = await nuevoSeguimiento({
         idIncidencia: incidencia.id,
         siguientePaso: String(f.get('siguientePaso') ?? ''),
         // datetime-local llega sin zona: se interpreta en la hora local del navegador.
-        fechaLimite: local ? new Date(local).toISOString() : null
+        fechaLimite: local ? new Date(local).toISOString() : null,
+        noSiniestro: noSiniestro || null,
+        ajustador: ajustador || null
       });
       if (!r.ok) { setErrorAlta(r.error); return; }
+      if (noSiniestro || ajustador) {
+        setAseguradora((a) => ({ noSiniestro: a.noSiniestro || noSiniestro || null, ajustador: a.ajustador || ajustador || null }));
+      }
       formRef.current?.reset();
       await cargar();
       router.refresh();
@@ -133,6 +149,7 @@ export function PanelSeguimiento({ incidencia, puedeEditar, versionDatos, alCerr
         <footer className="border-t border-borde bg-superficie-suave px-5 py-4">
           {puedeEditar ? (
             <form ref={formRef} onSubmit={registrar} className="space-y-3">
+              {capturarAseguradora && <CapturaAseguradora noSiniestro={datos.noSiniestro} ajustador={datos.ajustador} />}
               <label className="block text-[14px] font-medium">
                 Actualización / siguiente paso
                 <textarea name="siguientePaso" required maxLength={2000} rows={3}
@@ -158,6 +175,41 @@ export function PanelSeguimiento({ incidencia, puedeEditar, versionDatos, alCerr
       </div>
     </div>,
     document.body
+  );
+}
+
+/**
+ * No. de siniestro y ajustador: se capturan una sola vez junto con el seguimiento.
+ * El dato que ya está registrado se muestra bloqueado; cuando ambos existen el apartado no se muestra.
+ */
+function CapturaAseguradora({ noSiniestro, ajustador }: { noSiniestro: string | null; ajustador: string | null }) {
+  const campo = 'mt-1 h-10 w-full rounded-lg border border-borde bg-superficie px-3 text-[15px] outline-none focus:border-marca-500';
+  const fijo = (valor: string) => (
+    <p className="mt-1 flex h-10 items-center gap-2 rounded-lg border border-borde bg-fondo px-3 text-[15px] text-tinta-suave">
+      <Lock className="size-3.5 shrink-0" aria-hidden /> <span className="truncate">{valor}</span>
+    </p>
+  );
+  return (
+    <fieldset className="rounded-[10px] border border-alerta-borde bg-alerta-fondo/40 px-3.5 pb-3.5 pt-2.5">
+      <legend className="flex items-center gap-1.5 px-1 text-[14px] font-semibold text-alerta-texto">
+        <ShieldAlert className="size-4" aria-hidden /> Datos de aseguradora
+      </legend>
+      <p className="text-[12.5px] text-tinta-suave">Se guardan una sola vez y ya no podrán modificarse desde aquí.</p>
+      <div className="mt-2 grid grid-cols-2 gap-3">
+        <label className="block text-[14px] font-medium">
+          No. de siniestro
+          {noSiniestro ? fijo(noSiniestro) : (
+            <input name="noSiniestro" maxLength={100} autoComplete="off" placeholder="Ej. 0412345678" className={campo} />
+          )}
+        </label>
+        <label className="block text-[14px] font-medium">
+          Ajustador
+          {ajustador ? fijo(ajustador) : (
+            <input name="ajustador" maxLength={150} autoComplete="off" placeholder="Nombre del ajustador" className={campo} />
+          )}
+        </label>
+      </div>
+    </fieldset>
   );
 }
 

@@ -48,7 +48,15 @@ export interface NuevoSeguimiento {
   fechaLimite?: string | null;
   coordinador?: string | null;
   fechaHora?: string;
+  /**
+   * Datos de aseguradora capturados junto con el seguimiento. Solo se guardan en
+   * INCIDENCIAS si la columna sigue vacía: una vez registrados no se sobrescriben.
+   */
+  noSiniestro?: string | null;
+  ajustador?: string | null;
 }
+
+const vacio = (v: unknown) => v === null || v === undefined || String(v).trim() === '';
 
 /**
  * Registra un seguimiento. El trigger de la base actualiza en la incidencia
@@ -64,11 +72,28 @@ export async function registrarSeguimiento(datos: NuevoSeguimiento): Promise<Seg
 
   const incidencia = verificar(
     await ctx.op.from(TABLAS.incidencias)
-      .select('id, folio, "NO. EMPLEADO", "UNIDAD", viaje_codigo, estatus')
+      .select('id, folio, "NO. EMPLEADO", "UNIDAD", viaje_codigo, estatus, "NO. DE SINIESTRO", "AJUSTADOR"')
       .eq('id', datos.idIncidencia).maybeSingle(),
     'Leer incidencia'
-  ) as Pick<FilaIncidencia, 'id' | 'folio' | 'NO. EMPLEADO' | 'UNIDAD' | 'viaje_codigo' | 'estatus'> | null;
+  ) as Pick<FilaIncidencia, 'id' | 'folio' | 'NO. EMPLEADO' | 'UNIDAD' | 'viaje_codigo' | 'estatus' | 'NO. DE SINIESTRO' | 'AJUSTADOR'> | null;
   if (!incidencia) throw new ErrorServicio('NO_ENCONTRADO', 'La incidencia no existe.');
+
+  // No. de siniestro y ajustador: se escriben una sola vez (solo si la columna está vacía).
+  const siniestro = datos.noSiniestro?.trim().slice(0, 100) || null;
+  const ajustador = datos.ajustador?.trim().slice(0, 150) || null;
+  const aseguradora: Partial<Pick<FilaIncidencia, 'NO. DE SINIESTRO' | 'AJUSTADOR'>> = {};
+  if (siniestro && vacio(incidencia['NO. DE SINIESTRO'])) aseguradora['NO. DE SINIESTRO'] = siniestro;
+  if (ajustador && vacio(incidencia['AJUSTADOR'])) aseguradora['AJUSTADOR'] = ajustador;
+  if (Object.keys(aseguradora).length) {
+    let consulta = ctx.op.from(TABLAS.incidencias).update(aseguradora).eq('id', incidencia.id);
+    // Candado ante dos capturas simultáneas: solo se actualiza si sigue vacía.
+    if (aseguradora['NO. DE SINIESTRO']) consulta = consulta.or('"NO. DE SINIESTRO".is.null,"NO. DE SINIESTRO".eq.""');
+    if (aseguradora['AJUSTADOR']) consulta = consulta.or('"AJUSTADOR".is.null,"AJUSTADOR".eq.""');
+    const actualizadas = verificar(await consulta.select('id'), 'Registrar datos de aseguradora') as { id: unknown }[];
+    if (!actualizadas.length) {
+      throw new ErrorServicio('DATOS_INVALIDOS', 'El número de siniestro o el ajustador ya fueron registrados por alguien más. Vuelve a abrir el seguimiento.');
+    }
+  }
 
   const fila = {
     id_incidencia: String(incidencia.id),

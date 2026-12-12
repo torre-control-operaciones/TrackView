@@ -26,6 +26,21 @@ export interface IncidenciaCentro {
   generoCosto: string | null;
 }
 
+const TIPOS_CON_ASEGURADORA = ['PERCANCE', 'ROBO', 'ATROPELL', 'SINIESTRO', 'CHOQUE', 'COLISION', 'VOLCADURA', 'ASEGURADORA'];
+const normalizar = (t: string | null) => (t ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase();
+const lleno = (v: string | null) => !!v && v.trim() !== '';
+
+/** La incidencia involucra aseguradora: por tipo (percance, robo, atropellamiento…) o porque ya tiene datos de siniestro. */
+export function involucraAseguradora(i: Pick<IncidenciaCentro, 'tipo' | 'noSiniestro' | 'ajustador'>): boolean {
+  const tipo = normalizar(i.tipo);
+  return TIPOS_CON_ASEGURADORA.some((t) => tipo.includes(t)) || lleno(i.noSiniestro) || lleno(i.ajustador);
+}
+
+/** Falta capturar el No. de siniestro o el ajustador (una vez guardados ambos ya no se editan). */
+export function faltanDatosAseguradora(i: Pick<IncidenciaCentro, 'tipo' | 'noSiniestro' | 'ajustador'>): boolean {
+  return involucraAseguradora(i) && (!lleno(i.noSiniestro) || !lleno(i.ajustador));
+}
+
 export type FiltroRapido = 'todas' | 'critica_sin_area' | 'por_vencer' | 'vencido';
 
 /** IncidenciaCruzada (capa de servicios) -> datos mínimos para la interfaz. */

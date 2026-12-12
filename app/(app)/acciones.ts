@@ -49,7 +49,7 @@ export async function historialSeguimientos(idIncidencia: string): Promise<Resul
 
 /** Registra una actualización en SEGUIMIENTOS (el trigger actualiza la incidencia). */
 export async function nuevoSeguimiento(
-  datos: Pick<NuevoSeguimiento, 'idIncidencia' | 'siguientePaso' | 'fechaLimite'>
+  datos: Pick<NuevoSeguimiento, 'idIncidencia' | 'siguientePaso' | 'fechaLimite' | 'noSiniestro' | 'ajustador'>
 ): Promise<Resultado<Seguimiento>> {
   const id = typeof datos?.idIncidencia === 'string' ? datos.idIncidencia : '';
   const paso = typeof datos?.siguientePaso === 'string' ? datos.siguientePaso.slice(0, 2000) : '';
@@ -62,7 +62,9 @@ export async function nuevoSeguimiento(
     const creado = await registrarSeguimiento({
       idIncidencia: id,
       siguientePaso: paso,
-      fechaLimite: limite ? new Date(limite).toISOString() : null
+      fechaLimite: limite ? new Date(limite).toISOString() : null,
+      noSiniestro: typeof datos?.noSiniestro === 'string' ? datos.noSiniestro : null,
+      ajustador: typeof datos?.ajustador === 'string' ? datos.ajustador : null
     });
     revalidatePath('/centro-control');
     return { ok: true, datos: creado };
