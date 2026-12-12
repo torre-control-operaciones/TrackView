@@ -28,6 +28,10 @@ const CAJA_TIEMPO: Record<TipoAlerta, { caja: string; titulo: string; encabezado
   en_plazo: {
     caja: 'border-borde bg-superficie-suave', titulo: 'text-tinta',
     encabezado: 'Seguimiento en plazo', pildora: ''
+  },
+  solo_registro: {
+    caja: 'border-borde bg-superficie-suave', titulo: 'text-tinta-suave',
+    encabezado: 'Sin tiempo de seguimiento', pildora: ''
   }
 };
 
@@ -64,7 +68,7 @@ function TiempoSeguimiento({ i }: { i: IncidenciaModulo }) {
             {texto}
           </Pildora>
           <dl className="mt-2 space-y-0.5 text-[13.5px]">
-            <div><dt className="inline">Fecha y hora límite: </dt><dd className="inline">{limite ?? 'Sin definir'}</dd></div>
+            <div><dt className="inline">Fecha y hora límite: </dt><dd className="inline">{i.alerta.tipo === 'solo_registro' ? 'No aplica (solo registro)' : limite ?? 'Sin definir'}</dd></div>
             <div><dt className="inline">Último seguimiento: </dt><dd className="inline">{ultimo ?? 'Sin registro'}</dd></div>
           </dl>
           {i.ultimoSeguimientoTexto && (

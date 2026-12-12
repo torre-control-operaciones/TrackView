@@ -1,9 +1,11 @@
 'use client';
 
 import { useId, useState } from 'react';
-import { Clock, LoaderCircle, Pencil, Plus, Trash2 } from 'lucide-react';
+import { Clock, FileText, LoaderCircle, Pencil, Plus, Trash2 } from 'lucide-react';
 import { accionCrearTipo, accionEditarTipo, accionEliminarTipo } from '@/app/(app)/administrar/acciones';
-import { SEVERIDADES, textoRegla, type TipoIncidencia } from '@/lib/services/catalogos-reglas';
+import {
+  MINUTOS_SIN_SEGUIMIENTO, SEVERIDADES, TEXTO_SIN_SEGUIMIENTO, esSinSeguimiento, textoRegla, type TipoIncidencia
+} from '@/lib/services/catalogos-reglas';
 import {
   EncabezadoTarjeta, Etiqueta, MensajeError, Modal, Pildora, Tarjeta, Vacio, claseBotonFila, claseBotonPrimario,
   claseBotonSecundario, claseCampo, claseTd, claseTh, useAccionAdmin
@@ -20,7 +22,9 @@ function aCodigo(texto: string): string {
 export function TiposIncidenciaAdmin({ tipos }: { tipos: TipoIncidencia[] }) {
   const [editando, setEditando] = useState<TipoIncidencia | 'nuevo' | null>(null);
   const { error, pendiente, ejecutar } = useAccionAdmin();
-  const ordenados = [...tipos].sort((a, b) => a.tiempoSeguimientoMinutos - b.tiempoSeguimientoMinutos || a.descripcion.localeCompare(b.descripcion, 'es'));
+  // Orden por regla (más urgente primero); los "solo registro" van al final.
+  const peso = (t: TipoIncidencia) => (esSinSeguimiento(t.tiempoSeguimientoMinutos) ? Number.MAX_SAFE_INTEGER : t.tiempoSeguimientoMinutos);
+  const ordenados = [...tipos].sort((a, b) => peso(a) - peso(b) || a.descripcion.localeCompare(b.descripcion, 'es'));
 
   function eliminar(t: TipoIncidencia) {
     if (!window.confirm(`¿Eliminar el tipo "${t.descripcion}"? Las incidencias ya registradas conservan su tipo; se eliminan también sus estados propios.`)) return;
@@ -63,9 +67,15 @@ export function TiposIncidenciaAdmin({ tipos }: { tipos: TipoIncidencia[] }) {
                   </td>
                   <td className={claseTd}>{t.critica ? 'Sí' : 'No'}</td>
                   <td className={claseTd}>
-                    <span className="inline-flex items-center gap-1.5 rounded-lg border border-marca-100 bg-marca-50 px-2.5 py-1 text-[13.5px] font-semibold text-marca-600">
-                      <Clock className="size-3.5" aria-hidden /> {textoRegla(t.tiempoSeguimientoMinutos)}
-                    </span>
+                    {esSinSeguimiento(t.tiempoSeguimientoMinutos) ? (
+                      <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-borde bg-neutro-pildora px-2.5 py-1 text-[13.5px] font-medium text-tinta-suave">
+                        <FileText className="size-3.5" aria-hidden /> {TEXTO_SIN_SEGUIMIENTO}
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1.5 rounded-lg border border-marca-100 bg-marca-50 px-2.5 py-1 text-[13.5px] font-semibold text-marca-600">
+                        <Clock className="size-3.5" aria-hidden /> {textoRegla(t.tiempoSeguimientoMinutos)}
+                      </span>
+                    )}
                   </td>
                   <td className={`${claseTd} text-right`}>
                     <div className="inline-flex gap-2">
@@ -97,6 +107,7 @@ function FormularioTipo({ tipo, onCerrar }: { tipo: TipoIncidencia | 'nuevo' | n
   const [codigo, setCodigo] = useState('');
   const [codigoTocado, setCodigoTocado] = useState(false);
   const [unidad, setUnidad] = useState<'min' | 'h'>('min');
+  const [sinSeguimiento, setSinSeguimiento] = useState(false);
 
   const [previo, setPrevio] = useState(tipo);
   if (tipo !== previo) {
@@ -106,17 +117,20 @@ function FormularioTipo({ tipo, onCerrar }: { tipo: TipoIncidencia | 'nuevo' | n
     setCodigo(actual?.codigo ?? '');
     setCodigoTocado(false);
     setUnidad(actual && actual.tiempoSeguimientoMinutos >= 60 && actual.tiempoSeguimientoMinutos % 60 === 0 ? 'h' : 'min');
+    setSinSeguimiento(!!actual && esSinSeguimiento(actual.tiempoSeguimientoMinutos));
   }
 
-  const valorInicial = actual
-    ? (unidad === 'h' ? actual.tiempoSeguimientoMinutos / 60 : actual.tiempoSeguimientoMinutos)
+  // Un tipo "solo registro" (0) propone 60 min si se le vuelve a dar regla.
+  const minutosActuales = actual && !esSinSeguimiento(actual.tiempoSeguimientoMinutos) ? actual.tiempoSeguimientoMinutos : null;
+  const valorInicial = minutosActuales != null
+    ? (unidad === 'h' ? minutosActuales / 60 : minutosActuales)
     : (unidad === 'h' ? 1 : 60);
 
   function guardar(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
     const cantidad = Number(f.get('tiempo'));
-    const minutos = Math.round(unidad === 'h' ? cantidad * 60 : cantidad);
+    const minutos = sinSeguimiento ? MINUTOS_SIN_SEGUIMIENTO : Math.round(unidad === 'h' ? cantidad * 60 : cantidad);
     const datos = {
       descripcion,
       critica: f.get('critica') === 'on',
@@ -151,20 +165,32 @@ function FormularioTipo({ tipo, onCerrar }: { tipo: TipoIncidencia | 'nuevo' | n
               </select>
             </div>
             <div className="sm:col-span-2">
-              <Etiqueta htmlFor={`${ids}-tiempo`} requerido>Regla de tiempo de seguimiento</Etiqueta>
-              <div className="flex gap-2">
-                <input id={`${ids}-tiempo`} name="tiempo" type="number" required min={unidad === 'h' ? 0.25 : 1}
-                  max={unidad === 'h' ? 720 : 43200} step={unidad === 'h' ? 0.25 : 1}
-                  defaultValue={valorInicial} key={unidad} className={claseCampo} />
-                <select aria-label="Unidad" value={unidad} onChange={(e) => setUnidad(e.target.value as 'min' | 'h')}
-                  className={`${claseCampo} w-36`}>
+              <Etiqueta htmlFor={`${ids}-tiempo`} requerido={!sinSeguimiento}>Regla de tiempo de seguimiento</Etiqueta>
+              <div className={`flex gap-2 transition-opacity ${sinSeguimiento ? 'opacity-50' : ''}`}>
+                <input id={`${ids}-tiempo`} name="tiempo" type="number" required={!sinSeguimiento} disabled={sinSeguimiento}
+                  min={unidad === 'h' ? 0.25 : 1} max={unidad === 'h' ? 720 : 43200} step={unidad === 'h' ? 0.25 : 1}
+                  defaultValue={valorInicial} key={unidad} aria-describedby={`${ids}-tiempo-nota`}
+                  className={`${claseCampo} disabled:cursor-not-allowed`} />
+                <select aria-label="Unidad" value={unidad} disabled={sinSeguimiento}
+                  onChange={(e) => setUnidad(e.target.value as 'min' | 'h')}
+                  className={`${claseCampo} w-36 disabled:cursor-not-allowed`}>
                   <option value="min">minutos</option>
                   <option value="h">horas</option>
                 </select>
               </div>
-              <p className="mt-1 text-[12.5px] text-tinta-suave">
-                Ej. 15 min para Robo / Pánico, 30 min para Percance, 60 min para Falla mecánica.
+              <p id={`${ids}-tiempo-nota`} className="mt-1 text-[12.5px] text-tinta-suave">
+                {sinSeguimiento
+                  ? 'Las incidencias de este tipo no tienen hora límite ni alertas Por vencer / Vencida: se muestran como "Solo registro (sin SLA)".'
+                  : 'Ej. 15 min para Robo / Pánico, 30 min para Percance, 60 min para Falla mecánica.'}
               </p>
+              <label className="mt-2.5 flex items-start gap-2.5 rounded-lg border border-borde bg-superficie-suave px-3 py-2.5 text-[14.5px]">
+                <input type="checkbox" checked={sinSeguimiento} onChange={(e) => setSinSeguimiento(e.target.checked)}
+                  className="mt-0.5 size-4 shrink-0 accent-[var(--color-marca-500)]" />
+                <span>
+                  <span className="font-semibold">Sin tiempo de seguimiento (solo registro informativo)</span>
+                  <span className="block text-[12.5px] text-tinta-suave">No calcula próximo seguimiento ni cuenta en vencidas.</span>
+                </span>
+              </label>
             </div>
             <label className="flex items-center gap-2.5 text-[14.5px] sm:col-span-2">
               <input type="checkbox" name="critica" defaultChecked={actual?.critica ?? false} className="size-4 accent-[var(--color-marca-500)]" />

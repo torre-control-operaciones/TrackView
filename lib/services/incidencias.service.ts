@@ -12,7 +12,18 @@ import { alertaSeguimiento, estadoVisual, resumirIncidencias } from './reglas';
 import { listarSeguimientos } from './seguimientos.service';
 import { registrarEventoBitacora } from './bitacora.service';
 import { CACHE, invalidarCache, medir } from './cache';
-import { calcularProximoSeguimiento } from './catalogos.service';
+import { calcularProximoSeguimiento, listarTiposIncidencia } from './catalogos.service';
+import { esSinSeguimiento } from './catalogos-reglas';
+
+const claveTipo = (v: unknown) =>
+  String(v ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
+
+/** Claves (descripción y código) de los tipos marcados "sin tiempo de seguimiento (solo registro)". */
+async function clavesTiposSoloRegistro(): Promise<Set<string>> {
+  const tipos = await listarTiposIncidencia().catch(() => []);
+  return new Set(tipos.filter((t) => esSinSeguimiento(t.tiempoSeguimientoMinutos))
+    .flatMap((t) => [claveTipo(t.descripcion), claveTipo(t.codigo)]));
+}
 
 /**
  * Cruce central de la aplicación:
@@ -21,16 +32,19 @@ import { calcularProximoSeguimiento } from './catalogos.service';
  *   INCIDENCIAS."REMOLQUE 1/2" -> REMOLQUES."ECO"             (Flota)
  */
 export async function cruzarIncidencias(lista: Incidencia[], ahora = new Date()): Promise<IncidenciaCruzada[]> {
-  const [ops, flota] = await Promise.all([cargarIndiceOperadores(), cargarIndiceFlota()]);
-  return lista.map((i) => ({
-    ...i,
-    estadoVisual: estadoVisual(i),
-    alerta: alertaSeguimiento(i, ahora),
-    operadorFicha: ops.porClave.get(claveEmpleado(i.noEmpleado)) ?? null,
-    unidadFicha: flota.unidadPorEco.get(claveEco(i.unidad)) ?? null,
-    remolque1Ficha: flota.remolquePorEco.get(claveEco(i.remolque1)) ?? null,
-    remolque2Ficha: flota.remolquePorEco.get(claveEco(i.remolque2)) ?? null
-  }));
+  const [ops, flota, soloRegistro] = await Promise.all([cargarIndiceOperadores(), cargarIndiceFlota(), clavesTiposSoloRegistro()]);
+  return lista.map((base) => {
+    const i = { ...base, soloRegistro: soloRegistro.has(claveTipo(base.tipo)) };
+    return {
+      ...i,
+      estadoVisual: estadoVisual(i),
+      alerta: alertaSeguimiento(i, ahora),
+      operadorFicha: ops.porClave.get(claveEmpleado(i.noEmpleado)) ?? null,
+      unidadFicha: flota.unidadPorEco.get(claveEco(i.unidad)) ?? null,
+      remolque1Ficha: flota.remolquePorEco.get(claveEco(i.remolque1)) ?? null,
+      remolque2Ficha: flota.remolquePorEco.get(claveEco(i.remolque2)) ?? null
+    };
+  });
 }
 
 export interface FiltrosIncidencias {
@@ -107,7 +121,7 @@ async function leerIncidencias(filtros: FiltrosIncidencias): Promise<IncidenciaC
   }
 
   // Orden operativo: vencidas -> por vencer -> críticas sin área -> resto.
-  const peso = { vencido: 0, por_vencer: 1, critica_sin_area: 2, en_plazo: 3 } as const;
+  const peso = { vencido: 0, por_vencer: 1, critica_sin_area: 2, en_plazo: 3, solo_registro: 4 } as const;
   return lista.sort((a, b) =>
     (a.alerta ? peso[a.alerta.tipo] : 9) - (b.alerta ? peso[b.alerta.tipo] : 9)
   );

@@ -83,6 +83,11 @@ function faltaColumna(e: PostgrestError | null, columna: string): boolean {
 
 const MENSAJE_SQL = 'Falta ejecutar supabase/administrar_y_reglas_tiempo.sql en la base de Operación.';
 
+/** La base aún no acepta la regla 0 ("sin tiempo de seguimiento"): falta el SQL actualizado. */
+function reglaCeroRechazada(e: PostgrestError | null): boolean {
+  return e?.code === '23514' && (e.message ?? '').includes('cat_tipos_incidencia_tiempo_check');
+}
+
 function limpiar(v: unknown, nombre: string, min: number, max: number): string {
   if (typeof v !== 'string') throw new ErrorServicio('DATOS_INVALIDOS', `${nombre} no es válido.`);
   const t = v.trim().replace(/\s+/g, ' ');
@@ -346,8 +351,9 @@ function validarTipo(d: DatosTipoIncidencia) {
   const severidad = (SEVERIDADES as readonly string[]).includes(d?.severidad) ? d.severidad : null;
   if (!severidad) throw new ErrorServicio('DATOS_INVALIDOS', 'Selecciona una severidad válida.');
   const minutos = Math.round(Number(d?.tiempoSeguimientoMinutos));
-  if (!Number.isFinite(minutos) || minutos < 1 || minutos > MINUTOS_SEGUIMIENTO_MAXIMO) {
-    throw new ErrorServicio('DATOS_INVALIDOS', `La regla de tiempo debe estar entre 1 minuto y ${MINUTOS_SEGUIMIENTO_MAXIMO / 1440} días.`);
+  // 0 = sin tiempo de seguimiento (solo registro informativo).
+  if (!Number.isFinite(minutos) || (minutos !== 0 && (minutos < 1 || minutos > MINUTOS_SEGUIMIENTO_MAXIMO))) {
+    throw new ErrorServicio('DATOS_INVALIDOS', `La regla de tiempo debe estar entre 1 minuto y ${MINUTOS_SEGUIMIENTO_MAXIMO / 1440} días, o marcarse sin seguimiento.`);
   }
   return {
     codigo,
@@ -370,7 +376,7 @@ export async function crearTipoIncidencia(d: DatosTipoIncidencia): Promise<void>
     throw new ErrorServicio('DATOS_INVALIDOS', `Ya existe el tipo "${fila.descripcion}".`);
   }
   const r = await admin().from(TABLAS.catTiposIncidencia).insert({ codigo, ...fila });
-  if (faltaColumna(r.error, 'tiempo_seguimiento_minutos')) throw new ErrorServicio('DATOS_INVALIDOS', MENSAJE_SQL);
+  if (faltaColumna(r.error, 'tiempo_seguimiento_minutos') || reglaCeroRechazada(r.error)) throw new ErrorServicio('DATOS_INVALIDOS', MENSAJE_SQL);
   verificar(r, 'Registrar tipo de incidencia');
   invalidarCache(CACHE.operacion);
 }
@@ -385,8 +391,17 @@ export async function editarTipoIncidencia(codigo: string, d: Omit<DatosTipoInci
     throw new ErrorServicio('DATOS_INVALIDOS', `Ya existe el tipo "${fila.descripcion}".`);
   }
   const r = await admin().from(TABLAS.catTiposIncidencia).update(fila).eq('codigo', codigo);
-  if (faltaColumna(r.error, 'tiempo_seguimiento_minutos')) throw new ErrorServicio('DATOS_INVALIDOS', MENSAJE_SQL);
+  if (faltaColumna(r.error, 'tiempo_seguimiento_minutos') || reglaCeroRechazada(r.error)) throw new ErrorServicio('DATOS_INVALIDOS', MENSAJE_SQL);
   verificar(r, 'Actualizar tipo de incidencia');
+
+  // Pasa a "solo registro": las incidencias abiertas de este tipo dejan de tener hora límite.
+  if (fila.tiempo_seguimiento_minutos === 0) {
+    const anterior = tipos.find((t) => t.codigo === codigo);
+    const nombres = [...new Set([codigo, fila.descripcion, anterior?.descripcion].filter(Boolean) as string[])];
+    const limpieza = await admin().from(TABLAS.incidencias).update({ proximo_seguimiento: null })
+      .eq('estatus', 'abierta').in('INCIDENCIA', nombres);
+    if (limpieza.error) console.error('[admin] Quitar hora límite de incidencias solo registro:', limpieza.error.message);
+  }
   invalidarCache(CACHE.operacion);
 }
 

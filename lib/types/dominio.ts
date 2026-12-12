@@ -12,7 +12,8 @@ export type EstatusIncidencia = 'abierta' | 'cerrada' | 'cancelada';
 /** Estado mostrado en tablas (columna "Estado" de las referencias). */
 export type EstadoVisualIncidencia = 'Por atender' | 'En seguimiento' | 'Cerrada' | 'Cancelada';
 
-export type TipoAlerta = 'vencido' | 'por_vencer' | 'critica_sin_area' | 'en_plazo';
+/** solo_registro: el tipo de incidencia no tiene tiempo de seguimiento (sin SLA); nunca vence. */
+export type TipoAlerta = 'vencido' | 'por_vencer' | 'critica_sin_area' | 'en_plazo' | 'solo_registro';
 
 export interface AlertaSeguimiento {
   tipo: TipoAlerta;
@@ -106,6 +107,8 @@ export interface Incidencia {
   ultimoSeguimientoTexto: string | null;
   creadoEn: string | null;
   creadoPor: string | null;
+  /** El tipo (cat_tipos_incidencia) no tiene tiempo de seguimiento: solo registro, sin SLA. */
+  soloRegistro?: boolean;
 }
 
 /** Incidencia con los cruces resueltos (NO. EMPLEADO, UNIDAD, REMOLQUE 1/2). */

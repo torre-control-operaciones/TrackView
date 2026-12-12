@@ -3,6 +3,7 @@
  * alertas de seguimiento y estado del material. Se pueden probar de forma
  * aislada y reutilizar en el cliente.
  */
+import { TEXTO_SOLO_REGISTRO } from './catalogos-reglas';
 import type {
   AlertaSeguimiento, EstadoMaterial, EstadoVisualIncidencia, Incidencia, IncidenciaCruzada,
   Operador, PrestamoMaterial
@@ -44,10 +45,12 @@ function duracion(min: number): string {
 
 export function alertaSeguimiento(
   i: Pick<Incidencia, 'estatus' | 'prioridad' | 'areaEscalamiento' | 'proximoSeguimiento'>
-    & Partial<Pick<Incidencia, 'ultimoSeguimientoFecha' | 'creadoEn'>>,
+    & Partial<Pick<Incidencia, 'ultimoSeguimientoFecha' | 'creadoEn' | 'soloRegistro'>>,
   ahora = new Date()
 ): AlertaSeguimiento | null {
   if (i.estatus !== 'abierta') return null;
+  // Tipo sin tiempo de seguimiento: nunca "Por vencer" ni "Vencida" (aunque quede una hora límite anterior).
+  if (i.soloRegistro) return { tipo: 'solo_registro', texto: TEXTO_SOLO_REGISTRO, minutos: null };
 
   if (i.proximoSeguimiento) {
     const limite = new Date(i.proximoSeguimiento).getTime();

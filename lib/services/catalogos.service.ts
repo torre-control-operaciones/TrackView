@@ -5,8 +5,8 @@ import { TABLAS } from './base';
 import { requerirContexto } from './contexto';
 import { CACHE, TTL_LARGO_MS, enCache } from './cache';
 import {
-  CATALOGO_ESTADOS, ESTADOS_POR_DEFECTO, MINUTOS_SEGUIMIENTO_POR_DEFECTO, minutosRegla, type EstadoIncidencia,
-  type TipoIncidencia
+  CATALOGO_ESTADOS, ESTADOS_POR_DEFECTO, MINUTOS_SEGUIMIENTO_POR_DEFECTO, esSinSeguimiento, minutosRegla,
+  type EstadoIncidencia, type TipoIncidencia
 } from './catalogos-reglas';
 
 export {
@@ -54,15 +54,22 @@ export async function buscarTipoIncidencia(tipo: string | null | undefined): Pro
 
 /**
  * Minutos de la regla de seguimiento configurada para el tipo de incidencia
- * (cat_tipos_incidencia.tiempo_seguimiento_minutos). 60 si no hay regla.
+ * (cat_tipos_incidencia.tiempo_seguimiento_minutos). 60 si no hay regla;
+ * 0 si el tipo es "sin tiempo de seguimiento (solo registro)".
  */
 export async function minutosSeguimientoDe(tipo: string | null | undefined): Promise<number> {
   return (await buscarTipoIncidencia(tipo))?.tiempoSeguimientoMinutos ?? MINUTOS_SEGUIMIENTO_POR_DEFECTO;
 }
 
-/** Próximo seguimiento (ISO) = desde + regla del tipo. */
-export async function calcularProximoSeguimiento(tipo: string | null | undefined, desde = new Date()): Promise<string> {
+/** El tipo está marcado como "sin tiempo de seguimiento (solo registro)". */
+export async function tipoSinSeguimiento(tipo: string | null | undefined): Promise<boolean> {
+  return esSinSeguimiento((await buscarTipoIncidencia(tipo))?.tiempoSeguimientoMinutos);
+}
+
+/** Próximo seguimiento (ISO) = desde + regla del tipo. null si el tipo es solo registro (sin SLA). */
+export async function calcularProximoSeguimiento(tipo: string | null | undefined, desde = new Date()): Promise<string | null> {
   const minutos = await minutosSeguimientoDe(tipo);
+  if (esSinSeguimiento(minutos)) return null;
   return new Date(desde.getTime() + minutos * 60_000).toISOString();
 }
 

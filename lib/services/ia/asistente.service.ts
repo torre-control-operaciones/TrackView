@@ -159,7 +159,7 @@ async function construirContexto(s: Sesion, pregunta: string, historial: string)
         vencidas: abiertas.filter((i) => i.alerta?.tipo === 'vencido').sort(porMinutos).slice(0, 30).map(inc),
         porVencer: abiertas.filter((i) => i.alerta?.tipo === 'por_vencer').sort(porMinutos).slice(0, 30).map(inc),
         criticasSinArea: abiertas.filter((i) => i.alerta?.tipo === 'critica_sin_area').slice(0, 20).map(inc),
-        otrasAbiertas: abiertas.filter((i) => i.alerta?.tipo === 'en_plazo').slice(0, 40).map(inc),
+        otrasAbiertas: abiertas.filter((i) => i.alerta?.tipo === 'en_plazo' || i.alerta?.tipo === 'solo_registro').slice(0, 40).map(inc),
         siniestrosRecientes: todas.filter((i) => siniestroValido(i.noSiniestro)).slice(0, 30).map(inc),
         cerradasRecientes: todas.filter((i) => i.estatus === 'cerrada').slice(0, 15).map(inc)
       };

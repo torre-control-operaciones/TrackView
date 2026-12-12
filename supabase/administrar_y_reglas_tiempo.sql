@@ -6,6 +6,8 @@
 -- 1. cat_tipos_incidencia.tiempo_seguimiento_minutos (default 60): regla de
 --    tiempo por tipo. Al registrar una incidencia o un seguimiento la app
 --    calcula proximo_seguimiento / fecha_limite = ahora + esta regla.
+--    0 = sin tiempo de seguimiento (solo registro informativo, sin SLA):
+--    no se calcula hora límite y nunca queda Por vencer / Vencida.
 -- 2. "PERFILES".secciones (text[]): módulos visibles por usuario.
 --    null = sin configurar (módulos operativos) · {} = ningún módulo.
 -- 3. cat_opciones: tipo_codigo, activo y orden para el catálogo
@@ -22,7 +24,7 @@ alter table public.cat_tipos_incidencia
   drop constraint if exists cat_tipos_incidencia_tiempo_check;
 alter table public.cat_tipos_incidencia
   add constraint cat_tipos_incidencia_tiempo_check
-  check (tiempo_seguimiento_minutos between 1 and 43200);
+  check (tiempo_seguimiento_minutos between 0 and 43200);  -- 0 = solo registro
 
 -- Reglas iniciales sugeridas (solo donde sigue el valor por defecto).
 update public.cat_tipos_incidencia

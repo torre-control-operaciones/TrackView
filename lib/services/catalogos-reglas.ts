@@ -8,7 +8,10 @@ export interface TipoIncidencia {
   critica: boolean;
   /** cat_tipos_incidencia.severidad: 'critico' | 'alto' | 'medio' | 'bajo'. */
   severidad: string;
-  /** Regla de tiempo: minutos entre seguimientos (cat_tipos_incidencia.tiempo_seguimiento_minutos). */
+  /**
+   * Regla de tiempo: minutos entre seguimientos (cat_tipos_incidencia.tiempo_seguimiento_minutos).
+   * 0 = sin tiempo de seguimiento (solo registro informativo, sin SLA).
+   */
   tiempoSeguimientoMinutos: number;
 }
 
@@ -32,14 +35,27 @@ export const ESTADOS_POR_DEFECTO = [
   'Por atender', 'En seguimiento', 'En espera de ajustador', 'En taller', 'Atendida', 'Cerrada'
 ] as const;
 
-/** Valor de la columna -> minutos válidos (60 si falta o no es válido). */
+/** Regla 0: el tipo no genera hora límite ni alertas Por vencer / Vencida. */
+export const MINUTOS_SIN_SEGUIMIENTO = 0;
+export const TEXTO_SIN_SEGUIMIENTO = 'Sin seguimiento (solo registro)';
+/** Etiqueta de la alerta de una incidencia cuyo tipo no tiene tiempo de seguimiento. */
+export const TEXTO_SOLO_REGISTRO = 'Solo registro (sin SLA)';
+
+export function esSinSeguimiento(minutos: number | null | undefined): boolean {
+  return minutos === MINUTOS_SIN_SEGUIMIENTO;
+}
+
+/** Valor de la columna -> minutos válidos (0 = sin seguimiento; 60 si falta o no es válido). */
 export function minutosRegla(v: unknown): number {
+  if (v === null || v === undefined || v === '') return MINUTOS_SEGUIMIENTO_POR_DEFECTO;
   const n = Math.round(Number(v));
+  if (n === MINUTOS_SIN_SEGUIMIENTO) return MINUTOS_SIN_SEGUIMIENTO;
   return Number.isFinite(n) && n >= 1 && n <= MINUTOS_SEGUIMIENTO_MAXIMO ? n : MINUTOS_SEGUIMIENTO_POR_DEFECTO;
 }
 
-/** 15 -> "15 min" · 90 -> "1 h 30 min" · 120 -> "2 h". */
+/** 0 -> "Sin seguimiento (solo registro)" · 15 -> "15 min" · 90 -> "1 h 30 min" · 120 -> "2 h". */
 export function textoRegla(minutos: number): string {
+  if (esSinSeguimiento(minutos)) return TEXTO_SIN_SEGUIMIENTO;
   if (minutos < 60) return `${minutos} min`;
   const h = Math.floor(minutos / 60);
   const m = minutos % 60;

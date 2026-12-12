@@ -26,6 +26,8 @@ export interface IncidenciaCentro {
   ajustador: string | null;
   responsabilidad: string | null;
   generoCosto: string | null;
+  /** Tipo sin tiempo de seguimiento: solo registro, sin SLA (nunca vence). */
+  soloRegistro?: boolean;
 }
 
 const TIPOS_CON_ASEGURADORA = ['PERCANCE', 'ROBO', 'ATROPELL', 'SINIESTRO', 'CHOQUE', 'COLISION', 'VOLCADURA', 'ASEGURADORA'];
@@ -65,6 +67,7 @@ export function aIncidenciaCentro(i: IncidenciaCruzada): IncidenciaCentro {
     noSiniestro: i.noSiniestro,
     ajustador: i.ajustador,
     responsabilidad: i.responsabilidad,
-    generoCosto: i.generoCosto
+    generoCosto: i.generoCosto,
+    soloRegistro: i.soloRegistro ?? false
   };
 }

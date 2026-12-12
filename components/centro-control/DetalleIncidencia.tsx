@@ -25,6 +25,10 @@ const CAJA_ALERTA: Record<TipoAlerta, { caja: string; titulo: string; texto: str
   en_plazo: {
     caja: 'border-borde bg-superficie-suave', titulo: 'text-tinta', texto: 'text-tinta',
     encabezado: 'Seguimiento en plazo'
+  },
+  solo_registro: {
+    caja: 'border-borde bg-superficie-suave', titulo: 'text-tinta-suave', texto: 'text-tinta',
+    encabezado: 'Sin tiempo de seguimiento'
   }
 };
 
@@ -111,13 +115,13 @@ export function DetalleIncidencia({ incidencia: i, ahora, puedeEditar, versionDa
             </p>
             <div className="mt-1.5 pl-7">
               <Pildora tono={tonoAlerta[i.alerta.tipo]} className={`rounded-lg px-2.5 py-0.5 text-[14px] ${
-                i.alerta.tipo === 'por_vencer' ? '!bg-alerta-pildora' : i.alerta.tipo === 'en_plazo' ? '' : '!bg-critico-borde/70'
+                i.alerta.tipo === 'por_vencer' ? '!bg-alerta-pildora' : i.alerta.tipo === 'en_plazo' || i.alerta.tipo === 'solo_registro' ? '' : '!bg-critico-borde/70'
               }`}>
                 {i.alerta.texto}
               </Pildora>
             </div>
             <dl className={`mt-1.5 space-y-0.5 pl-7 text-[13.5px] ${caja.texto}`}>
-              <div><dt className="inline">Hora límite: </dt><dd className="inline">{limite ?? 'Sin definir'}</dd></div>
+              <div><dt className="inline">Hora límite: </dt><dd className="inline">{i.alerta.tipo === 'solo_registro' ? 'No aplica (solo registro)' : limite ?? 'Sin definir'}</dd></div>
               <div><dt className="inline">Último seguimiento: </dt><dd className="inline">{ultimo ?? 'Sin registro'}</dd></div>
             </dl>
             {i.ultimoSeguimientoTexto && (

@@ -21,7 +21,7 @@ const TICK_RELOJ_MS = 30_000;
 
 const TABLAS_TIEMPO_REAL = ['INCIDENCIAS', 'SEGUIMIENTOS'] as const;
 
-const PESO_ALERTA = { vencido: 0, por_vencer: 1, critica_sin_area: 2, en_plazo: 3 } as const;
+const PESO_ALERTA = { vencido: 0, por_vencer: 1, critica_sin_area: 2, en_plazo: 3, solo_registro: 4 } as const;
 
 /* ------------------------------------------------------------------ */
 /* Piezas visuales                                                     */

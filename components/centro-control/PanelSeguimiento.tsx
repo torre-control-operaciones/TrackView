@@ -5,7 +5,7 @@ import { useCallback, useEffect, useId, useRef, useState, useTransition } from '
 import { createPortal } from 'react-dom';
 import { CalendarClock, FileText, LoaderCircle, Settings, User, X } from 'lucide-react';
 import { historialSeguimientos, nuevoSeguimiento, opcionesPanelSeguimiento } from '@/app/(app)/acciones';
-import { textoRegla } from '@/lib/services/catalogos-reglas';
+import { TEXTO_SOLO_REGISTRO, esSinSeguimiento, textoRegla } from '@/lib/services/catalogos-reglas';
 import { fechaHoraOperacion } from '@/lib/utils/formato';
 import { alertaSeguimiento } from '@/lib/services/reglas';
 import type { Seguimiento } from '@/lib/types/dominio';
@@ -190,7 +190,9 @@ export function PanelSeguimiento({ incidencia, puedeEditar, versionDatos, alCerr
               )}
               <p className="flex items-center gap-1.5 text-[13px] text-tinta-suave">
                 <CalendarClock className="size-3.5 shrink-0" aria-hidden />
-                {opciones
+                {opciones && esSinSeguimiento(opciones.reglaMinutos)
+                  ? `${TEXTO_SOLO_REGISTRO}: este tipo de incidencia no programa próximo seguimiento ni hora límite.`
+                  : opciones
                   ? `Próximo seguimiento automático: ${textoRegla(opciones.reglaMinutos)} después de registrar (regla del tipo de incidencia).`
                   : 'El próximo seguimiento se programa automáticamente según el tipo de incidencia.'}
               </p>
@@ -279,7 +281,7 @@ function Resumen({ incidencia: i, estadoOperativo }: { incidencia: IncidenciaCen
         <Settings className="size-4 shrink-0 text-tinta-suave" aria-hidden />
         {i.areaEscalamiento ? `Área asignada: ${i.areaEscalamiento}` : 'Sin área asignada'}
       </p>
-      {i.proximoSeguimiento && (
+      {i.proximoSeguimiento && !i.soloRegistro && (
         <p className="flex items-center gap-2 text-[14px]">
           <CalendarClock className="size-4 shrink-0 text-tinta-suave" aria-hidden />
           Hora límite: {fechaHoraOperacion(i.proximoSeguimiento)}

@@ -25,5 +25,5 @@ export const tonoEstado: Record<EstadoVisualIncidencia, Tono> = {
 };
 
 export const tonoAlerta: Record<TipoAlerta, Tono> = {
-  vencido: 'critico', por_vencer: 'alerta', critica_sin_area: 'critico', en_plazo: 'neutro'
+  vencido: 'critico', por_vencer: 'alerta', critica_sin_area: 'critico', en_plazo: 'neutro', solo_registro: 'neutro'
 };

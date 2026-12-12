@@ -21,7 +21,7 @@ const RELECTURA_FLOTA_MS = 60_000;
 /** Recalcula "Vence en / Vencido hace" con la hora actual. */
 const TICK_RELOJ_MS = 30_000;
 const POR_PAGINA = 100;
-const PESO_ALERTA = { vencido: 0, por_vencer: 1, critica_sin_area: 2, en_plazo: 3 } as const;
+const PESO_ALERTA = { vencido: 0, por_vencer: 1, critica_sin_area: 2, en_plazo: 3, solo_registro: 4 } as const;
 const PESO_ESTATUS = { abierta: 0, cerrada: 1, cancelada: 2 } as const;
 
 const ESTILO_KPI = {
