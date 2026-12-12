@@ -231,7 +231,7 @@ function VistaCamaras({ d }: { d: DatosCamaras }) {
             <div className={`h-full rounded-full ${cumple ? 'bg-exito-texto' : 'bg-critico-texto'}`} style={{ width: `${Math.min(100, d.general ?? 0)}%` }} />
             <span className="absolute -top-1 h-5 w-0.5 bg-tinta" style={{ left: `${d.meta}%` }} title={`Meta ${d.meta}%`} />
           </div>
-          <p className="mt-1.5 text-sm opacity-80">Promedio de visibilidad de {formatear(d.evaluaciones)} operadores / unidades ({formatear(d.semanasValidas)} semanas válidas)</p>
+          <p className="mt-1.5 text-sm opacity-80">Promedio de visibilidad de {formatear(d.evaluaciones)} operadores / unidades ({formatear(d.semanasEvaluadas)} {d.semanasEvaluadas === 1 ? 'semana evaluada' : 'semanas evaluadas'})</p>
         </section>
         <Kpi titulo="Evaluaciones en meta" valor={pct(d.cumplenMeta, d.evaluaciones)}
           detalle={`${formatear(d.cumplenMeta)} de ${formatear(d.evaluaciones)} operadores / unidades con ≥ ${META_VISIBILIDAD}% de visibilidad`} clase="border-marca-100 bg-marca-50" />

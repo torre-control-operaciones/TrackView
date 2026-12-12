@@ -439,8 +439,8 @@ export interface DatosCamaras {
   /** Operadores / unidades con al menos una semana válida. */
   evaluaciones: number;
   cumplenMeta: number;
-  /** Semanas válidas evaluadas (suma de todos los registros). */
-  semanasValidas: number;
+  /** Semanas calendario evaluadas: columnas "Visibilidad S*" con al menos un registro válido. */
+  semanasEvaluadas: number;
   distribucion: { nivel: number; etiqueta: string; valor: number }[];
   semanas: { semana: string; promedio: number; evaluaciones: number }[];
   /** Menor cumplimiento primero: valor = %, extra = semanas obstruidas. */
@@ -527,12 +527,11 @@ export async function analisisCamaras(f: FiltrosOperativos): Promise<DatosCamara
 
   const lista = [...registros.values()].map((r) => ({ ...r, pct: ((r.validas - r.obstruidas) / r.validas) * 100 }));
   const niveles = new Map<number, number>();
-  let suma = 0, cumplen = 0, semanasValidas = 0;
+  let suma = 0, cumplen = 0;
   for (const r of lista) {
     const nivel = Math.round(r.pct * 100) / 100;
     niveles.set(nivel, (niveles.get(nivel) ?? 0) + 1);
     suma += r.pct;
-    semanasValidas += r.validas;
     if (r.pct >= META_VISIBILIDAD) cumplen += 1;
   }
 
@@ -554,7 +553,7 @@ export async function analisisCamaras(f: FiltrosOperativos): Promise<DatosCamara
     meta: META_VISIBILIDAD,
     evaluaciones: lista.length,
     cumplenMeta: cumplen,
-    semanasValidas,
+    semanasEvaluadas: [...semanas.values()].filter((v) => v.validas > 0).length,
     distribucion: [...niveles.entries()].sort((a, b) => b[0] - a[0]).map(([nivel, valor]) => ({ nivel, etiqueta: etiquetaNivel(nivel), valor })),
     semanas: [...semanas.entries()]
       .filter(([, v]) => v.validas > 0)
