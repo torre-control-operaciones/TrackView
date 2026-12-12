@@ -75,7 +75,7 @@ export function VelocidadInteractiva({ puntos, marcadores, sinCoordenadas, topRe
           <BarrasHorizontales datos={aBarras(topMaxima)} nombreValor="Velocidad máxima" formato="kmh" color={COLORES.critico} vacio="Sin velocidades."
             onSeleccion={alternar('operador')} seleccionado={elegido('operador')} />
         </Panel>
-        <Panel titulo="Top 10 tramos / sitios" detalle="Columna Sitio con más excesos">
+        <Panel titulo="Top 10 tramos / sitios" detalle="Tramos y sitios con más excesos de velocidad">
           <BarrasHorizontales datos={sitios} nombreValor="Eventos" desglose={desglose} vacio="Sin sitios registrados."
             onSeleccion={alternar('sitio')} seleccionado={elegido('sitio')} />
         </Panel>

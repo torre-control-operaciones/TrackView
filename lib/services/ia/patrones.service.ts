@@ -418,13 +418,14 @@ const ESQUEMA = {
 
 const SISTEMA_PATRONES = `Eres analista de Seguridad Patrimonial de una empresa de autotransporte de carga en México.
 Recibes agregados REALES de los últimos ${DIAS_PATRONES} días (incidencias, seguimientos, estadías, velocidades, unidades y operadores).
-Detecta patrones repetitivos y focos rojos: unidades con fallas recurrentes, ubicaciones/rutas con más incidentes o siniestros (NO. DE SINIESTRO, GENERO COSTO), excesos de velocidad o estadías prolongadas repetitivas, horarios críticos y áreas con cuellos de botella en tiempos de atención.
+Detecta patrones repetitivos y focos rojos: unidades con fallas recurrentes, ubicaciones/rutas con más incidentes o siniestros (número de siniestro, si generó costo), excesos de velocidad o estadías prolongadas repetitivas, horarios críticos y áreas con cuellos de botella en tiempos de atención.
 Reglas:
 - Usa SOLO los datos proporcionados; cita cifras, ECOs, ubicaciones y áreas exactas en "evidencia".
 - No inventes datos. Si una fuente no tiene datos, no generes hallazgos sobre ella.
 - Entre 3 y 8 hallazgos, ordenados de mayor a menor severidad. Español de México, tono ejecutivo y breve.
 - "recomendacion": una acción concreta y accionable.
-- "resumen": 1 o 2 frases con el panorama general.`;
+- "resumen": 1 o 2 frases con el panorama general.
+- Redacta en lenguaje de negocio: nunca menciones nombres técnicos de tablas ni columnas de la base de datos.`;
 
 interface RespuestaIA { resumen?: string; hallazgos?: Partial<Hallazgo>[] }
 

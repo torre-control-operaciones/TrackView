@@ -751,7 +751,7 @@ export function PestanaMaterial({
             ))}
           </tbody>
         </table>
-        {!lista.length && <Vacio>Sin préstamos registrados en MATERIAL.</Vacio>}
+        {!lista.length && <Vacio>Sin préstamos de material registrados.</Vacio>}
       </div>
     </Tarjeta>
   );
@@ -846,7 +846,7 @@ function FormularioDatos({
   }
 
   const campo = (
-    clave: keyof typeof inicial, etiqueta: string, columna: string,
+    clave: keyof typeof inicial, etiqueta: string,
     extra: React.InputHTMLAttributes<HTMLInputElement> = {}
   ) => {
     const falta = hallazgos.has(clave as keyof Operador) || (clave === 'fechaIngreso' && !v.fechaIngreso);
@@ -859,34 +859,33 @@ function FormularioDatos({
           onChange={clave === 'fechaNacimiento' ? alCambiarNacimiento : cambiar(clave)}
           disabled={!puedeEditar || enviando}
           autoFocus={campoFoco === clave}
-          aria-describedby={`${ids}-${clave}-col`}
+          aria-describedby={falta ? `${ids}-${clave}-nota` : undefined}
           className={`${claseCampo} ${falta ? 'border-alerta-borde bg-alerta-fondo/40' : ''}`}
           {...extra}
         />
-        <p id={`${ids}-${clave}-col`} className="mt-1 text-xs text-tinta-suave">
-          {columna}{falta && <span className="ml-1 font-semibold text-alerta-texto">· No registrado</span>}
-        </p>
+        {falta && <p id={`${ids}-${clave}-nota`} className="mt-1 text-xs font-semibold text-alerta-texto">No registrado</p>}
       </div>
     );
   };
 
   /** Campo de solo lectura con el mismo aspecto que los editables. */
-  const soloLectura = (clave: string, etiqueta: string, columna: string, valor: string, nota?: string) => (
+  const soloLectura = (clave: string, etiqueta: string, valor: string, nota?: string) => (
     <div>
       <Etiqueta htmlFor={`${ids}-${clave}`}>{etiqueta}</Etiqueta>
       <input
         id={`${ids}-${clave}`}
         value={valor}
         readOnly
-        aria-describedby={`${ids}-${clave}-col`}
+        aria-describedby={!valor || nota ? `${ids}-${clave}-nota` : undefined}
         className={`${claseCampo} cursor-default text-tinta-suave ${valor ? '' : 'border-alerta-borde bg-alerta-fondo/40'}`}
       />
-      <p id={`${ids}-${clave}-col`} className="mt-1 text-xs text-tinta-suave">
-        {columna}
-        {!valor
-          ? <span className="ml-1 font-semibold text-alerta-texto">· No registrado</span>
-          : nota && <span className="ml-1">· {nota}</span>}
-      </p>
+      {(!valor || nota) && (
+        <p id={`${ids}-${clave}-nota`} className="mt-1 text-xs text-tinta-suave">
+          {!valor
+            ? <span className="font-semibold text-alerta-texto">No registrado</span>
+            : <span className="block first-letter:uppercase">{nota}</span>}
+        </p>
+      )}
     </div>
   );
 
@@ -909,13 +908,13 @@ function FormularioDatos({
             <h3 className="text-xl font-bold">Datos personales</h3>
           </div>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            {soloLectura('noEmpleado', 'No. de empleado', 'NO. EMPLEADO', etiquetaEmpleado(operador.noEmpleado), 'solo lectura')}
-            {campo('fechaIngreso', 'Fecha de ingreso', 'FECHA DE INGRESO', { type: 'date', max: hoyLocal() })}
-            {soloLectura('antiguedad', 'Antigüedad en la empresa', 'ANTIGÜEDAD', antiguedad,
+            {soloLectura('noEmpleado', 'No. de empleado', etiquetaEmpleado(operador.noEmpleado), 'solo lectura')}
+            {campo('fechaIngreso', 'Fecha de ingreso', { type: 'date', max: hoyLocal() })}
+            {soloLectura('antiguedad', 'Antigüedad en la empresa', antiguedad,
               antiguedadCalculada ? 'calculada con la fecha de ingreso' : 'valor guardado')}
-            {campo('telefono', 'Teléfono', 'TEL', { type: 'tel', inputMode: 'tel', maxLength: 30, placeholder: '55 1234 5678' })}
-            {campo('fechaNacimiento', 'Fecha de nacimiento', 'FECHA DE NACIMIENTO', { type: 'date' })}
-            {campo('edad', 'Edad', 'EDAD', { inputMode: 'numeric', maxLength: 2, placeholder: 'Años' })}
+            {campo('telefono', 'Teléfono', { type: 'tel', inputMode: 'tel', maxLength: 30, placeholder: '55 1234 5678' })}
+            {campo('fechaNacimiento', 'Fecha de nacimiento', { type: 'date' })}
+            {campo('edad', 'Edad', { inputMode: 'numeric', maxLength: 2, placeholder: 'Años' })}
           </div>
         </Tarjeta>
 
@@ -925,9 +924,9 @@ function FormularioDatos({
             <h3 className="text-xl font-bold">Licencia y seguridad social</h3>
           </div>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            {campo('licenciaFederal', 'Licencia federal', 'LICENCIA FEDERAL', { maxLength: 30 })}
-            {campo('vigenciaLicencia', 'Vigencia de la licencia', 'VIGENCIA DE LA LICENCIA', { type: 'date' })}
-            {campo('nss', 'NSS', 'NSS', { inputMode: 'numeric', maxLength: 13, placeholder: '11 dígitos' })}
+            {campo('licenciaFederal', 'Licencia federal', { maxLength: 30 })}
+            {campo('vigenciaLicencia', 'Vigencia de la licencia', { type: 'date' })}
+            {campo('nss', 'NSS', { inputMode: 'numeric', maxLength: 13, placeholder: '11 dígitos' })}
           </div>
         </Tarjeta>
 
@@ -937,9 +936,9 @@ function FormularioDatos({
             <h3 className="text-xl font-bold">Contacto de emergencia</h3>
           </div>
           <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-            {campo('contactoEmergencia', 'Nombre del contacto', 'CONTACTO DE EMERGENCIA', { maxLength: 120 })}
-            {campo('parentesco', 'Parentesco', 'PARENTESCO', { maxLength: 60 })}
-            {campo('telefonoEmergencia', 'Teléfono', 'TELEFONO', { type: 'tel', inputMode: 'tel', maxLength: 30 })}
+            {campo('contactoEmergencia', 'Nombre del contacto', { maxLength: 120 })}
+            {campo('parentesco', 'Parentesco', { maxLength: 60 })}
+            {campo('telefonoEmergencia', 'Teléfono', { type: 'tel', inputMode: 'tel', maxLength: 30 })}
           </div>
           <label className={`mt-5 flex w-fit items-center gap-3 ${puedeEditar ? 'cursor-pointer' : 'opacity-70'}`}>
             <button
@@ -954,7 +953,6 @@ function FormularioDatos({
               <span className={`absolute top-1 size-5 rounded-full bg-white shadow transition-transform ${verificado ? 'translate-x-6' : 'translate-x-1'}`} />
             </button>
             <span className="text-[15px] font-semibold">Contacto verificado</span>
-            <span className="text-xs text-tinta-suave">contacto_verificado</span>
           </label>
         </Tarjeta>
       </div>
@@ -967,7 +965,7 @@ function FormularioDatos({
         <div className="flex items-center justify-end gap-3">
           {guardado && !cambiado && (
             <span role="status" className="flex items-center gap-1.5 text-sm font-semibold text-exito-texto">
-              <CheckCircle2 className="size-4" aria-hidden /> Datos guardados en OPERADORES
+              <CheckCircle2 className="size-4" aria-hidden /> Datos guardados
             </span>
           )}
           <button type="button" disabled={!cambiado || enviando} onClick={() => { setV(inicial); setVerificado(operador.contactoVerificado); setError(null); }}

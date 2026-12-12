@@ -18,7 +18,7 @@ export default async function RegistrarUnidad() {
         <Link href="/unidades" aria-label="Volver" className="grid h-9 w-9 place-items-center rounded-full bg-white shadow-sm ring-1 ring-slate-200 hover:bg-slate-50">←</Link>
         <div>
           <h1 className="text-2xl font-bold text-slate-900">Registrar unidad</h1>
-          <p className="text-sm text-slate-500">Alta de tráiler en UNIDADES</p>
+          <p className="text-sm text-slate-500">Alta de un nuevo tráiler en la flota</p>
         </div>
       </div>
       <FormUnidad

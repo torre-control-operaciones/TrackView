@@ -336,7 +336,7 @@ export function ModalDevolucion({ prestamo, onCerrar }: { prestamo: PrestamoMate
               <input id={`${ids}-fecha`} type="date" value={fecha} max={hoyLocal()} onChange={(e) => setFecha(e.target.value)} className={claseCampo} />
             </div>
             <div>
-              <Etiqueta htmlFor={`${ids}-cond`} requerido>CONDICIONES DE LA ENTREGA</Etiqueta>
+              <Etiqueta htmlFor={`${ids}-cond`} requerido>Condiciones de la entrega</Etiqueta>
               <textarea
                 id={`${ids}-cond`} value={condiciones} onChange={(e) => setCondiciones(e.target.value)} rows={3} maxLength={1000}
                 placeholder="Estado en que se recibe el equipo" className={`${claseCampo} h-auto min-h-20 resize-y py-2.5 leading-snug`}

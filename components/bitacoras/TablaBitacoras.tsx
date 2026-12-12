@@ -75,7 +75,7 @@ export function TablaBitacoras({ tablero, catalogos }: { tablero: TableroBitacor
             value={busqueda}
             onChange={(e) => setBusqueda(e.target.value)}
             placeholder="Buscar operador, unidad o viaje"
-            aria-label="Buscar por nombre, NO. EMPLEADO, unidad o viaje"
+            aria-label="Buscar por nombre, número de empleado, unidad o viaje"
             className="h-11 w-full rounded-lg border border-borde bg-superficie pl-10 pr-3 text-[15px] outline-none focus:border-marca-500 focus:ring-2 focus:ring-marca-100"
           />
         </div>
@@ -122,7 +122,7 @@ export function TablaBitacoras({ tablero, catalogos }: { tablero: TableroBitacor
                   key={f.noEmpleado}
                   className={`group border-b border-borde-suave last:border-0 ${seleccionada ? 'bg-marca-50' : 'hover:bg-marca-50/60'}`}
                 >
-                  <td className="whitespace-nowrap px-4 py-3 font-semibold tabular-nums" title={`NO. EMPLEADO ${f.noEmpleado}`}>
+                  <td className="whitespace-nowrap px-4 py-3 font-semibold tabular-nums" title={`No. de empleado ${f.noEmpleado}`}>
                     {f.etiqueta}
                   </td>
                   <td className="px-3 py-3">

@@ -128,7 +128,7 @@ function VistaIncidencias({ d }: { d: DatosIncidencias }) {
         <Kpi titulo="Operadores involucrados" valor={formatear(kpis.operadores)} detalle="Operadores distintos en el período"
           clase="border-marca-100 bg-marca-50" />
         <Kpi titulo="Generaron costo" valor={formatear(kpis.conCosto)}
-          detalle={`${pct(kpis.conCosto, kpis.total)} con "GENERO COSTO" = Con costo`} clase="border-alerta-borde bg-alerta-fondo text-alerta-texto" />
+          detalle={`${pct(kpis.conCosto, kpis.total)} del total generó costo`} clase="border-alerta-borde bg-alerta-fondo text-alerta-texto" />
         <Kpi titulo="Siniestros" valor={formatear(kpis.siniestros)}
           detalle={`Números distintos en ${formatear(kpis.incidenciasConSiniestro)} incidencias`} clase="border-borde bg-superficie-suave sm:col-span-2 xl:col-span-1" />
       </div>
@@ -156,7 +156,7 @@ function VistaIncidencias({ d }: { d: DatosIncidencias }) {
           <BarraApilada datos={d.responsabilidad} tono={tonoResponsabilidad} vacio="Sin siniestros en el período." />
         </Panel>
         <Panel titulo="Percances con costo vs. sin costo"
-          detalle={<>Incidencias tipo Percance según &quot;GENERO COSTO&quot; · <b className="text-critico-texto">{formatear(d.percances.total.con)} con costo</b> ·{' '}
+          detalle={<>Incidencias tipo Percance · <b className="text-critico-texto">{formatear(d.percances.total.con)} con costo</b> ·{' '}
             <b className="text-exito-texto">{formatear(d.percances.total.sin)} sin costo</b> · {formatear(d.percances.total.sinDato)} sin dictamen</>}>
           <BarrasAgrupadas
             apiladas
@@ -174,11 +174,11 @@ function VistaIncidencias({ d }: { d: DatosIncidencias }) {
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         <Panel titulo="Tendencia mensual de incidencias"
-          detalle={<>Enero a diciembre de <b className="text-tinta">{d.tendencia.anio}</b>: {formatear(d.tendencia.total)} incidencias. No depende del rango de fechas.{d.sinFecha ? ` ${formatear(d.sinFecha)} sin FECHA legible no se grafican.` : ''}</>}>
+          detalle={<>Enero a diciembre de <b className="text-tinta">{d.tendencia.anio}</b>: {formatear(d.tendencia.total)} incidencias. No depende del rango de fechas.{d.sinFecha ? ` ${formatear(d.sinFecha)} sin fecha válida no se grafican.` : ''}</>}>
           <LineaTendencia etiquetas={d.tendencia.meses.map((t) => t.mes)} valores={d.tendencia.meses.map((t) => t.valor)}
             vacio={`Sin incidencias en ${d.tendencia.anio}.`} />
         </Panel>
-        <Panel titulo="Total por tipo de incidencia" detalle="Columna INCIDENCIA, de mayor a menor">
+        <Panel titulo="Total por tipo de incidencia" detalle="Distribución por tipo de evento, de mayor a menor">
           <BarrasHorizontales datos={d.porTipo} nombreValor="Incidencias" vacio="Sin incidencias en el período." />
         </Panel>
         <Panel titulo="Top 10 operadores con mayor reincidencia" detalle="Incidencias por operador y cuántas fueron críticas">
@@ -189,7 +189,7 @@ function VistaIncidencias({ d }: { d: DatosIncidencias }) {
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <Panel className="flex flex-col" titulo="Mapa de calor de incidencias"
-          detalle={<>{formatear(d.mapa.exactas)} con COORDENADAS · {formatear(d.mapa.aproximadas)} ubicadas por texto de UBICACION (aproximado) · {formatear(d.mapa.sinUbicar)} sin ubicar</>}>
+          detalle={<>{formatear(d.mapa.exactas)} con coordenadas GPS · {formatear(d.mapa.aproximadas)} ubicadas por la dirección capturada (aproximado) · {formatear(d.mapa.sinUbicar)} sin ubicar</>}>
           <div className="mt-auto pt-3"><MapaAnalisis puntos={d.mapa.puntos} alto={460} /></div>
         </Panel>
 
@@ -207,7 +207,7 @@ function VistaIncidencias({ d }: { d: DatosIncidencias }) {
 /* ───────────────────────── Cámaras ───────────────────────── */
 
 function VistaCamaras({ d }: { d: DatosCamaras }) {
-  if (!d.disponible) return <Aviso>No se pudo leer la tabla CAMARAS.</Aviso>;
+  if (!d.disponible) return <Aviso>No se pudo consultar la información de cámaras.</Aviso>;
   const cumple = d.general !== null && d.general >= d.meta;
   return (
     <>
@@ -226,13 +226,13 @@ function VistaCamaras({ d }: { d: DatosCamaras }) {
         </section>
         <Kpi titulo="Evaluaciones en meta" valor={pct(d.cumplenMeta, d.evaluaciones)}
           detalle={`${formatear(d.cumplenMeta)} de ${formatear(d.evaluaciones)} operadores / unidades con ≥ ${META_VISIBILIDAD}% de visibilidad`} clase="border-marca-100 bg-marca-50" />
-        <Kpi titulo="Unidades evaluadas" valor={formatear(d.evaluaciones)} detalle={d.sinSemanas ? 'CAMARAS no tiene columnas "Visibilidad Sxx"' : 'Operadores / unidades con al menos 1 semana válida'} clase="border-borde bg-superficie" />
+        <Kpi titulo="Unidades evaluadas" valor={formatear(d.evaluaciones)} detalle={d.sinSemanas ? 'Aún no hay semanas de visibilidad registradas' : 'Operadores / unidades con al menos 1 semana válida'} clase="border-borde bg-superficie" />
       </div>
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         <Panel titulo="Distribución de % de visibilidad" detalle="Operadores / unidades por su % de cumplimiento (semanas sin «Obstruida» ÷ semanas válidas)">
           <p className="mt-2 text-center text-xs font-semibold text-tinta">% Visibilidad de las cámaras</p>
-          <Dona datos={d.distribucion} alto={ALTO_CAMARAS} vacio="Sin semanas válidas en CAMARAS." />
+          <Dona datos={d.distribucion} alto={ALTO_CAMARAS} vacio="Sin semanas de visibilidad válidas." />
         </Panel>
         <Panel titulo="Tendencia semanal de visibilidad" detalle={`% de registros válidos sin «Obstruida» por semana frente a la meta del ${META_VISIBILIDAD}%`}>
           <div className="mt-3">
@@ -241,7 +241,7 @@ function VistaCamaras({ d }: { d: DatosCamaras }) {
               valores={d.semanas.map((s) => s.promedio)}
               formato="pct" nombre="Visibilidad" min={0} max={100} alto={ALTO_CAMARAS}
               meta={{ valor: META_VISIBILIDAD, etiqueta: `Meta ${META_VISIBILIDAD}%` }}
-              vacio={d.sinSemanas ? 'CAMARAS no tiene columnas "Visibilidad Sxx".' : 'Sin semanas válidas en CAMARAS.'}
+              vacio={d.sinSemanas ? 'Aún no hay semanas de visibilidad registradas.' : 'Sin semanas de visibilidad válidas.'}
             />
           </div>
         </Panel>
@@ -250,7 +250,7 @@ function VistaCamaras({ d }: { d: DatosCamaras }) {
           <TopVisibilidad filas={d.top} />
         </Panel>
       </div>
-      {d.zonaNoAplica && <Aviso>CAMARAS no tiene ubicación: el filtro de Zona no se aplica en esta pestaña.</Aviso>}
+      {d.zonaNoAplica && <Aviso>La información de cámaras no incluye ubicación: el filtro de Zona no se aplica en esta pestaña.</Aviso>}
     </>
   );
 }
@@ -302,11 +302,11 @@ function TopVisibilidad({ filas }: { filas: FilaRanking[] }) {
 /* ───────────────────────── Velocidad ───────────────────────── */
 
 function VistaVelocidad({ d }: { d: DatosVelocidad }) {
-  if (!d.disponible) return <Aviso>No se pudo leer la tabla VELOCIDADES.</Aviso>;
+  if (!d.disponible) return <Aviso>No se pudo consultar la información de velocidad.</Aviso>;
   return (
     <>
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <Kpi titulo="Total de eventos" valor={formatear(d.total)} detalle="Registros de VELOCIDADES en el rango" clase="border-borde bg-superficie" />
+        <Kpi titulo="Total de eventos" valor={formatear(d.total)} detalle="Eventos de velocidad registrados en el rango" clase="border-borde bg-superficie" />
         <Kpi titulo="Velocidad máxima registrada" valor={formatear(d.maxima?.kmh, 'kmh')}
           detalle={d.maxima ? `${d.maxima.unidad} · ${d.maxima.operador} · ${d.maxima.fecha}` : 'Sin velocidades registradas'}
           clase="border-critico-borde bg-critico-fondo text-critico-texto" />
@@ -325,7 +325,7 @@ function VistaVelocidad({ d }: { d: DatosVelocidad }) {
 /* ───────────────────────── Estadías ───────────────────────── */
 
 function VistaEstadias({ d }: { d: DatosEstadias }) {
-  if (!d.disponible) return <Aviso>No se pudo leer la tabla ESTADIAS.</Aviso>;
+  if (!d.disponible) return <Aviso>No se pudo consultar la información de estadías.</Aviso>;
   return (
     <>
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -340,7 +340,7 @@ function VistaEstadias({ d }: { d: DatosEstadias }) {
           clase="border-marca-100 bg-marca-50" />
         <Kpi titulo="Estado con mayor incidencia" valor={d.estadoTop?.etiqueta ?? '—'}
           detalle={d.estadoTop ? `${formatear(d.estadoTop.valor)} estadías` : 'Sin estado identificado'} clase="border-alerta-borde bg-alerta-fondo text-alerta-texto" />
-        <Kpi titulo="En zona de riesgo" valor={formatear(d.riesgo.total)} detalle='"Tipo de Zona" marcada como riesgo' clase="border-borde bg-superficie" />
+        <Kpi titulo="En zona de riesgo" valor={formatear(d.riesgo.total)} detalle='Estadías en zonas clasificadas de riesgo' clase="border-borde bg-superficie" />
       </div>
 
       <EstadiasInteractivas riesgo={d.riesgo} topReincidencia={d.topReincidencia} topIndividuales={d.topIndividuales} topAcumuladas={d.topAcumuladas}

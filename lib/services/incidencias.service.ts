@@ -160,7 +160,7 @@ export type NuevaIncidencia = DatosIncidencia & { tipo: string; noEmpleado: stri
 export async function crearIncidencia(datos: NuevaIncidencia): Promise<IncidenciaCruzada> {
   const ctx = await requerirContexto('editar');
   if (!datos.tipo?.trim()) throw new ErrorServicio('DATOS_INVALIDOS', 'El tipo de incidencia es obligatorio.');
-  if (!claveEmpleado(datos.noEmpleado)) throw new ErrorServicio('DATOS_INVALIDOS', 'El NO. EMPLEADO es obligatorio.');
+  if (!claveEmpleado(datos.noEmpleado)) throw new ErrorServicio('DATOS_INVALIDOS', 'El número de empleado es obligatorio.');
 
   const operador = (await cargarIndiceOperadores()).porClave.get(claveEmpleado(datos.noEmpleado));
   const fila = aFilaIncidencia({

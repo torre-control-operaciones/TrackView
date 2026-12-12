@@ -71,7 +71,7 @@ export function SeguimientoEnVivo({ inicial }: { inicial: DatosSeguimiento }) {
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm text-tinta-suave">
-          Estado operativo global actual de INCIDENCIAS y SEGUIMIENTOS · sin filtros · se actualiza cada {INTERVALO_MS / 1000} s
+          Estado operativo global actual de incidencias y seguimientos · sin filtros · se actualiza cada {INTERVALO_MS / 1000} s
         </p>
         <IndicadorEnVivo actualizado={datos.actualizado} error={error} actualizando={actualizando} />
       </div>
@@ -102,7 +102,7 @@ export function SeguimientoEnVivo({ inicial }: { inicial: DatosSeguimiento }) {
         <Kpi
           titulo="Tasa de respuesta telefónica"
           valor={pct(tasa)}
-          detalle={`¿OP CONTESTO?: ${formatear(contestaron)} sí · ${formatear(noContestaron)} no`}
+          detalle={`Operador contestó: ${formatear(contestaron)} sí · ${formatear(noContestaron)} no`}
           clase="border-borde bg-superficie"
         />
       </div>
@@ -123,7 +123,7 @@ export function SeguimientoEnVivo({ inicial }: { inicial: DatosSeguimiento }) {
             vacio="Sin seguimientos con fecha límite."
           />
         </Panel>
-        <Panel titulo="¿El operador contestó?" detalle="Columna ¿OP CONTESTO? de todas las incidencias">
+        <Panel titulo="¿El operador contestó?" detalle="Respuesta del operador en todas las incidencias">
           <Dona
             alto={300}
             colores={[COLORES.exito, COLORES.critico, COLORES.gris]}
@@ -131,8 +131,8 @@ export function SeguimientoEnVivo({ inicial }: { inicial: DatosSeguimiento }) {
             datos={contesto}
           />
         </Panel>
-        <Panel titulo="Incidencias reportadas por área" detalle="Columna REPORTA (SIS, SODISA, OP…)">
-          <BarrasHorizontales datos={datos.reporta} nombreValor="Incidencias" vacio="Sin datos de REPORTA." />
+        <Panel titulo="Incidencias reportadas por área" detalle="Área que reportó la incidencia (SIS, SODISA, OP…)">
+          <BarrasHorizontales datos={datos.reporta} nombreValor="Incidencias" vacio="Sin datos del área que reporta." />
         </Panel>
       </div>
 

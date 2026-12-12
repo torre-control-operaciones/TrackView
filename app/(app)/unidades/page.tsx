@@ -85,7 +85,7 @@ export default async function ControlUnidades({ searchParams }: { searchParams: 
           {tipo !== 'remolques' && (
           <a
             href={enlace({ eco: q, estatus }, '/api/unidades/exportar')}
-            title="Exporta los tractos (UNIDADES) con los filtros actuales"
+            title="Exporta los tractos con los filtros actuales"
             download
             className="inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 shadow-sm hover:bg-slate-50"
           >

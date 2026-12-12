@@ -96,7 +96,7 @@ export function FormUnidad({
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="sm:col-span-2">
             <Campo
-              nombre="urlDocumentos" etiqueta="Enlace de documentos (URL DOCUMENTOS)" valor={valores.urlDocumentos}
+              nombre="urlDocumentos" etiqueta="Enlace de documentos" valor={valores.urlDocumentos}
               type="url" inputMode="url" maxLength={2000} placeholder="https://…"
             />
           </div>

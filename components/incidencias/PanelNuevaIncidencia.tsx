@@ -287,7 +287,7 @@ function Formulario({
                   ref={campoBusqueda}
                   value={busqueda}
                   onChange={(e) => setBusqueda(e.target.value)}
-                  placeholder="Nombre, NO. EMPLEADO, unidad o viaje"
+                  placeholder="Nombre, número de empleado, unidad o viaje"
                   aria-label="Buscar operador"
                   className={`${claseCampo} bg-superficie pl-9`}
                 />

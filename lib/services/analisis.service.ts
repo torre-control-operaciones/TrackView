@@ -383,11 +383,11 @@ export async function obtenerAnalisis(filtros: FiltrosAnalisis): Promise<Analisi
   const avisos: string[] = [];
   if (!estadias.ok) {
     console.error('[analisis] ESTADIAS', estadias.e);
-    avisos.push('No se pudo leer ESTADIAS.');
+    avisos.push('No se pudo consultar la información de estadías.');
   }
   if (!velocidades.ok) {
     console.error('[analisis] VELOCIDADES', velocidades.e);
-    avisos.push('No se pudo leer VELOCIDADES.');
+    avisos.push('No se pudo consultar la información de velocidad.');
   }
 
   return {

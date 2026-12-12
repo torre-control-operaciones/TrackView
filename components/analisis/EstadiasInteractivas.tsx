@@ -65,7 +65,7 @@ export function EstadiasInteractivas({
   const detalleMapa = operador ? (
     <><MapPinned className="mr-1 inline size-4" aria-hidden />Estadías del operador seleccionado · {formatear(mapa.marcadores.length)} con coordenadas · ● naranja: estadía (clic para detalle)</>
   ) : (
-    <><MapPinned className="mr-1 inline size-4" aria-hidden />Filtrado por &quot;Tipo de Zona&quot; de riesgo · ● naranja: estadía (clic para detalle){riesgo.sinCoordenadas ? ` · ${formatear(riesgo.sinCoordenadas)} sin coordenadas` : ''}</>
+    <><MapPinned className="mr-1 inline size-4" aria-hidden />Solo zonas clasificadas de riesgo · ● naranja: estadía (clic para detalle){riesgo.sinCoordenadas ? ` · ${formatear(riesgo.sinCoordenadas)} sin coordenadas` : ''}</>
   );
 
   return (
@@ -75,15 +75,15 @@ export function EstadiasInteractivas({
           <div className="mt-3"><BarrasHorizontales maxEtiqueta={ETIQUETA_TOP} datos={aBarras(topReincidencia)} nombreValor="Estadías" vacio="Sin estadías."
             onSeleccion={alternar} seleccionado={operador} /></div>
         </Panel>
-        <Panel titulo="Top 10 estadías más prolongadas (individual)" detalle='Cada barra es una sola estadía · "Duracion (min)" (h:mm)'>
+        <Panel titulo="Top 10 estadías más prolongadas (individual)" detalle='Cada barra es una sola estadía · duración en h:mm'>
           <div className="mt-3"><BarrasHorizontales maxEtiqueta={ETIQUETA_TOP} datos={aBarras(topIndividuales)} nombreValor="Duración" formato="hmm" color={COLORES.alerta}
             vacio="Sin duraciones registradas." onSeleccion={alternar} seleccionado={operador} /></div>
         </Panel>
-        <Panel titulo="Top 10 operadores con más horas acumuladas detenido" detalle='Suma de "Duracion (min)" por operador (h:mm)'>
+        <Panel titulo="Top 10 operadores con más horas acumuladas detenido" detalle='Tiempo detenido acumulado por operador (h:mm)'>
           <div className="mt-3"><BarrasHorizontales maxEtiqueta={ETIQUETA_TOP} datos={aBarras(topAcumuladas)} nombreValor="Horas acumuladas" formato="hmm" color={COLORES.alerta}
             vacio="Sin duraciones registradas." onSeleccion={alternar} seleccionado={operador} /></div>
         </Panel>
-        <Panel titulo={`Top 10 reincidencias dentro de los primeros ${distanciaCercana} m`} detalle={`"Distancia al sitio (m)" < ${distanciaCercana}`}>
+        <Panel titulo={`Top 10 reincidencias dentro de los primeros ${distanciaCercana} m`} detalle={`Estadías a menos de ${distanciaCercana} m del sitio`}>
           <div className="mt-3"><BarrasHorizontales maxEtiqueta={ETIQUETA_TOP} datos={aBarras(topCercanas)} nombreValor="Estadías" vacio={`Sin estadías a menos de ${distanciaCercana} m.`}
             onSeleccion={alternar} seleccionado={operador} /></div>
         </Panel>
@@ -114,7 +114,7 @@ export function EstadiasInteractivas({
             )}
           </div>
         </Panel>
-        <Panel titulo="Estadías por Estado de la República" detalle="Top 10 · columna Estado o, si no es un estado, por coordenadas" className="lg:col-span-3">
+        <Panel titulo="Estadías por Estado de la República" detalle="Top 10 · por estado registrado o, si no se indica, por ubicación GPS" className="lg:col-span-3">
           <div className="mt-3"><BarrasHorizontales datos={top10Estados} nombreValor="Estadías" vacio="Sin estadías en el rango." alto={altoMapa} /></div>
         </Panel>
       </div>

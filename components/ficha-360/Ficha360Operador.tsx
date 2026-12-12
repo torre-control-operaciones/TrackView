@@ -104,7 +104,7 @@ export function Ficha360Operador({
               {formatearNombreOperador(operador.nombre) ?? 'Sin nombre'}
             </h1>
             <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-[16px]">
-              <span className="inline-flex items-center gap-2" title={`NO. EMPLEADO ${operador.noEmpleado}`}>
+              <span className="inline-flex items-center gap-2" title={`No. de empleado ${operador.noEmpleado}`}>
                 <IdCard className="size-5 text-tinta-suave" aria-hidden /> No. Empleado: <span className="font-semibold">{etiqueta}</span>
               </span>
               <span className="hidden h-5 w-px bg-borde sm:block" aria-hidden />

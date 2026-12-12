@@ -94,7 +94,7 @@ export async function actualizarContactoOperador(
 ): Promise<Operador> {
   const ctx = await requerirContexto('editar');
   const variantes = variantesEmpleado(noEmpleado);
-  if (!variantes.length) throw new ErrorServicio('DATOS_INVALIDOS', 'NO. EMPLEADO inválido.');
+  if (!variantes.length) throw new ErrorServicio('DATOS_INVALIDOS', 'Número de empleado inválido.');
 
   const fila = sinIndefinidos({
     TEL: cambios.telefono,

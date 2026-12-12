@@ -61,7 +61,7 @@ export function HallazgosPatrones() {
         <div className="min-w-0 flex-1">
           <h3 className="text-lg font-bold leading-tight">Hallazgos y patrones detectados</h3>
           <p className="text-sm text-tinta-suave">
-            Últimos 30 días · INCIDENCIAS, SEGUIMIENTOS, ESTADIAS, VELOCIDADES, UNIDADES y OPERADORES
+            Últimos 30 días · incidencias, seguimientos, estadías, velocidad, unidades y operadores
             {datos && <> · {datos.fuente === 'ia' ? 'Analizado con IA' : 'Calculado por reglas'} el {fecha(datos.generadoEn)}</>}
           </p>
         </div>
