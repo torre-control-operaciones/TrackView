@@ -58,7 +58,7 @@ const RE = {
   material: /material|prestamo|prestad|devolver|devoluci|herramient|equipo prestado|reposici/,
   entregas: /entrega(s)? de turno|\bturnos?\b|relevo|cambio de turno|bitacora de turno/,
   patrones: /patron|foco|rojo|tendenc|reincid|recurren|repetitiv|exceso|velocidad|\bkm\b|estadia|camara|visibilidad|riesgo|ranking|top\b|del mes|este mes|ultimos 30|hallazgo|anomal/,
-  siniestros: /siniestr|aseguradora|ajustador|costo|accidente|robo|choque/,
+  siniestros: /siniestr|aseguradora|ajustador|costo|accidente|robo|choque|percance|cristalazo|volcadura/,
   ayuda: /\bayuda\b|que puedes|que sabes|como funciona|ejemplos?|opciones|menu|^hola\b|^buen[oa]s?\b|estado de la operacion|resumen general|panorama/
 };
 
@@ -99,7 +99,9 @@ export function interpretarPregunta(pregunta: string): ConsultaAsistente {
   if (RE.material.test(texto)) intenciones.push('material');
   if (RE.entregas.test(texto)) intenciones.push('entregas');
   if (RE.siniestros.test(texto) && !folios.length) intenciones.push('siniestros');
-  if (RE.patrones.test(texto) && !folios.length && !empleados.length) intenciones.push('patrones');
+  // "del mes" / "este mes" solo es tema de patrones si la pregunta no trata ya de siniestros o percances.
+  const textoPatrones = intenciones.includes('siniestros') ? texto.replace(/\b(del|este|el) mes\b|ultimos 30/g, ' ') : texto;
+  if (RE.patrones.test(textoPatrones) && !folios.length && !empleados.length) intenciones.push('patrones');
   // "unidades en taller" es listado; "unidad T-441" es expediente.
   if (RE.unidades.test(texto) && !(ecos.length && !/mantenimiento|taller|fuera de servicio/.test(texto))) intenciones.push('unidades');
   if (ecos.length && !intenciones.includes('unidades')) intenciones.push('expediente');

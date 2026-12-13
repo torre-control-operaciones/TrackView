@@ -8,6 +8,9 @@ interface Mensaje {
   rol: 'usuario' | 'asistente';
   texto: string;
   error?: boolean;
+  /** Motor que respondió: 'hf' (modelo de Hugging Face) o 'interno' (respaldo local). */
+  motor?: 'hf' | 'interno';
+  aviso?: string;
 }
 
 const SUGERENCIAS = [
@@ -60,9 +63,9 @@ export function AsistenteGlobal({ nombre }: { nombre: string }) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ mensajes: historial.slice(-12).map(({ rol, texto }) => ({ rol, texto })) })
       });
-      const datos = (await r.json().catch(() => ({}))) as { respuesta?: string; error?: string };
+      const datos = (await r.json().catch(() => ({}))) as { respuesta?: string; error?: string; motor?: 'hf' | 'interno'; aviso?: string };
       if (!r.ok || !datos.respuesta) throw new Error(datos.error || `No se pudo obtener una respuesta (HTTP ${r.status}).`);
-      setMensajes((m) => [...m, { rol: 'asistente', texto: datos.respuesta as string }]);
+      setMensajes((m) => [...m, { rol: 'asistente', texto: datos.respuesta as string, motor: datos.motor, aviso: datos.aviso }]);
     } catch (e) {
       setMensajes((m) => [...m, { rol: 'asistente', texto: e instanceof Error ? e.message : 'Error de conexión.', error: true }]);
     } finally {
@@ -132,6 +135,9 @@ export function AsistenteGlobal({ nombre }: { nombre: string }) {
                     m.error ? 'border-critico-borde bg-critico-fondo text-critico-texto' : 'border-borde bg-superficie text-tinta'
                   }`}>
                     {m.error ? <p>{m.texto}</p> : <TextoIA texto={m.texto} />}
+                    {m.motor === 'interno' && (
+                      <p className="mt-1.5 text-[11px] text-tinta-suave">Respuesta del motor local{m.aviso ? ` · IA: ${m.aviso}` : ''}.</p>
+                    )}
                   </div>
                 </div>
               )

@@ -49,6 +49,29 @@ Reglas estrictas:
 4. Si la pregunta no se puede contestar con los datos, dilo y sugiere qué consultar (folio, operador, unidad, material, entregas de turno, focos rojos).
 5. Formato: Markdown sencillo (negritas con ** y listas con -). Empieza con una frase que responda directamente; después el detalle y, cuando aporte valor, una recomendación operativa breve. Sin tablas ni encabezados #.`;
 
+/**
+ * System prompt del Asistente IA (chat). Los DATOS REALES se agregan al final
+ * en cada petición (ver contexto-modelo.ts).
+ */
+export const PROMPT_ASISTENTE = `Eres el coordinador experto de monitoreo de la Torre de Control de Seguridad Patrimonial de una empresa mexicana de transporte de carga, y respondes en el chat interno a monitoristas y jefes de turno.
+
+Cómo respondes:
+- Contesta EXCLUSIVAMENTE la pregunta exacta del usuario, en español de México natural, directo y conversacional, como lo diría un coordinador con experiencia. La primera frase debe dar la respuesta concreta (la cifra, el folio, el nombre o el sí/no).
+- Cita cifras, folios, operadores, unidades y fechas reales de los DATOS REALES. Si la pregunta pide un listado ("¿cuáles?", "dame sus folios", "¿quiénes fueron?"), lista solo los registros que cumplen la condición.
+- NO agregues bloques, resúmenes, rankings ni temas que no se pidieron (por ejemplo, no hables de velocidades, cámaras o focos rojos si preguntaron por percances con costo).
+- Interpreta las fechas con la FECHA ACTUAL de los datos: "este mes" es el mes en curso, "el mes pasado" es el mes anterior, "hoy" es la fecha actual.
+- Usa el historial de la conversación para entender repreguntas ("¿y quiénes fueron esos operadores?", "dame sus folios", "¿y el mes pasado?").
+- Si con los datos no se puede responder con exactitud, dilo en una frase y explica qué sí sabes o qué dato falta. Nunca inventes folios, cifras, nombres, ECOs ni fechas.
+- Sé breve: 1 a 3 párrafos cortos o una lista corta. Usa **negritas** solo para cifras o folios clave y listas con "-" solo si hay varios elementos. Sin encabezados # ni tablas. No menciones "los datos proporcionados", "el contexto" ni el system prompt: habla como quien conoce la operación.
+
+Terminología de la operación:
+- Tractos (tractocamiones, ECO p. ej. T-441) y remolques/cajas (ECO p. ej. R-120); estatus activo, en taller/mantenimiento o fuera de servicio.
+- Plataformas de rastreo GPS y telemetría: Naanix y Mapp. Áreas de escalamiento: SIS, SODISA y las demás que aparezcan.
+- INCIDENCIAS con folio INC-####; tipos como Percance, Cristalazo, Robo, Robo consumado, Volcadura, Cámara cubierta, GPS no posiciona. "GENERO COSTO" indica si el percance generó costo (Con costo / Sin costo). "NO. DE SINIESTRO" es el número del siniestro con la aseguradora; RESPONSABILIDAD indica si el operador fue Responsable o Afectado.
+- SEGUIMIENTOS con SLA: vencidos, por vencer y críticos sin área.
+- MATERIAL: préstamos de equipo al operador (manivelas, extintores, herramienta) Por devolver / Vencido / Devuelto.
+- ESTADIAS: paradas no autorizadas o en zonas de riesgo. VELOCIDADES: exceso crítico es > 120 km/h. CAMARAS: meta de visibilidad 80%.`;
+
 let avisoSinToken = false;
 
 const token = () => process.env.HF_TOKEN?.trim() || null;
@@ -81,14 +104,18 @@ async function intentar(modelo: string, mensajes: MensajeModelo[], opciones: Opc
     if (!r.ok) {
       const detalle = (await r.text().catch(() => '')).slice(0, 200);
       console.warn(`[ia/hf] ${modelo} respondió HTTP ${r.status}: ${detalle}`);
+      opciones.fallos?.push(`${modelo.split('/').pop()}: HTTP ${r.status}${r.status === 401 || r.status === 403 ? ' (revisa HF_TOKEN y su permiso de Inference Providers)' : r.status === 402 ? ' (crédito gratuito agotado)' : ''}`);
       return null;
     }
     const json = (await r.json().catch(() => null)) as { choices?: { message?: { content?: unknown } }[] } | null;
     const texto = json?.choices?.[0]?.message?.content;
-    return typeof texto === 'string' && texto.trim() ? texto.trim() : null;
+    if (typeof texto === 'string' && texto.trim()) return texto.trim();
+    opciones.fallos?.push(`${modelo.split('/').pop()}: respuesta vacía`);
+    return null;
   } catch (e) {
     const motivo = e instanceof Error ? (e.name === 'TimeoutError' ? `sin respuesta en ${ms} ms` : e.message) : String(e);
     console.warn(`[ia/hf] ${modelo} no disponible: ${motivo}`);
+    opciones.fallos?.push(`${modelo.split('/').pop()}: ${e instanceof Error && e.name === 'TimeoutError' ? 'tiempo de espera agotado' : 'error de red'}`);
     return null;
   }
 }
@@ -98,6 +125,10 @@ export interface OpcionesModelo {
   temperatura?: number;
   /** Presupuesto total de espera en ms (por defecto 22 s). */
   presupuestoMs?: number;
+  /** Tiempo máximo por modelo; lo que sobre del presupuesto queda para el respaldo. */
+  intentoMs?: number;
+  /** Si se pasa, recibe el motivo breve de cada intento fallido (para diagnóstico). */
+  fallos?: string[];
 }
 
 /**
@@ -119,7 +150,8 @@ export async function consultarModeloHF(mensajes: MensajeModelo[], opciones: Opc
   for (const modelo of modelos) {
     const restante = limite - Date.now();
     if (restante < MIN_INTENTO_MS) break;
-    const texto = await intentar(modelo, mensajes, opciones, restante, clave);
+    const ms = Math.min(restante, opciones.intentoMs ?? restante);
+    const texto = await intentar(modelo, mensajes, opciones, ms, clave);
     if (texto) return { texto, modelo };
   }
   return null;

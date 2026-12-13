@@ -7,10 +7,10 @@ export const maxDuration = 60;
 
 /**
  * POST /api/asistente-global  { mensajes: [{ rol: 'usuario' | 'asistente', texto }] }
- * -> { respuesta }
- * Motor analítico interno (sin servicios externos ni llaves de API): interpreta
- * la pregunta (./interprete.ts), consulta en tiempo real ambos proyectos de
- * Supabase y responde con datos reales. Siempre disponible.
+ * -> { respuesta, motor: 'hf' | 'interno', modelo? }
+ * Con HF_TOKEN, el modelo de Hugging Face redacta la respuesta a partir de un
+ * resumen analítico de ambos proyectos de Supabase. Sin token, o si Hugging
+ * Face falla, responde el motor de reglas local (./interprete.ts) con datos reales.
  */
 export async function POST(request: Request) {
   if (!mismoOrigen(request)) return Response.json({ error: 'Origen no permitido.' }, { status: 403 });
@@ -30,8 +30,8 @@ export async function POST(request: Request) {
         typeof (m as MensajeChat).texto === 'string')
       .map((m) => ({ rol: m.rol, texto: m.texto.slice(0, MAX_LARGO_MENSAJE) }));
 
-    const respuesta = await responderAsistente(mensajes);
-    return Response.json({ respuesta }, { headers: { 'Cache-Control': 'no-store' } });
+    const r = await responderAsistente(mensajes);
+    return Response.json(r, { headers: { 'Cache-Control': 'no-store' } });
   } catch (e) {
     return respuestaError(e, 'asistente-global', 'No se pudo obtener una respuesta. Intenta de nuevo.');
   }
