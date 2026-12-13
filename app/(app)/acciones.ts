@@ -66,7 +66,7 @@ export async function opcionesPanelSeguimiento(idIncidencia: string): Promise<Re
  * a INCIDENCIAS.proximo_seguimiento).
  */
 export async function nuevoSeguimiento(
-  datos: Pick<NuevoSeguimiento, 'idIncidencia' | 'siguientePaso' | 'estado' | 'noSiniestro' | 'ajustador'>
+  datos: Pick<NuevoSeguimiento, 'idIncidencia' | 'siguientePaso' | 'estado' | 'noSiniestro' | 'ajustador' | 'atencionArea'>
 ): Promise<Resultado<Seguimiento>> {
   const id = typeof datos?.idIncidencia === 'string' ? datos.idIncidencia : '';
   const paso = typeof datos?.siguientePaso === 'string' ? datos.siguientePaso.slice(0, 2000) : '';
@@ -78,7 +78,8 @@ export async function nuevoSeguimiento(
       siguientePaso: paso,
       estado: estado || null,
       noSiniestro: typeof datos?.noSiniestro === 'string' ? datos.noSiniestro : null,
-      ajustador: typeof datos?.ajustador === 'string' ? datos.ajustador : null
+      ajustador: typeof datos?.ajustador === 'string' ? datos.ajustador : null,
+      atencionArea: datos?.atencionArea === true
     });
     revalidatePath('/centro-control');
     return { ok: true, datos: creado };

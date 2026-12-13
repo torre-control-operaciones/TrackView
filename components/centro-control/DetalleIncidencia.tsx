@@ -6,6 +6,7 @@ import { horaOperacion } from '@/lib/utils/formato';
 import type { TipoAlerta } from '@/lib/types/dominio';
 import { Pildora, tonoAlerta, tonoEstado } from './Pildoras';
 import { PanelSeguimiento } from './PanelSeguimiento';
+import { CajaTiempoArea } from './TiempoArea';
 import type { IncidenciaConAlerta } from './CentroControl';
 import { formatearNombreOperador } from '@/lib/utils/nombres';
 
@@ -106,6 +107,7 @@ export function DetalleIncidencia({ incidencia: i, ahora, puedeEditar, versionDa
           <Settings className="size-4 shrink-0" strokeWidth={1.75} aria-hidden />
           {i.areaEscalamiento ? `Área asignada: ${i.areaEscalamiento}` : 'Sin área asignada'}
         </p>
+        <CajaTiempoArea incidencia={i} ahora={ahora} className="mt-2" />
 
         {i.alerta && caja && (
           <section className={`mt-3 rounded-[10px] border px-3 pb-3 pt-2.5 ${caja.caja}`} aria-label="Alerta de seguimiento">

@@ -166,10 +166,78 @@ export function SeguimientoEnVivo({ inicial }: { inicial: DatosSeguimiento }) {
         </Panel>
       </div>
 
+      <RespuestaPorArea datos={datos.respuestaArea} />
+
       <Panel titulo="Tendencia de seguimientos" detalle="Seguimientos registrados por día (últimos 14 días)">
         <LineaTendencia etiquetas={datos.tendencia.dias} valores={datos.tendencia.valores} nombre="Seguimientos" alto={260}
           vacio="Sin seguimientos en los últimos 14 días." />
       </Panel>
     </div>
+  );
+}
+
+/** Comparativa del tiempo que tarda cada área en atender lo que se le transfiere (transferida_en -> atendida_area_en). */
+function RespuestaPorArea({ datos }: { datos: DatosSeguimiento['respuestaArea'] }) {
+  const conTiempo = datos.areas.filter((a) => a.promedioMin !== null);
+  const th = 'px-3 py-2 text-left text-[12px] font-semibold uppercase tracking-wide text-tinta-suave';
+  const td = 'px-3 py-2 text-[13.5px] tabular-nums';
+  return (
+    <Panel
+      titulo="Tiempo promedio de respuesta por área transferida"
+      detalle={`Desde la transferencia al área hasta que registra su atención o se cierra la incidencia${
+        datos.atendidas ? ` · promedio general ${formatear(datos.promedioGlobalMin, 'min')} (${formatear(datos.atendidas)} respuestas)` : ''
+      }${datos.esperando ? ` · ${formatear(datos.esperando)} esperando atención ahora` : ''}`}
+    >
+      {!datos.disponible ? (
+        <p className="py-8 text-center text-sm text-tinta-suave">
+          Falta ejecutar supabase/reglas_transferencia.sql para medir el tiempo de respuesta de las áreas.
+        </p>
+      ) : !datos.areas.length ? (
+        <p className="py-8 text-center text-sm text-tinta-suave">
+          Aún no hay incidencias transferidas con medición. Configura las reglas en Administrar › Reglas de transferencia.
+        </p>
+      ) : (
+        <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
+          <BarrasHorizontales
+            datos={conTiempo.map((a) => ({ etiqueta: a.area, valor: Math.round(a.promedioMin ?? 0) }))}
+            formato="min"
+            nombreValor="Promedio de respuesta"
+            vacio="Ninguna área ha registrado su atención todavía."
+          />
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[560px]">
+              <thead className="border-b border-borde bg-superficie-suave">
+                <tr>
+                  <th className={th}>Área</th>
+                  <th className={`${th} text-right`}>Atendidas</th>
+                  <th className={`${th} text-right`}>Promedio</th>
+                  <th className={`${th} text-right`}>Mediana</th>
+                  <th className={`${th} text-right`}>Esperando</th>
+                  <th className={`${th} text-right`}>Dentro de meta</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-borde">
+                {datos.areas.map((a) => (
+                  <tr key={a.area}>
+                    <td className={`${td} font-semibold`}>{a.area}</td>
+                    <td className={`${td} text-right`}>{formatear(a.atendidas)}</td>
+                    <td className={`${td} text-right`}>{formatear(a.promedioMin, 'min')}</td>
+                    <td className={`${td} text-right`}>{formatear(a.medianaMin, 'min')}</td>
+                    <td className={`${td} text-right ${a.esperando ? 'font-semibold text-alerta-texto' : ''}`}
+                      title={a.esperaMaximaMin !== null ? `Espera más larga: ${formatear(a.esperaMaximaMin, 'min')}` : undefined}>
+                      {formatear(a.esperando)}
+                      {a.esperaMaximaMin !== null && <span className="block text-[11.5px] font-normal text-tinta-suave">máx. {formatear(a.esperaMaximaMin, 'min')}</span>}
+                    </td>
+                    <td className={`${td} text-right`}>
+                      {a.conMeta ? `${pct((a.dentroMeta / a.conMeta) * 100)} (${a.dentroMeta}/${a.conMeta})` : '—'}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+    </Panel>
   );
 }

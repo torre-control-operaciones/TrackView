@@ -16,7 +16,7 @@ import {
 import { TABLAS, col, leerTodo } from './base';
 import { requerirContexto } from './contexto';
 import { CACHE, TTL_CORTO_MS, enCache, medir } from './cache';
-import { listarOpciones } from './catalogos.service';
+import { listarOpciones, listarTiposIncidencia } from './catalogos.service';
 import { leerTablaAnalisis, type TablaAnalisis } from './flota.service';
 import { ubicarVarios } from './geocodificacion.service';
 import { cargarIndiceOperadores, type IndiceOperadores } from './operadores.service';
@@ -936,9 +936,28 @@ async function calcularEstadias(f: FiltrosOperativos): Promise<DatosEstadias> {
 /* ═════════════════════════ 5. SEGUIMIENTO (en vivo) ═════════════════════════ */
 
 const COLUMNAS_SEG_INC = [
-  'id', 'FECHA', 'HORA', '¿OP CONTESTO?', 'REPORTA', 'estatus', 'prioridad', 'area_escalamiento', 'creado_en'
+  'id', 'FECHA', 'HORA', '¿OP CONTESTO?', 'REPORTA', 'estatus', 'prioridad', 'area_escalamiento', 'creado_en', 'INCIDENCIA'
 ] as const;
-type FilaIncSeg = Pick<FilaIncidencia, (typeof COLUMNAS_SEG_INC)[number]>;
+/** Cronómetro del área (supabase/reglas_transferencia.sql). */
+const COLUMNAS_SEG_AREA = ['transferida_en', 'atendida_area_en'] as const;
+type FilaIncSeg = Pick<FilaIncidencia, (typeof COLUMNAS_SEG_INC)[number]>
+  & Partial<Pick<FilaIncidencia, (typeof COLUMNAS_SEG_AREA)[number]>>;
+
+/** Tiempo de respuesta de un área transferida (INCIDENCIAS.transferida_en -> atendida_area_en). */
+export interface RespuestaArea {
+  area: string;
+  /** Respuestas medidas (atendida_area_en registrada). */
+  atendidas: number;
+  promedioMin: number | null;
+  medianaMin: number | null;
+  /** Transferidas que siguen esperando atención del área (abiertas). */
+  esperando: number;
+  /** Espera más larga de las pendientes, en minutos. */
+  esperaMaximaMin: number | null;
+  /** Respuestas con meta configurada y cuántas la cumplieron. */
+  conMeta: number;
+  dentroMeta: number;
+}
 
 export interface DatosSeguimiento {
   actualizado: string;
@@ -948,6 +967,8 @@ export interface DatosSeguimiento {
   contesto: Conteo[];
   reporta: Conteo[];
   transferencia: { categorias: string[]; abiertas: number[]; cerradas: number[]; porArea: Conteo[] };
+  /** Comparativa de tiempo promedio de respuesta por área transferida (mediciones reales). */
+  respuestaArea: { disponible: boolean; areas: RespuestaArea[]; promedioGlobalMin: number | null; atendidas: number; esperando: number };
   coordinadores: { nombre: string; mes: number; semana: number; hoy: number }[];
   tendencia: { dias: string[]; valores: number[] };
 }
@@ -964,15 +985,23 @@ function contesto(v: unknown): string {
 
 export async function analisisSeguimiento(): Promise<DatosSeguimiento> {
   const ctx = await requerirContexto();
-  const [incs, segs] = await Promise.all([
-    leerTodo<FilaIncSeg>(
-      (a, b) => ctx.op.from(TABLAS.incidencias).select(COLUMNAS_SEG_INC.map(col).join(',')).order('id').range(a, b).returns<FilaIncSeg[]>(),
-      'Leer INCIDENCIAS'
-    ),
+  const leerIncs = (columnas: readonly string[]) => leerTodo<FilaIncSeg>(
+    (a, b) => ctx.op.from(TABLAS.incidencias).select(columnas.map(col).join(',')).order('id').range(a, b).returns<FilaIncSeg[]>(),
+    'Leer INCIDENCIAS'
+  );
+  let cronometroDisponible = true;
+  const [incs, segs, tipos] = await Promise.all([
+    leerIncs([...COLUMNAS_SEG_INC, ...COLUMNAS_SEG_AREA]).catch((e: unknown) => {
+      // Sin supabase/reglas_transferencia.sql todavía: se omite la comparativa por área.
+      if ((e as { detalle?: { code?: string } })?.detalle?.code !== '42703') throw e;
+      cronometroDisponible = false;
+      return leerIncs(COLUMNAS_SEG_INC);
+    }),
     leerTodo<Pick<FilaSeguimiento, 'id_incidencia' | 'fecha_hora' | 'coordinador' | 'fecha_limite'>>(
       (a, b) => ctx.op.from(TABLAS.seguimientos).select('id_incidencia,fecha_hora,coordinador,fecha_limite').order('fecha_hora').range(a, b),
       'Leer SEGUIMIENTOS'
-    )
+    ),
+    listarTiposIncidencia().catch(() => [])
   ]);
   const ahora = Date.now();
   const estadoDe = (x: FilaIncSeg) =>
@@ -1038,6 +1067,46 @@ export async function analisisSeguimiento(): Promise<DatosSeguimiento> {
     if (area) areas.push(area);
   }
 
+  // Tiempo de respuesta por área transferida: transferida_en -> atendida_area_en.
+  const metaDeTipo = new Map<string, { area: string | null; meta: number }>();
+  for (const t of tipos) {
+    if (!t.metaRespuestaAreaMinutos) continue;
+    for (const k of [claveTexto(t.descripcion), claveTexto(t.codigo)]) {
+      metaDeTipo.set(k, { area: t.areaTransferenciaAuto, meta: t.metaRespuestaAreaMinutos });
+    }
+  }
+  const porAreaResp = new Map<string, { area: string; tiempos: number[]; esperas: number[]; conMeta: number; dentroMeta: number }>();
+  for (const x of incs) {
+    const area = x.area_escalamiento?.trim();
+    const inicio = x.transferida_en ? Date.parse(x.transferida_en) : NaN;
+    if (!area || Number.isNaN(inicio)) continue;
+    const k = claveTexto(area);
+    const r = porAreaResp.get(k) ?? { area, tiempos: [], esperas: [], conMeta: 0, dentroMeta: 0 };
+    const fin = x.atendida_area_en ? Date.parse(x.atendida_area_en) : NaN;
+    if (!Number.isNaN(fin)) {
+      const min = (fin - inicio) / 60_000;
+      if (min < 0 || min > 60 * 24 * 60) continue;
+      r.tiempos.push(min);
+      const regla = metaDeTipo.get(claveTexto(x['INCIDENCIA']));
+      if (regla && (!regla.area || claveTexto(regla.area) === k)) {
+        r.conMeta += 1;
+        if (min <= regla.meta) r.dentroMeta += 1;
+      }
+    } else if (estadoDe(x) === 'abierta') {
+      r.esperas.push(Math.max(0, (ahora - inicio) / 60_000));
+    } else continue;
+    porAreaResp.set(k, r);
+  }
+  const respuestas = [...porAreaResp.values()].map<RespuestaArea>((r) => {
+    const e = estadistica(r.tiempos);
+    return {
+      area: r.area, atendidas: e.muestras, promedioMin: e.promedioMin, medianaMin: e.medianaMin,
+      esperando: r.esperas.length, esperaMaximaMin: r.esperas.length ? Math.max(...r.esperas) : null,
+      conMeta: r.conMeta, dentroMeta: r.dentroMeta
+    };
+  }).sort((a, b) => (b.promedioMin ?? -1) - (a.promedioMin ?? -1) || b.esperando - a.esperando);
+  const todosTiempos = [...porAreaResp.values()].flatMap((r) => r.tiempos);
+
   // Carga por coordinador y tendencia diaria (14 días).
   const hoy = partesFecha(new Date(ahora));
   const claveDia = (t: number) => {
@@ -1092,6 +1161,13 @@ export async function analisisSeguimiento(): Promise<DatosSeguimiento> {
       abiertas: trans.abiertas,
       cerradas: trans.cerradas,
       porArea: contar(areas, 10)
+    },
+    respuestaArea: {
+      disponible: cronometroDisponible,
+      areas: respuestas.slice(0, 15),
+      promedioGlobalMin: estadistica(todosTiempos).promedioMin,
+      atendidas: todosTiempos.length,
+      esperando: respuestas.reduce((s, r) => s + r.esperando, 0)
     },
     coordinadores: [...coord.values()].sort((a, b) => b.mes - a.mes).slice(0, 12),
     tendencia: { dias: dias.map((d) => `${d.slice(8)}/${d.slice(5, 7)}`), valores: tendencia }

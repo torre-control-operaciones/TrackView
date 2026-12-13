@@ -14,17 +14,35 @@ import { registrarEventoBitacora } from './bitacora.service';
 import { registrarCambio } from './auditoria.service';
 import { resumenCambios } from './auditoria-formato';
 import { CACHE, invalidarCache, medir } from './cache';
-import { calcularProximoSeguimiento, listarTiposIncidencia } from './catalogos.service';
+import { buscarTipoIncidencia, calcularProximoSeguimiento, listarTiposIncidencia } from './catalogos.service';
 import { esSinSeguimiento } from './catalogos-reglas';
+import { mismaArea } from './transferencia-reglas';
+
+/** Columna aún no creada (falta ejecutar supabase/reglas_transferencia.sql). */
+function faltaColumnaTransferencia(e: { code?: string; message?: string } | null): boolean {
+  return !!e && (e.code === 'PGRST204' || e.code === '42703') && /transferida_en|atendida_area_en/.test(e.message ?? '');
+}
 
 const claveTipo = (v: unknown) =>
   String(v ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
 
-/** Claves (descripción y código) de los tipos marcados "sin tiempo de seguimiento (solo registro)". */
-async function clavesTiposSoloRegistro(): Promise<Set<string>> {
+/**
+ * Índices del catálogo de tipos por clave (descripción y código):
+ * - soloRegistro: tipos "sin tiempo de seguimiento (solo registro)".
+ * - reglaArea: área destino y meta de respuesta del área (Reglas de transferencia).
+ */
+async function indiceTipos() {
   const tipos = await listarTiposIncidencia().catch(() => []);
-  return new Set(tipos.filter((t) => esSinSeguimiento(t.tiempoSeguimientoMinutos))
-    .flatMap((t) => [claveTipo(t.descripcion), claveTipo(t.codigo)]));
+  const soloRegistro = new Set<string>();
+  const reglaArea = new Map<string, { area: string | null; meta: number | null }>();
+  for (const t of tipos) {
+    const claves = [claveTipo(t.descripcion), claveTipo(t.codigo)];
+    if (esSinSeguimiento(t.tiempoSeguimientoMinutos)) claves.forEach((k) => soloRegistro.add(k));
+    if (t.metaRespuestaAreaMinutos) {
+      claves.forEach((k) => reglaArea.set(k, { area: t.areaTransferenciaAuto, meta: t.metaRespuestaAreaMinutos }));
+    }
+  }
+  return { soloRegistro, reglaArea };
 }
 
 /**
@@ -34,9 +52,12 @@ async function clavesTiposSoloRegistro(): Promise<Set<string>> {
  *   INCIDENCIAS."REMOLQUE 1/2" -> REMOLQUES."ECO"             (Flota)
  */
 export async function cruzarIncidencias(lista: Incidencia[], ahora = new Date()): Promise<IncidenciaCruzada[]> {
-  const [ops, flota, soloRegistro] = await Promise.all([cargarIndiceOperadores(), cargarIndiceFlota(), clavesTiposSoloRegistro()]);
+  const [ops, flota, tipos] = await Promise.all([cargarIndiceOperadores(), cargarIndiceFlota(), indiceTipos()]);
   return lista.map((base) => {
-    const i = { ...base, soloRegistro: soloRegistro.has(claveTipo(base.tipo)) };
+    const regla = tipos.reglaArea.get(claveTipo(base.tipo));
+    // La meta aplica al área destino de la regla (o a cualquier área si la regla no fija una).
+    const meta = regla && (!regla.area || mismaArea(regla.area, base.areaEscalamiento)) ? regla.meta : null;
+    const i = { ...base, soloRegistro: tipos.soloRegistro.has(claveTipo(base.tipo)), metaRespuestaAreaMin: meta };
     return {
       ...i,
       estadoVisual: estadoVisual(i),
@@ -75,14 +96,19 @@ const COLUMNAS_LISTA = [
 const SELECT_LISTA = COLUMNAS_LISTA.map(col).join(',');
 /** Con estado_operativo (estado "Cerrada" elegido en el panel SEGUIMIENTO). */
 const SELECT_LISTA_ESTADO = `${SELECT_LISTA},estado_operativo`;
+/** Con el cronómetro del área (supabase/reglas_transferencia.sql). */
+const SELECT_LISTA_COMPLETA = `${SELECT_LISTA_ESTADO},transferida_en,atendida_area_en`;
+type NivelSelect = 'completa' | 'estado' | 'base';
+const SELECTS: Record<NivelSelect, string> = { completa: SELECT_LISTA_COMPLETA, estado: SELECT_LISTA_ESTADO, base: SELECT_LISTA };
 
 /**
  * Consulta base con filtros que PostgREST puede resolver en la base.
  * El estatus se compara sin importar mayúsculas; además, el estado operativo
  * "Cerrada" cuenta como cerrada (se descarta de las abiertas en memoria).
  */
-function consultaIncidencias(ctx: Contexto, f: FiltrosIncidencias, conEstado: boolean) {
-  let q = ctx.op.from(TABLAS.incidencias).select(conEstado ? SELECT_LISTA_ESTADO : SELECT_LISTA);
+function consultaIncidencias(ctx: Contexto, f: FiltrosIncidencias, nivel: NivelSelect) {
+  const conEstado = nivel !== 'base';
+  let q = ctx.op.from(TABLAS.incidencias).select(SELECTS[nivel]);
   if (f.estatus === 'abierta') q = q.ilike('estatus', 'abierta');
   else if (f.estatus === 'cancelada') q = q.ilike('estatus', 'cancelad*');
   else if (f.estatus === 'cerrada') {
@@ -109,13 +135,15 @@ export async function listarIncidencias(filtros: FiltrosIncidencias = {}): Promi
 async function leerIncidencias(filtros: FiltrosIncidencias): Promise<IncidenciaCruzada[]> {
   const ctx = await requerirContexto();
   const limite = Math.min(Math.max(filtros.limite ?? 500, 1), 5000);
-  const leer = (conEstado: boolean) => consultaIncidencias(ctx, filtros, conEstado)
+  const leer = (nivel: NivelSelect) => consultaIncidencias(ctx, filtros, nivel)
     .order('creado_en', { ascending: false, nullsFirst: false })
     .limit(limite)
     .returns<FilaIncidencia[]>();
-  let r = await leer(true);
-  // estado_operativo solo existe tras supabase/administrar_y_reglas_tiempo.sql.
-  if (r.error?.code === '42703') r = await leer(false);
+  let r = await leer('completa');
+  // transferida_en / atendida_area_en: supabase/reglas_transferencia.sql;
+  // estado_operativo: supabase/administrar_y_reglas_tiempo.sql.
+  if (r.error?.code === '42703') r = await leer('estado');
+  if (r.error?.code === '42703') r = await leer('base');
   const filas = verificar(r, 'Leer INCIDENCIAS') ?? [];
 
   let lista = await cruzarIncidencias(filas.map(aIncidencia));
@@ -196,8 +224,16 @@ export async function crearIncidencia(datos: NuevaIncidencia): Promise<Incidenci
 
   const operador = (await cargarIndiceOperadores()).porClave.get(claveEmpleado(datos.noEmpleado));
   const estatus = datos.estatus ?? 'abierta';
+  // Reglas de transferencia: el tipo se asigna solo a su área destino y arranca el cronómetro del área.
+  const tipoCatalogo = await buscarTipoIncidencia(datos.tipo);
+  const transferir = estatus === 'abierta' && !datos.areaEscalamiento?.trim()
+    && !!tipoCatalogo?.transferenciaAutomatica && !!tipoCatalogo.areaTransferenciaAuto;
+  const ahora = new Date().toISOString();
   const fila = aFilaIncidencia({
     ...datos,
+    // Área capturada a mano o asignada por la regla: en ambos casos inicia el cronómetro del área.
+    ...(transferir ? { areaEscalamiento: tipoCatalogo!.areaTransferenciaAuto } : {}),
+    ...(transferir || (datos.areaEscalamiento?.trim() && estatus === 'abierta') ? { transferidaEn: ahora } : {}),
     noEmpleado: operador?.noEmpleado ?? datos.noEmpleado,
     operador: datos.operador ?? operador?.nombre ?? null,
     unidad: await ecoCanonico(datos.unidad, 'unidad'),
@@ -209,10 +245,14 @@ export async function crearIncidencia(datos: NuevaIncidencia): Promise<Incidenci
     proximoSeguimiento: estatus === 'abierta' ? await calcularProximoSeguimiento(datos.tipo) : null
   });
 
-  const creada = verificar(
-    await ctx.op.from(TABLAS.incidencias).insert(fila).select('*').single(),
-    'Registrar incidencia'
-  ) as FilaIncidencia;
+  let alta = await ctx.op.from(TABLAS.incidencias).insert(fila).select('*').single();
+  if (faltaColumnaTransferencia(alta.error)) {
+    // Sin supabase/reglas_transferencia.sql: se asigna el área, sin cronómetro.
+    console.error('[incidencias] Falta ejecutar supabase/reglas_transferencia.sql: se registra sin transferida_en.');
+    delete (fila as Record<string, unknown>).transferida_en;
+    alta = await ctx.op.from(TABLAS.incidencias).insert(fila).select('*').single();
+  }
+  const creada = verificar(alta, 'Registrar incidencia') as FilaIncidencia;
   const [incidencia] = await cruzarIncidencias([aIncidencia(creada)]);
 
   await registrarEventoBitacora({
@@ -229,8 +269,12 @@ export async function crearIncidencia(datos: NuevaIncidencia): Promise<Incidenci
 
   await registrarCambio('incidencia_creada',
     [`Alta de incidencia ${incidencia.folio ?? ''}`.trim(), incidencia.tipo, incidencia.operador && `operador ${incidencia.operador}`,
-      incidencia.unidad && `unidad ${incidencia.unidad}`].filter(Boolean).join(' · '),
-    { tabla: TABLAS.incidencias, registroId: incidencia.id, datos: { folio: incidencia.folio, tipo: incidencia.tipo } });
+      incidencia.unidad && `unidad ${incidencia.unidad}`,
+      transferir && `transferida automáticamente al área ${incidencia.areaEscalamiento}`].filter(Boolean).join(' · '),
+    {
+      tabla: TABLAS.incidencias, registroId: incidencia.id,
+      datos: { folio: incidencia.folio, tipo: incidencia.tipo, ...(transferir ? { transferencia_automatica: incidencia.areaEscalamiento } : {}) }
+    });
 
   invalidarCache(CACHE.operacion);
   return incidencia;
@@ -247,10 +291,22 @@ export async function actualizarIncidencia(id: string, cambios: DatosIncidencia)
   });
   if (!Object.keys(fila).length) throw new ErrorServicio('DATOS_INVALIDOS', 'No hay cambios que guardar.');
 
-  // Valores previos: solo para describir el cambio en el Historial de cambios.
+  // Valores previos: describen el cambio en el Historial y deciden el cronómetro del área.
   const previa = (await ctx.op.from(TABLAS.incidencias).select('*').eq('id', id).maybeSingle()).data as Record<string, unknown> | null;
+  const ahora = new Date().toISOString();
+  const cronometro: Record<string, unknown> = {};
+  if (previa && 'transferida_en' in previa) {
+    const nuevaArea = cambios.areaEscalamiento?.trim();
+    if (nuevaArea && !mismaArea(nuevaArea, previa.area_escalamiento as string | null)) {
+      // Transferencia a otra área: el cronómetro vuelve a empezar.
+      Object.assign(cronometro, { transferida_en: ahora, atendida_area_en: null });
+    } else if (fila.estatus === 'cerrada' && previa.transferida_en && !previa.atendida_area_en) {
+      // El cierre detiene el cronómetro del área.
+      cronometro.atendida_area_en = ahora;
+    }
+  }
   const data = verificar(
-    await ctx.op.from(TABLAS.incidencias).update(fila).eq('id', id).select('*'),
+    await ctx.op.from(TABLAS.incidencias).update({ ...fila, ...cronometro }).eq('id', id).select('*'),
     `Actualizar incidencia ${id}`
   ) as FilaIncidencia[];
   if (!data.length) throw new ErrorServicio('NO_ENCONTRADO', `No existe la incidencia ${id} o no tienes acceso.`);

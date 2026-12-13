@@ -14,6 +14,10 @@ import {
   CATALOGO_ESTADOS, MINUTOS_SEGUIMIENTO_MAXIMO, SEVERIDADES, type EstadoIncidencia, type TipoIncidencia
 } from './catalogos-reglas';
 import { NOMBRE_ROL, ROLES_USUARIO, type RolUsuario } from './admin-reglas';
+import { AREAS_TRANSFERENCIA_BASE, mismaArea, unirAreas } from './transferencia-reglas';
+
+/** Mismos valores por defecto que catalogos.service (listarOpciones) si el catálogo está vacío. */
+const AREAS_POR_DEFECTO = ['Mantenimiento', 'Operaciones', 'Capacitadores', 'Gestor', 'Seguridad'];
 
 /**
  * Módulo "Administrar": usuarios ("PERFILES" + Supabase Auth), matriz de
@@ -441,6 +445,76 @@ export async function eliminarTipoIncidencia(codigo: string): Promise<void> {
   });
   const r = await cliente.from(TABLAS.catOpciones).delete().eq('catalogo', CATALOGO_ESTADOS).eq('tipo_codigo', codigo);
   if (r.error && !faltaColumna(r.error, 'tipo_codigo')) console.error('[admin] Estados del tipo:', r.error.message);
+  invalidarCache(CACHE.operacion);
+}
+
+/* ───────────────────── Reglas de transferencia ───────────────────── */
+
+export interface DatosReglaTransferencia {
+  transferenciaAutomatica: boolean;
+  /** Área destino (INCIDENCIAS.area_escalamiento). Obligatoria si la regla está activa. */
+  areaDestino: string | null;
+  /** Meta informativa de atención del área, en minutos (null = sin meta). */
+  metaMinutos: number | null;
+}
+
+const MENSAJE_SQL_TRANSFERENCIA = 'Falta ejecutar supabase/reglas_transferencia.sql en la base de Operación.';
+
+/** Áreas válidas: catálogo areas_escalamiento + áreas base (SIS, SODISA, Tráfico…). */
+export async function listarAreasTransferencia(): Promise<string[]> {
+  await contextoAdmin();
+  const { data } = await admin().from(TABLAS.catOpciones).select('*').eq('catalogo', 'areas_escalamiento');
+  const configuradas = ((data ?? []) as Record<string, unknown>[])
+    .filter((f) => f.activo !== false).map((f) => String(f.valor ?? ''));
+  const enReglas = (await leerTipos()).map((t) => t.areaTransferenciaAuto);
+  return unirAreas(AREAS_TRANSFERENCIA_BASE, configuradas, enReglas, AREAS_POR_DEFECTO);
+}
+
+/** Tipos de incidencia con su regla de transferencia (pestaña Reglas de transferencia). */
+export async function listarReglasTransferencia(): Promise<TipoIncidencia[]> {
+  await contextoAdmin();
+  return (await leerTipos()).sort((a, b) => a.descripcion.localeCompare(b.descripcion, 'es'));
+}
+
+export async function guardarReglaTransferencia(codigo: string, d: DatosReglaTransferencia): Promise<void> {
+  await contextoAdmin();
+  const activa = d?.transferenciaAutomatica === true;
+  const areaTexto = typeof d?.areaDestino === 'string' ? d.areaDestino.trim().replace(/\s+/g, ' ') : '';
+  let area: string | null = null;
+  if (areaTexto) {
+    area = (await listarAreasTransferencia()).find((a) => mismaArea(a, areaTexto)) ?? null;
+    if (!area) throw new ErrorServicio('DATOS_INVALIDOS', 'Selecciona un área destino de la lista.');
+  }
+  if (activa && !area) throw new ErrorServicio('DATOS_INVALIDOS', 'Para activar la transferencia automática elige el área destino.');
+  let meta: number | null = null;
+  if (d?.metaMinutos !== null && d?.metaMinutos !== undefined && String(d.metaMinutos) !== '') {
+    meta = Math.round(Number(d.metaMinutos));
+    if (!Number.isFinite(meta) || meta < 1 || meta > MINUTOS_SEGUIMIENTO_MAXIMO) {
+      throw new ErrorServicio('DATOS_INVALIDOS', `La meta de respuesta debe estar entre 1 minuto y ${MINUTOS_SEGUIMIENTO_MAXIMO / 1440} días.`);
+    }
+  }
+
+  const previo = (await leerTipos()).find((t) => t.codigo === codigo);
+  if (!previo) throw new ErrorServicio('NO_ENCONTRADO', 'El tipo de incidencia no existe.');
+  const fila = { transferencia_automatica: activa, area_transferencia_auto: area, meta_respuesta_area_minutos: meta };
+  const r = await admin().from(TABLAS.catTiposIncidencia).update(fila).eq('codigo', codigo);
+  if (['transferencia_automatica', 'area_transferencia_auto', 'meta_respuesta_area_minutos'].some((c) => faltaColumna(r.error, c))) {
+    throw new ErrorServicio('DATOS_INVALIDOS', MENSAJE_SQL_TRANSFERENCIA);
+  }
+  verificar(r, 'Guardar regla de transferencia');
+
+  const legible = (t: { activa: boolean; area: string | null; meta: number | null }) => ({
+    transferencia_automatica: t.activa ? 'activa' : 'inactiva',
+    area_destino: t.area ?? '—',
+    meta_de_respuesta: t.meta ? textoRegla(t.meta) : 'sin meta'
+  });
+  const cambios = resumenCambios(
+    legible({ activa: previo.transferenciaAutomatica, area: previo.areaTransferenciaAuto, meta: previo.metaRespuestaAreaMinutos }),
+    legible({ activa, area, meta })
+  );
+  await registrarCambio('regla_transferencia',
+    `Regla de transferencia de “${previo.descripcion}”${cambios ? ` — ${cambios}` : ' — sin cambios de valor'}`,
+    { tabla: TABLAS.catTiposIncidencia, registroId: codigo, datos: { codigo, ...fila } });
   invalidarCache(CACHE.operacion);
 }
 

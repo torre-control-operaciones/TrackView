@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 import { Pildora, tonoAlerta } from '@/components/centro-control/Pildoras';
 import { PanelSeguimiento } from '@/components/centro-control/PanelSeguimiento';
+import { CajaTiempoArea } from '@/components/centro-control/TiempoArea';
 import { fechaHoraCompletaOperacion } from '@/lib/utils/formato';
 import type { TipoAlerta } from '@/lib/types/dominio';
 import { tonoEstadoModulo, type IncidenciaModulo } from './estado';
@@ -216,6 +217,7 @@ export function DetalleIncidenciaModulo({ incidencia: i, vencidas, puedeEditar, 
           <Settings className="size-4 shrink-0" strokeWidth={1.75} aria-hidden />
           {i.areaEscalamiento ? `Área asignada: ${i.areaEscalamiento}` : 'Sin área asignada'}
         </p>
+        <CajaTiempoArea incidencia={i} className="mt-2" />
 
         <TiempoSeguimiento i={i} />
         <Siniestro i={i} />

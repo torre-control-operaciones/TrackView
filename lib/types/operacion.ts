@@ -37,6 +37,10 @@ export interface FilaIncidencia {
   ultimo_seguimiento_texto: string | null;
   /** Estado elegido en el panel SEGUIMIENTO (supabase/administrar_y_reglas_tiempo.sql). */
   estado_operativo?: string | null;
+  /** Momento de la transferencia al área (supabase/reglas_transferencia.sql). */
+  transferida_en?: string | null;
+  /** Momento en que el área registró su atención o se cerró la incidencia. */
+  atendida_area_en?: string | null;
 }
 
 export interface FilaSeguimiento {

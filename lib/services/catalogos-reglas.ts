@@ -13,6 +13,12 @@ export interface TipoIncidencia {
    * 0 = sin tiempo de seguimiento (solo registro informativo, sin SLA).
    */
   tiempoSeguimientoMinutos: number;
+  /** cat_tipos_incidencia.transferencia_automatica: al registrarse se asigna sola a su área destino. */
+  transferenciaAutomatica: boolean;
+  /** cat_tipos_incidencia.area_transferencia_auto (área destino de la transferencia automática). */
+  areaTransferenciaAuto: string | null;
+  /** cat_tipos_incidencia.meta_respuesta_area_minutos (meta informativa de atención del área). */
+  metaRespuestaAreaMinutos: number | null;
 }
 
 /** Estado de incidencia (cat_opciones, catalogo = 'estados_incidencia'). */

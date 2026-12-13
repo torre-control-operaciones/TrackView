@@ -11,6 +11,7 @@ import { valorLegible } from './auditoria-formato';
 import { CACHE, invalidarCache } from './cache';
 import { calcularProximoSeguimiento, estadosParaTipo, minutosSeguimientoDe } from './catalogos.service';
 import { esCerrada } from './reglas';
+import { textoDuracion } from './transferencia-reglas';
 
 /** La incidencia ya no tiene reloj de seguimiento: estatus o estado operativo "Cerrada", o cancelada. */
 function incidenciaFinalizada(estatusFila: unknown, estadoOperativo: unknown): boolean {
@@ -67,6 +68,12 @@ export interface NuevoSeguimiento {
    */
   noSiniestro?: string | null;
   ajustador?: string | null;
+  /**
+   * El área destino (area_escalamiento) registra su atención: detiene el
+   * cronómetro iniciado en INCIDENCIAS.transferida_en (guarda atendida_area_en).
+   * El cierre de la incidencia también lo detiene.
+   */
+  atencionArea?: boolean;
 }
 
 const vacio = (v: unknown) => v === null || v === undefined || String(v).trim() === '';
@@ -92,7 +99,7 @@ export async function registrarSeguimiento(datos: NuevoSeguimiento): Promise<Seg
   const incidencia = verificar(
     await ctx.op.from(TABLAS.incidencias).select('*').eq('id', datos.idIncidencia).maybeSingle(),
     'Leer incidencia'
-  ) as Pick<FilaIncidencia, 'id' | 'folio' | 'INCIDENCIA' | 'NO. EMPLEADO' | 'UNIDAD' | 'viaje_codigo' | 'estatus' | 'NO. DE SINIESTRO' | 'AJUSTADOR' | 'estado_operativo'> | null;
+  ) as Pick<FilaIncidencia, 'id' | 'folio' | 'INCIDENCIA' | 'NO. EMPLEADO' | 'UNIDAD' | 'viaje_codigo' | 'estatus' | 'NO. DE SINIESTRO' | 'AJUSTADOR' | 'estado_operativo' | 'area_escalamiento' | 'transferida_en' | 'atendida_area_en'> | null;
   if (!incidencia) throw new ErrorServicio('NO_ENCONTRADO', 'La incidencia no existe.');
 
   // Estado operativo: debe existir (activo) en el catálogo del tipo.
@@ -113,6 +120,22 @@ export async function registrarSeguimiento(datos: NuevoSeguimiento): Promise<Seg
       console.error('[seguimiento] estado_operativo:', r.error.message);
       throw new ErrorServicio('BASE_DE_DATOS', 'No se pudo guardar el estado. Verifica que se ejecutó supabase/administrar_y_reglas_tiempo.sql.');
     }
+  }
+
+  // Atención del área: se guarda una sola vez (el primer registro o el cierre detiene el cronómetro).
+  let respuestaArea: { area: string; minutos: number } | null = null;
+  const inicioArea = incidencia.transferida_en ? Date.parse(incidencia.transferida_en) : NaN;
+  if ((datos.atencionArea === true || cierra) && !Number.isNaN(inicioArea) && !incidencia.atendida_area_en && incidencia.area_escalamiento?.trim()) {
+    const fin = new Date(Math.max(fechaHora.getTime(), inicioArea));
+    const r = await ctx.op.from(TABLAS.incidencias).update({ atendida_area_en: fin.toISOString() })
+      .eq('id', incidencia.id).is('atendida_area_en', null).select('id');
+    if (r.error) {
+      console.error('[seguimiento] atendida_area_en:', r.error.message);
+      throw new ErrorServicio('BASE_DE_DATOS', 'No se pudo registrar la atención del área. Verifica que se ejecutó supabase/reglas_transferencia.sql.');
+    }
+    if (r.data?.length) respuestaArea = { area: incidencia.area_escalamiento.trim(), minutos: (fin.getTime() - inicioArea) / 60_000 };
+  } else if (datos.atencionArea === true && Number.isNaN(inicioArea)) {
+    throw new ErrorServicio('DATOS_INVALIDOS', 'La incidencia no está transferida a un área.');
   }
 
   // No. de siniestro y ajustador: se escriben una sola vez (solo si la columna está vacía).
@@ -136,8 +159,8 @@ export async function registrarSeguimiento(datos: NuevoSeguimiento): Promise<Seg
     id_incidencia: String(incidencia.id),
     fecha_hora: fechaHora.toISOString(),
     coordinador: datos.coordinador?.trim() || ctx.sesion.nombre,
-    // El estado elegido queda también en el historial.
-    siguiente_paso: estado ? `[${estado}] ${paso}` : paso,
+    // El estado elegido (y la atención del área) quedan también en el historial.
+    siguiente_paso: `${estado ? `[${estado}] ` : ''}${paso}${respuestaArea ? `\n— Atención del área ${respuestaArea.area} registrada (${textoDuracion(respuestaArea.minutos)} desde la transferencia)` : ''}`,
     // Hora límite automática: fecha del seguimiento + regla del tipo de incidencia.
     // Cerrada: sin fecha límite (el trigger deja proximo_seguimiento en null).
     fecha_limite: detener ? null : await calcularProximoSeguimiento(incidencia['INCIDENCIA'], fechaHora)
@@ -161,10 +184,13 @@ export async function registrarSeguimiento(datos: NuevoSeguimiento): Promise<Seg
   await registrarCambio(cierra ? 'incidencia_cerrada' : 'seguimiento_registrado',
     cierra
       ? `Se cerró la incidencia ${nombreInc} — “${valorLegible(paso)}”`
-      : `Seguimiento a la incidencia ${nombreInc}${estado ? ` · estado ${estado}` : ''}${reabre ? ' (reabierta)' : ''}: “${valorLegible(paso)}”`,
+      : `Seguimiento a la incidencia ${nombreInc}${estado ? ` · estado ${estado}` : ''}${reabre ? ' (reabierta)' : ''}${respuestaArea ? ` · atención del área ${respuestaArea.area} en ${textoDuracion(respuestaArea.minutos)}` : ''}: “${valorLegible(paso)}”`,
     {
       tabla: TABLAS.seguimientos, registroId: creado.id,
-      datos: { folio: incidencia.folio, incidencia_id: String(incidencia.id), estado, siniestro_registrado: !!aseguradora['NO. DE SINIESTRO'] }
+      datos: {
+        folio: incidencia.folio, incidencia_id: String(incidencia.id), estado, siniestro_registrado: !!aseguradora['NO. DE SINIESTRO'],
+        ...(respuestaArea ? { area_atendio: respuestaArea.area, minutos_respuesta_area: Math.round(respuestaArea.minutos) } : {})
+      }
     });
 
   invalidarCache(CACHE.operacion);
@@ -180,6 +206,8 @@ export interface OpcionesSeguimiento {
   reglaMinutos: number;
   /** Estatus o estado "Cerrada" (o cancelada): el seguimiento ya no tiene reloj. */
   finalizada: boolean;
+  /** Cronómetro del área destino (null si la incidencia no se transfirió o falta la columna). */
+  transferencia: { area: string; transferidaEn: string; atendidaAreaEn: string | null } | null;
 }
 
 /** Datos del formulario del panel SEGUIMIENTO: estados por tipo y regla de tiempo. */
@@ -194,5 +222,12 @@ export async function opcionesSeguimiento(idIncidencia: string): Promise<Opcione
   const tipo = fila['INCIDENCIA'] ?? null;
   const [estados, minutos] = await Promise.all([estadosParaTipo(tipo), minutosSeguimientoDe(tipo)]);
   const actual = typeof fila.estado_operativo === 'string' && fila.estado_operativo.trim() ? fila.estado_operativo.trim() : null;
-  return { estados, estadoActual: actual, reglaMinutos: minutos, finalizada: incidenciaFinalizada(fila.estatus, fila.estado_operativo) };
+  const area = typeof fila.area_escalamiento === 'string' ? fila.area_escalamiento.trim() : '';
+  const transferencia = area && typeof fila.transferida_en === 'string' && fila.transferida_en
+    ? { area, transferidaEn: fila.transferida_en, atendidaAreaEn: typeof fila.atendida_area_en === 'string' ? fila.atendida_area_en : null }
+    : null;
+  return {
+    estados, estadoActual: actual, reglaMinutos: minutos,
+    finalizada: incidenciaFinalizada(fila.estatus, fila.estado_operativo), transferencia
+  };
 }

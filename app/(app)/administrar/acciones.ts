@@ -4,7 +4,7 @@ import { revalidatePath } from 'next/cache';
 import {
   ErrorServicio, cambiarEstatusUsuario, crearEstadoIncidencia, crearTipoIncidencia, crearUsuario,
   editarEstadoIncidencia, editarTipoIncidencia, editarUsuario, eliminarEstadoIncidencia, eliminarTipoIncidencia,
-  guardarSecciones, type DatosEstadoIncidencia, type DatosTipoIncidencia, type DatosUsuario
+  guardarReglaTransferencia, guardarSecciones, type DatosEstadoIncidencia, type DatosReglaTransferencia, type DatosTipoIncidencia, type DatosUsuario
 } from '@/lib/services';
 
 /**
@@ -75,4 +75,8 @@ export async function accionEditarEstado(estadoId: string, d: DatosEstadoInciden
 
 export async function accionEliminarEstado(estadoId: string) {
   return ejecutar(async () => eliminarEstadoIncidencia(id(estadoId)));
+}
+
+export async function accionGuardarReglaTransferencia(codigo: string, d: DatosReglaTransferencia) {
+  return ejecutar(async () => guardarReglaTransferencia(id(codigo), d));
 }

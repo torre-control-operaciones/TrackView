@@ -63,7 +63,9 @@ export function aIncidencia(f: FilaIncidencia): Incidencia {
     ultimoSeguimientoTexto: texto(f.ultimo_seguimiento_texto),
     creadoEn: texto(f.creado_en),
     creadoPor: texto(f.creado_por),
-    estadoOperativo: texto(f.estado_operativo)
+    estadoOperativo: texto(f.estado_operativo),
+    transferidaEn: texto(f.transferida_en),
+    atendidaAreaEn: texto(f.atendida_area_en)
   };
 }
 
@@ -91,6 +93,8 @@ export interface DatosIncidencia {
   prioridad?: Prioridad;
   viajeCodigo?: string | null;
   proximoSeguimiento?: string | null;
+  transferidaEn?: string | null;
+  atendidaAreaEn?: string | null;
 }
 
 /** Modelo -> columnas reales. Solo incluye las llaves presentes en `d`. */
@@ -102,7 +106,8 @@ export function aFilaIncidencia(d: DatosIncidencia): Partial<FilaIncidencia> {
     ['reporta', 'REPORTA'], ['comentarios', 'COMENTARIOS'], ['noSiniestro', 'NO. DE SINIESTRO'],
     ['ajustador', 'AJUSTADOR'], ['responsabilidad', 'RESPONSABILIDAD'], ['generoCosto', 'GENERO COSTO'],
     ['estatus', 'estatus'], ['areaEscalamiento', 'area_escalamiento'], ['prioridad', 'prioridad'],
-    ['viajeCodigo', 'viaje_codigo'], ['proximoSeguimiento', 'proximo_seguimiento']
+    ['viajeCodigo', 'viaje_codigo'], ['proximoSeguimiento', 'proximo_seguimiento'],
+    ['transferidaEn', 'transferida_en'], ['atendidaAreaEn', 'atendida_area_en']
   ];
   const fila: Record<string, unknown> = {};
   for (const [k, columna] of m) {

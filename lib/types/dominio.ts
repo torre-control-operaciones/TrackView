@@ -113,6 +113,12 @@ export interface Incidencia {
   soloRegistro?: boolean;
   /** INCIDENCIAS.estado_operativo (estado elegido en el panel SEGUIMIENTO). */
   estadoOperativo?: string | null;
+  /** INCIDENCIAS.transferida_en: inicio del cronómetro de atención del área. */
+  transferidaEn?: string | null;
+  /** INCIDENCIAS.atendida_area_en: el área registró su atención (o se cerró). */
+  atendidaAreaEn?: string | null;
+  /** Meta de respuesta del área según el tipo (solo si el área es la de la regla). */
+  metaRespuestaAreaMin?: number | null;
 }
 
 /** Incidencia con los cruces resueltos (NO. EMPLEADO, UNIDAD, REMOLQUE 1/2). */

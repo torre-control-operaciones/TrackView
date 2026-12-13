@@ -11,6 +11,7 @@ import { TEXTO_SEGUIMIENTO_FINALIZADO, alertaSeguimiento, esCerrada } from '@/li
 import type { Seguimiento } from '@/lib/types/dominio';
 import { Pildora, tonoAlerta, tonoEstado, tonoPrioridad } from './Pildoras';
 import { faltanDatosAseguradora, involucraAseguradora, type IncidenciaCentro } from './tipos';
+import { CajaTiempoArea } from './TiempoArea';
 import { formatearNombreOperador } from '@/lib/utils/nombres';
 
 /**
@@ -30,7 +31,10 @@ export function PanelSeguimiento({ incidencia, puedeEditar, versionDatos, alCerr
   const [errorCarga, setErrorCarga] = useState<string | null>(null);
   const [errorAlta, setErrorAlta] = useState<string | null>(null);
   // Estados del tipo de incidencia y regla de tiempo (cat_tipos_incidencia).
-  const [opciones, setOpciones] = useState<{ estados: string[]; estadoActual: string | null; reglaMinutos: number; finalizada: boolean } | null>(null);
+  const [opciones, setOpciones] = useState<{
+    estados: string[]; estadoActual: string | null; reglaMinutos: number; finalizada: boolean;
+    transferencia: { area: string; transferidaEn: string; atendidaAreaEn: string | null } | null;
+  } | null>(null);
   // Cerrada (estatus o estado elegido): el reloj de seguimiento está detenido.
   const finalizada = incidencia.estatus !== 'abierta' || esCerrada(opciones?.estadoActual) || !!opciones?.finalizada;
   const [guardando, iniciar] = useTransition();
@@ -46,6 +50,14 @@ export function PanelSeguimiento({ incidencia, puedeEditar, versionDatos, alCerr
   const capturarAseguradora = puedeEditar && faltanDatosAseguradora(datos);
   const mostrarAseguradora = involucraAseguradora(datos);
   const idForm = useId();
+  // Cronómetro del área: lo más reciente del servidor (opciones) o lo que trae la incidencia.
+  const transferencia = {
+    areaEscalamiento: opciones?.transferencia?.area ?? incidencia.areaEscalamiento,
+    transferidaEn: opciones ? opciones.transferencia?.transferidaEn ?? null : incidencia.transferidaEn ?? null,
+    atendidaAreaEn: opciones ? opciones.transferencia?.atendidaAreaEn ?? null : incidencia.atendidaAreaEn ?? null,
+    metaRespuestaAreaMin: incidencia.metaRespuestaAreaMin ?? null
+  };
+  const esperaArea = !!transferencia.areaEscalamiento && !!transferencia.transferidaEn && !transferencia.atendidaAreaEn;
   const dialogoRef = useRef<HTMLDivElement>(null);
 
   const cargar = useCallback(async () => {
@@ -94,7 +106,8 @@ export function PanelSeguimiento({ incidencia, puedeEditar, versionDatos, alCerr
         // La hora límite la calcula el servidor con la regla de tiempo del tipo.
         estado: String(f.get('estado') ?? '') || null,
         noSiniestro: noSiniestro || null,
-        ajustador: ajustador || null
+        ajustador: ajustador || null,
+        atencionArea: esperaArea && f.get('atencionArea') === 'on'
       });
       if (!r.ok) { setErrorAlta(r.error); return; }
       if (noSiniestro || ajustador) {
@@ -133,6 +146,7 @@ export function PanelSeguimiento({ incidencia, puedeEditar, versionDatos, alCerr
 
         <div className="flex-1 overflow-y-auto px-5 py-4">
           <Resumen incidencia={incidencia} estadoOperativo={opciones?.estadoActual ?? null} finalizada={finalizada} />
+          <CajaTiempoArea incidencia={transferencia} className="mt-3" />
           {mostrarAseguradora && (
             <SiniestroAseguradora
               noSiniestro={datos.noSiniestro}
@@ -188,6 +202,17 @@ export function PanelSeguimiento({ incidencia, puedeEditar, versionDatos, alCerr
                     <option value="">{opciones.estadoActual ? `Sin cambio (${opciones.estadoActual})` : 'Sin cambio'}</option>
                     {opciones.estados.map((e) => <option key={e} value={e}>{e}</option>)}
                   </select>
+                </label>
+              )}
+              {esperaArea && (
+                <label className="flex items-start gap-2.5 rounded-lg border border-borde bg-superficie px-3 py-2.5 text-[14px]">
+                  <input type="checkbox" name="atencionArea" className="mt-0.5 size-4 shrink-0 accent-[var(--color-marca-500)]" />
+                  <span>
+                    <span className="font-semibold">El área {transferencia.areaEscalamiento} ya atendió</span>
+                    <span className="block text-[12.5px] text-tinta-suave">
+                      Detiene el cronómetro del área y guarda su tiempo de respuesta. Cerrar la incidencia también lo detiene.
+                    </span>
+                  </span>
                 </label>
               )}
               {finalizada ? (

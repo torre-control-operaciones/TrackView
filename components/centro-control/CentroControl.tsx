@@ -8,6 +8,7 @@ import { PRIORIDADES } from '@/lib/types/operacion';
 import type { AlertaSeguimiento } from '@/lib/types/dominio';
 import { Pildora, PildoraAlerta, tonoEstado, tonoPrioridad } from './Pildoras';
 import { DetalleIncidencia } from './DetalleIncidencia';
+import { TiempoAreaCompacto } from './TiempoArea';
 import type { FiltroRapido, IncidenciaCentro } from './tipos';
 import { formatearNombreOperador } from '@/lib/utils/nombres';
 
@@ -266,7 +267,10 @@ export function CentroControl({ incidencias, areas, generadoEn, puedeEditar }: P
                         <td className="whitespace-nowrap px-1">{i.tipo ?? '—'}</td>
                         <td className="whitespace-nowrap px-1">{formatearNombreOperador(i.operador) ?? '—'}</td>
                         <td className="whitespace-nowrap px-1">{i.unidad ?? '—'}</td>
-                        <td className="whitespace-nowrap px-1">{i.areaEscalamiento ?? 'Sin asignar'}</td>
+                        <td className="whitespace-nowrap px-1">
+                          {i.areaEscalamiento ?? 'Sin asignar'}
+                          <TiempoAreaCompacto incidencia={i} ahora={ahora} />
+                        </td>
                         <td className="px-1 text-center"><Pildora tono={tonoPrioridad[i.prioridad]}>{i.prioridad}</Pildora></td>
                         <td className="px-1 text-center"><Pildora tono={tonoEstado[i.estadoVisual]}>{i.estadoVisual}</Pildora></td>
                         <td className="pl-1.5 pr-3 text-center">

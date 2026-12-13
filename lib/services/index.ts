@@ -65,6 +65,7 @@ export {
   listarUsuarios, crearUsuario, editarUsuario, cambiarEstatusUsuario, guardarSecciones,
   crearTipoIncidencia, editarTipoIncidencia, eliminarTipoIncidencia,
   crearEstadoIncidencia, editarEstadoIncidencia, eliminarEstadoIncidencia,
+  listarAreasTransferencia, listarReglasTransferencia, guardarReglaTransferencia, type DatosReglaTransferencia,
   type UsuarioAdmin, type DatosUsuario, type DatosTipoIncidencia, type DatosEstadoIncidencia
 } from './admin.service';
 export { obtenerFicha360 } from './ficha360.service';

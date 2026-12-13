@@ -14,7 +14,7 @@ export type EventoCambio =
   | 'material_prestamo' | 'material_devolucion'
   | 'unidad_creada' | 'unidad_editada' | 'unidad_foto' | 'unidad_documento' | 'exportacion'
   | 'usuario_creado' | 'usuario_editado' | 'usuario_baja' | 'usuario_reactivado' | 'permisos'
-  | 'tipo_creado' | 'tipo_editado' | 'tipo_eliminado'
+  | 'tipo_creado' | 'tipo_editado' | 'tipo_eliminado' | 'regla_transferencia'
   | 'estado_creado' | 'estado_editado' | 'estado_eliminado'
   | 'viaje_creado' | 'viaje_editado'
   | 'otro';
@@ -54,6 +54,7 @@ export const EVENTOS: Record<EventoCambio, DefinicionEvento> = {
   tipo_creado: { modulo: 'Administrar', accion: 'Creación', tono: 'exito', sql: 'INSERT' },
   tipo_editado: { modulo: 'Administrar', accion: 'Edición', tono: 'marca', sql: 'UPDATE' },
   tipo_eliminado: { modulo: 'Administrar', accion: 'Eliminación', tono: 'critico', sql: 'DELETE' },
+  regla_transferencia: { modulo: 'Administrar', accion: 'Regla de transferencia', tono: 'alerta', sql: 'UPDATE' },
   estado_creado: { modulo: 'Administrar', accion: 'Creación', tono: 'exito', sql: 'INSERT' },
   estado_editado: { modulo: 'Administrar', accion: 'Edición', tono: 'marca', sql: 'UPDATE' },
   estado_eliminado: { modulo: 'Administrar', accion: 'Eliminación', tono: 'critico', sql: 'DELETE' },
@@ -83,7 +84,10 @@ const ETIQUETAS: Record<string, string> = {
   'AJUSTADOR': 'ajustador', 'RESPONSABILIDAD': 'responsabilidad', 'GENERO COSTO': '¿generó costo?',
   estatus: 'estatus', area_escalamiento: 'área de escalamiento', prioridad: 'prioridad',
   viaje_codigo: 'viaje', proximo_seguimiento: 'hora límite de seguimiento', estado_operativo: 'estado',
-  folio: 'folio',
+  folio: 'folio', transferida_en: 'transferida al área', atendida_area_en: 'atendida por el área',
+  // Reglas de transferencia (cat_tipos_incidencia)
+  transferencia_automatica: 'transferencia automática', area_destino: 'área destino', area_transferencia_auto: 'área destino',
+  meta_de_respuesta: 'meta de respuesta del área', meta_respuesta_area_minutos: 'meta de respuesta del área',
   // SEGUIMIENTOS
   coordinador: 'coordinador', siguiente_paso: 'seguimiento', fecha_limite: 'fecha límite', fecha_hora: 'fecha y hora',
   // OPERADORES

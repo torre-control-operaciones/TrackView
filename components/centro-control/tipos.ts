@@ -28,6 +28,10 @@ export interface IncidenciaCentro {
   generoCosto: string | null;
   /** Tipo sin tiempo de seguimiento: solo registro, sin SLA (nunca vence). */
   soloRegistro?: boolean;
+  /** Cronómetro del área destino (INCIDENCIAS.transferida_en / atendida_area_en). */
+  transferidaEn?: string | null;
+  atendidaAreaEn?: string | null;
+  metaRespuestaAreaMin?: number | null;
 }
 
 const TIPOS_CON_ASEGURADORA = ['PERCANCE', 'ROBO', 'ATROPELL', 'SINIESTRO', 'CHOQUE', 'COLISION', 'VOLCADURA', 'ASEGURADORA'];
@@ -68,6 +72,9 @@ export function aIncidenciaCentro(i: IncidenciaCruzada): IncidenciaCentro {
     ajustador: i.ajustador,
     responsabilidad: i.responsabilidad,
     generoCosto: i.generoCosto,
-    soloRegistro: i.soloRegistro ?? false
+    soloRegistro: i.soloRegistro ?? false,
+    transferidaEn: i.transferidaEn ?? null,
+    atendidaAreaEn: i.atendidaAreaEn ?? null,
+    metaRespuestaAreaMin: i.metaRespuestaAreaMin ?? null
   };
 }
