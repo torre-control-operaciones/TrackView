@@ -17,7 +17,8 @@ import 'server-only';
 interface Proveedor {
   nombre: string;
   url: string;
-  variable: string;
+  /** Variables de entorno aceptadas para la llave (la primera con valor gana). */
+  variables: string[];
   modelos: () => string[];
 }
 
@@ -25,20 +26,25 @@ const PROVEEDORES: Proveedor[] = [
   {
     nombre: 'Hugging Face',
     url: 'https://router.huggingface.co/v1/chat/completions',
-    variable: 'HF_TOKEN',
+    variables: ['HF_TOKEN', 'HUGGINGFACE_API_KEY', 'HF_API_KEY'],
     modelos: () => [...new Set([process.env.HF_MODELO?.trim() || 'Qwen/Qwen2.5-72B-Instruct', 'Qwen/Qwen2.5-72B-Instruct', 'meta-llama/Llama-3.3-70B-Instruct'])]
   },
   {
     nombre: 'Groq',
     url: 'https://api.groq.com/openai/v1/chat/completions',
-    variable: 'GROQ_API_KEY',
-    modelos: () => [process.env.GROQ_MODELO?.trim() || 'llama-3.3-70b-versatile']
+    variables: ['GROQ_API_KEY'],
+    modelos: () => [...new Set([process.env.GROQ_MODELO?.trim() || process.env.GROQ_MODEL?.trim() || 'llama-3.3-70b-versatile', 'llama-3.3-70b-versatile'])]
   },
   {
     nombre: 'Gemini',
     url: 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions',
-    variable: 'GEMINI_API_KEY',
-    modelos: () => [process.env.GEMINI_MODELO?.trim() || 'gemini-2.5-flash']
+    // Mismos nombres que aceptaba la integración anterior con Gemini.
+    variables: ['GEMINI_API_KEY', 'GOOGLE_API_KEY', 'GOOGLE_GENERATIVE_AI_API_KEY', 'GEMINI_KEY'],
+    // Si un nombre de modelo ya no existe (HTTP 404), se prueba el siguiente; los alias "-latest" siempre apuntan al vigente.
+    modelos: () => [...new Set([
+      process.env.GEMINI_MODELO?.trim() || process.env.GEMINI_MODEL?.trim() || 'gemini-2.5-flash',
+      'gemini-2.5-flash', 'gemini-flash-latest', 'gemini-flash-lite-latest'
+    ])]
   }
 ];
 
@@ -106,7 +112,14 @@ Terminología de la operación:
 - MATERIAL: préstamos de equipo al operador (manivelas, extintores, herramienta) Por devolver / Vencido / Devuelto.
 - ESTADIAS: paradas no autorizadas o en zonas de riesgo. VELOCIDADES: exceso crítico es > 120 km/h. CAMARAS: meta de visibilidad 80%.`;
 
-const llave = (p: Proveedor) => process.env[p.variable]?.trim() || null;
+/** Llave del proveedor; se quitan comillas y espacios que a veces se cuelan al pegarla en Vercel. */
+function llave(p: Proveedor): string | null {
+  for (const n of p.variables) {
+    const v = process.env[n]?.trim().replace(/^['"]|['"]$/g, '').trim();
+    if (v) return v;
+  }
+  return null;
+}
 
 /** true si hay al menos un proveedor de modelo configurado. */
 export function modeloHFConfigurado(): boolean {
@@ -119,7 +132,18 @@ export function recortar(texto: string, max: number): string {
   return t.length > max ? `${t.slice(0, max)}\n…(datos recortados por longitud)` : t;
 }
 
-type Intento = { texto: string } | { error: string; status?: number };
+/** Mensaje legible del cuerpo de error del proveedor (nunca incluye la llave). */
+function mensajeError(cuerpo: string): string {
+  try {
+    const j = JSON.parse(cuerpo) as { error?: string | { message?: string; status?: string } } | { error?: unknown }[];
+    const e = Array.isArray(j) ? (j[0] as { error?: { message?: string } })?.error : j.error;
+    const m = typeof e === 'string' ? e : e && typeof e === 'object' ? (e as { message?: string }).message : null;
+    if (m) return m.replace(/\s+/g, ' ').slice(0, 220);
+  } catch { /* no es JSON */ }
+  return cuerpo.replace(/\s+/g, ' ').slice(0, 220);
+}
+
+type Intento = { texto: string } | { error: string; status?: number; detalle?: string };
 
 async function intentar(p: Proveedor, modelo: string, clave: string, mensajes: MensajeModelo[], opciones: OpcionesModelo, ms: number): Promise<Intento> {
   try {
@@ -139,8 +163,8 @@ async function intentar(p: Proveedor, modelo: string, clave: string, mensajes: M
     if (!r.ok) {
       const detalle = (await r.text().catch(() => '')).slice(0, 200);
       console.warn(`[ia/modelo] ${p.nombre} ${modelo} respondió HTTP ${r.status}: ${detalle}`);
-      const motivo = r.status === 401 || r.status === 403 ? `revisa ${p.variable}` : r.status === 402 ? 'crédito gratuito agotado' : r.status === 429 ? 'límite de peticiones' : null;
-      return { error: `HTTP ${r.status}${motivo ? ` (${motivo})` : ''}`, status: r.status };
+      const motivo = r.status === 401 || r.status === 403 ? `llave rechazada: revisa ${p.variables[0]}` : r.status === 402 ? 'crédito gratuito agotado' : r.status === 429 ? 'cuota o límite de peticiones agotado' : r.status === 404 ? 'modelo no disponible' : null;
+      return { error: `HTTP ${r.status}${motivo ? ` (${motivo})` : ''}`, status: r.status, detalle: mensajeError(detalle) };
     }
     const json = (await r.json().catch(() => null)) as { choices?: { message?: { content?: unknown } }[] } | null;
     const texto = json?.choices?.[0]?.message?.content;
@@ -196,4 +220,37 @@ export async function consultarModeloHF(mensajes: MensajeModelo[], opciones: Opc
     }
   }
   return null;
+}
+
+export interface DiagnosticoProveedor {
+  proveedor: string;
+  variable: string;
+  configurado: boolean;
+  ok: boolean;
+  modelo: string | null;
+  mensaje: string;
+}
+
+/**
+ * Prueba cada proveedor con un mensaje mínimo (sin datos operativos) y explica
+ * el motivo exacto si falla: falta la llave, llave rechazada, cuota agotada,
+ * modelo inexistente, tiempo de espera o error de red.
+ */
+export async function diagnosticarModelos(): Promise<DiagnosticoProveedor[]> {
+  return Promise.all(PROVEEDORES.map(async (p): Promise<DiagnosticoProveedor> => {
+    const base = { proveedor: p.nombre, variable: p.variables[0] };
+    const clave = llave(p);
+    if (!clave) return { ...base, configurado: false, ok: false, modelo: null, mensaje: `Falta la variable ${p.variables[0]} en el servidor (Vercel → Settings → Environment Variables) o no se volvió a desplegar.` };
+    const errores: string[] = [];
+    for (const modelo of p.modelos()) {
+      const r = await intentar(p, modelo, clave, [{ role: 'user', content: 'Responde solo: OK' }], { maxTokens: 8, temperatura: 0 }, 15_000);
+      if ('texto' in r) {
+        pausados.delete(p.nombre);
+        return { ...base, configurado: true, ok: true, modelo, mensaje: 'Conexión correcta.' };
+      }
+      errores.push(`${modelo}: ${r.error}${r.detalle ? ` — ${r.detalle}` : ''}`);
+      if (r.status === 401 || r.status === 402 || r.status === 403) break;
+    }
+    return { ...base, configurado: true, ok: false, modelo: null, mensaje: errores.join(' | ') };
+  }));
 }

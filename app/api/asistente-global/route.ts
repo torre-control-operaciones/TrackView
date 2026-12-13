@@ -1,6 +1,7 @@
 import { obtenerSesion } from '@/lib/services';
 import { MAX_LARGO_MENSAJE, MAX_MENSAJES, responderAsistente, type MensajeChat } from '@/lib/services/ia/asistente.service';
 import { dentroDeLimite, mismoOrigen, respuestaError } from '@/lib/services/ia/http';
+import { diagnosticarModelos } from '@/lib/services/ia/modelo-hf';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
@@ -34,5 +35,28 @@ export async function POST(request: Request) {
     return Response.json(r, { headers: { 'Cache-Control': 'no-store' } });
   } catch (e) {
     return respuestaError(e, 'asistente-global', 'No se pudo obtener una respuesta. Intenta de nuevo.');
+  }
+}
+
+/**
+ * GET /api/asistente-global -> diagnóstico de conexión de cada proveedor de IA
+ * (Hugging Face, Groq, Gemini) con el motivo exacto si falla. No envía datos
+ * operativos ni muestra llaves. Abrirlo en el navegador con la sesión iniciada.
+ */
+export async function GET() {
+  try {
+    const sesion = await obtenerSesion();
+    if (!sesion) return Response.json({ error: 'Inicia sesión para continuar.' }, { status: 401 });
+    if (!dentroDeLimite(`diagnostico-ia:${sesion.usuarioId}`, 3)) {
+      return Response.json({ error: 'Espera un minuto antes de volver a probar la conexión.' }, { status: 429 });
+    }
+    const proveedores = await diagnosticarModelos();
+    const activo = proveedores.find((p) => p.ok);
+    return Response.json({
+      resumen: activo ? `El asistente usará ${activo.proveedor} (${activo.modelo}).` : 'Ningún proveedor de IA respondió: el asistente usa el motor local.',
+      proveedores
+    }, { headers: { 'Cache-Control': 'no-store' } });
+  } catch (e) {
+    return respuestaError(e, 'asistente-global/diagnostico', 'No se pudo completar el diagnóstico.');
   }
 }
