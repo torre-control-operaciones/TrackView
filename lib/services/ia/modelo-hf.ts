@@ -20,6 +20,8 @@ interface Proveedor {
   /** Variables de entorno aceptadas para la llave (la primera con valor gana). */
   variables: string[];
   modelos: () => string[];
+  /** Parámetros extra por modelo (p. ej. limitar el razonamiento de modelos que "piensan"). */
+  ajustes?: (modelo: string, maxTokens: number) => Record<string, unknown>;
 }
 
 const PROVEEDORES: Proveedor[] = [
@@ -41,10 +43,15 @@ const PROVEEDORES: Proveedor[] = [
     // Mismos nombres que aceptaba la integración anterior con Gemini.
     variables: ['GEMINI_API_KEY', 'GOOGLE_API_KEY', 'GOOGLE_GENERATIVE_AI_API_KEY', 'GEMINI_KEY'],
     // Si un nombre de modelo ya no existe (HTTP 404), se prueba el siguiente; los alias "-latest" siempre apuntan al vigente.
+    // Probado con una llave real (dic 2026): gemini-2.5-flash da 404 "no longer available to new
+    // users" y Google recomienda gemini-3.5-flash-lite (responde en < 1 s, sin razonamiento).
+    // gemini-3.5-flash / gemini-flash-latest "piensan": sin límite gastan los tokens razonando
+    // y devuelven respuesta vacía, por eso van al final y con reasoning_effort "low".
     modelos: () => [...new Set([
-      process.env.GEMINI_MODELO?.trim() || process.env.GEMINI_MODEL?.trim() || 'gemini-2.5-flash',
-      'gemini-2.5-flash', 'gemini-flash-latest', 'gemini-flash-lite-latest'
-    ])]
+      process.env.GEMINI_MODELO?.trim() || process.env.GEMINI_MODEL?.trim() || 'gemini-3.5-flash-lite',
+      'gemini-3.5-flash-lite', 'gemini-flash-lite-latest', 'gemini-3.5-flash'
+    ])],
+    ajustes: (modelo, maxTokens) => /lite/.test(modelo) ? {} : { reasoning_effort: 'low', max_tokens: maxTokens + 1024 }
   }
 ];
 
@@ -155,20 +162,27 @@ async function intentar(p: Proveedor, modelo: string, clave: string, mensajes: M
         messages: mensajes,
         max_tokens: opciones.maxTokens ?? 900,
         temperature: opciones.temperatura ?? 0.3,
-        stream: false
+        stream: false,
+        ...p.ajustes?.(modelo, opciones.maxTokens ?? 900)
       }),
       signal: AbortSignal.timeout(ms),
       cache: 'no-store'
     });
     if (!r.ok) {
-      const detalle = (await r.text().catch(() => '')).slice(0, 200);
+      const detalle = (await r.text().catch(() => '')).slice(0, 600);
       console.warn(`[ia/modelo] ${p.nombre} ${modelo} respondió HTTP ${r.status}: ${detalle}`);
+      // Google responde 400 "Please pass a valid API key" / API_KEY_INVALID con llave inválida: se trata como 401.
+      if (r.status === 400 && /api[ _-]?key|API_KEY_INVALID|UNAUTHENTICATED|PERMISSION_DENIED/i.test(detalle)) {
+        return { error: `HTTP 400 (llave rechazada: revisa ${p.variables[0]})`, status: 401, detalle: mensajeError(detalle) };
+      }
       const motivo = r.status === 401 || r.status === 403 ? `llave rechazada: revisa ${p.variables[0]}` : r.status === 402 ? 'crédito gratuito agotado' : r.status === 429 ? 'cuota o límite de peticiones agotado' : r.status === 404 ? 'modelo no disponible' : null;
       return { error: `HTTP ${r.status}${motivo ? ` (${motivo})` : ''}`, status: r.status, detalle: mensajeError(detalle) };
     }
-    const json = (await r.json().catch(() => null)) as { choices?: { message?: { content?: unknown } }[] } | null;
+    const json = (await r.json().catch(() => null)) as { choices?: { message?: { content?: unknown }; finish_reason?: string }[] } | null;
     const texto = json?.choices?.[0]?.message?.content;
-    return typeof texto === 'string' && texto.trim() ? { texto: texto.trim() } : { error: 'respuesta vacía' };
+    if (typeof texto === 'string' && texto.trim()) return { texto: texto.trim() };
+    const fin = json?.choices?.[0]?.finish_reason;
+    return { error: `respuesta vacía${fin === 'length' ? ' (el modelo gastó los tokens razonando)' : fin ? ` (${fin})` : ''}` };
   } catch (e) {
     const timeout = e instanceof Error && e.name === 'TimeoutError';
     console.warn(`[ia/modelo] ${p.nombre} ${modelo} no disponible: ${timeout ? `sin respuesta en ${ms} ms` : e instanceof Error ? e.message : e}`);
