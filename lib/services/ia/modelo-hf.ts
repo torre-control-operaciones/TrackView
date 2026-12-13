@@ -3,8 +3,8 @@ import 'server-only';
 /**
  * Cliente de modelos de lenguaje (API de chat compatible con OpenAI) con
  * cadena de proveedores gratuitos, en este orden, según las llaves configuradas:
- *   1. Hugging Face Inference Providers (HF_TOKEN): Qwen/Qwen2.5-72B-Instruct,
- *      respaldo meta-llama/Llama-3.3-70B-Instruct.
+ *   1. Hugging Face Inference Providers (HF_TOKEN): Qwen/Qwen3-Next-80B-A3B-Instruct,
+ *      respaldo meta-llama/Llama-3.3-70B-Instruct (proveedor más rápido).
  *   2. Groq (GROQ_API_KEY, gratis sin tarjeta): llama-3.3-70b-versatile.
  *   3. Google AI Studio (GEMINI_API_KEY, gratis sin tarjeta): gemini-2.5-flash.
  *
@@ -29,7 +29,16 @@ const PROVEEDORES: Proveedor[] = [
     nombre: 'Hugging Face',
     url: 'https://router.huggingface.co/v1/chat/completions',
     variables: ['HF_TOKEN', 'HUGGINGFACE_API_KEY', 'HF_API_KEY'],
-    modelos: () => [...new Set([process.env.HF_MODELO?.trim() || 'Qwen/Qwen2.5-72B-Instruct', 'Qwen/Qwen2.5-72B-Instruct', 'meta-llama/Llama-3.3-70B-Instruct'])]
+    // Datos del router (dic 2026): Qwen2.5-72B-Instruct solo lo sirve DeepInfra a ~13 tokens/s, así que
+    // una respuesta tardaba > 1 min, se cortaba por tiempo y aun así se cobraba (crédito agotado sin ver
+    // respuestas). Qwen3-Next-80B-A3B-Instruct va a ~156 tokens/s y cuesta 4 veces menos de entrada.
+    // ":fastest" pide al router el proveedor más rápido; si el sufijo no se acepta, se prueba el id simple.
+    modelos: () => [...new Set([
+      ...(process.env.HF_MODELO?.trim() ? [process.env.HF_MODELO.trim()] : []),
+      'Qwen/Qwen3-Next-80B-A3B-Instruct:fastest',
+      'meta-llama/Llama-3.3-70B-Instruct:fastest',
+      'Qwen/Qwen3-Next-80B-A3B-Instruct'
+    ])]
   },
   {
     nombre: 'Groq',
