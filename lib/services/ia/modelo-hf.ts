@@ -184,7 +184,7 @@ async function intentar(p: Proveedor, modelo: string, clave: string, mensajes: M
       if (r.status === 400 && /api[ _-]?key|API_KEY_INVALID|UNAUTHENTICATED|PERMISSION_DENIED/i.test(detalle)) {
         return { error: `HTTP 400 (llave rechazada: revisa ${p.variables[0]})`, status: 401, detalle: mensajeError(detalle) };
       }
-      const motivo = r.status === 401 || r.status === 403 ? `llave rechazada: revisa ${p.variables[0]}` : r.status === 402 ? 'crédito gratuito agotado' : r.status === 429 ? 'cuota o límite de peticiones agotado' : r.status === 404 ? 'modelo no disponible' : null;
+      const motivo = r.status === 401 || r.status === 403 ? `llave rechazada: revisa ${p.variables[0]}` : r.status === 402 ? (/pre-paid|prepaid|PRO/i.test(detalle) ? 'la cuenta no tiene crédito: el proveedor pide crédito prepagado o plan de pago' : 'crédito agotado') : r.status === 429 ? 'cuota o límite de peticiones agotado' : r.status === 404 ? 'modelo no disponible' : null;
       return { error: `HTTP ${r.status}${motivo ? ` (${motivo})` : ''}`, status: r.status, detalle: mensajeError(detalle) };
     }
     const json = (await r.json().catch(() => null)) as { choices?: { message?: { content?: unknown }; finish_reason?: string }[] } | null;
@@ -236,7 +236,7 @@ export async function consultarModeloHF(mensajes: MensajeModelo[], opciones: Opc
       fallos.push(`${p.nombre} ${modelo.split('/').pop()}: ${r.error}`);
       // Crédito agotado o llave inválida aplican a toda la cuenta: no se prueban más modelos de ese proveedor.
       if (r.status === 402 || r.status === 401 || r.status === 403) {
-        if (r.status === 402) pausados.set(p.nombre, { hasta: Date.now() + PAUSA_402_MS, motivo: 'crédito gratuito agotado' });
+        if (r.status === 402) pausados.set(p.nombre, { hasta: Date.now() + PAUSA_402_MS, motivo: 'sin crédito (pide crédito prepagado o plan de pago)' });
         break;
       }
       if (r.status === 429) pausados.set(p.nombre, { hasta: Date.now() + PAUSA_429_MS, motivo: 'límite de peticiones' });
