@@ -13,14 +13,14 @@ import { cargarIndiceOperadores } from '../operadores.service';
 import { categoriaEstatus } from '../unidades.service';
 import { resumirIncidencias } from '../reglas';
 import { siniestroValido } from '../analisis.service';
-import { generarConGemini, type MensajeGemini } from './gemini';
+import { generarConIA, type MensajeIA } from './motor';
 import { calcularAgregadosPatrones, detectarPatrones, patronesEnCache, type ResultadoPatrones } from './patrones.service';
 import { formatearNombreOperador } from '@/lib/utils/nombres';
 
 /**
  * Asistente IA global: arma una fotografía en tiempo real de ambos proyectos
  * de Supabase (limitada a los módulos que el perfil puede ver) y se la pasa a
- * Gemini junto con la conversación.
+ * motor de IA (Groq, con respaldo automático en OpenRouter) junto con la conversación.
  */
 
 export interface MensajeChat {
@@ -271,7 +271,7 @@ export async function responderAsistente(mensajes: MensajeChat[]): Promise<strin
     .filter((m) => (m.rol === 'usuario' || m.rol === 'asistente') && typeof m.texto === 'string' && m.texto.trim())
     .slice(-MAX_MENSAJES)
     .map((m) => ({ rol: m.rol, texto: m.texto.trim().slice(0, MAX_LARGO_MENSAJE) }));
-  // Gemini exige que la conversación empiece con el usuario.
+  // La conversación debe empezar con el usuario.
   while (limpios.length && limpios[0].rol !== 'usuario') limpios.shift();
   const ultima = limpios.at(-1);
   if (!ultima || ultima.rol !== 'usuario') throw new ErrorServicio('DATOS_INVALIDOS', 'Escribe una pregunta.');
@@ -279,8 +279,8 @@ export async function responderAsistente(mensajes: MensajeChat[]): Promise<strin
   const historial = limpios.slice(0, -1).filter((m) => m.rol === 'usuario').map((m) => m.texto).join('\n');
   const contexto = await construirContexto(ctx.sesion, ultima.texto, historial);
 
-  const conversacion: MensajeGemini[] = limpios.map((m) => ({ rol: m.rol === 'usuario' ? 'user' : 'model', texto: m.texto }));
-  return generarConGemini({
+  const conversacion: MensajeIA[] = limpios.map((m) => ({ rol: m.rol === 'usuario' ? 'user' : 'assistant', texto: m.texto }));
+  return generarConIA({
     sistema: `${SISTEMA}\n\nCONTEXTO (JSON, consultado ahora mismo):\n${JSON.stringify(contexto)}`,
     mensajes: conversacion,
     temperatura: 0.25,

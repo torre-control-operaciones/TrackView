@@ -27,7 +27,7 @@ const fecha = (iso: string) =>
   new Date(iso).toLocaleString('es-MX', { timeZone: 'America/Mexico_City', dateStyle: 'medium', timeStyle: 'short' });
 
 /**
- * Tarjeta "Hallazgos y patrones detectados" (últimos 30 días, Gemini).
+ * Tarjeta "Hallazgos y patrones detectados" (últimos 30 días, IA Groq/OpenRouter).
  * Se carga en el cliente para no retrasar los indicadores del servidor.
  */
 export function HallazgosPatrones() {

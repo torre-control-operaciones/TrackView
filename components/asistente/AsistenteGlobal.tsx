@@ -26,7 +26,7 @@ export function AsistenteGlobal({ nombre }: { nombre: string }) {
   const [mensajes, setMensajes] = useState<Mensaje[]>([]);
   const [texto, setTexto] = useState('');
   const [cargando, setCargando] = useState(false);
-  /** Estado de la conexión con Gemini (se verifica al abrir el panel por primera vez). */
+  /** Estado de la conexión con el motor de IA (se verifica al abrir el panel por primera vez). */
   const [conexion, setConexion] = useState<{ ok: boolean; mensaje: string } | null>(null);
   const lista = useRef<HTMLDivElement>(null);
   const entrada = useRef<HTMLTextAreaElement>(null);

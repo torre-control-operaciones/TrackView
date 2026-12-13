@@ -12,13 +12,13 @@ import {
   VACIOS, campo, claveTexto, dictamenCosto, esCerrada, esCritica, estadiaNoAutorizada, estadistica,
   fechaFlexible, legible, minutosDuracion, momentoIncidencia, numero, siniestroValido
 } from '../analisis.service';
-import { generarConGemini, geminiConfigurado, parsearJson } from './gemini';
+import { generarConIA, iaConfigurada, parsearJson } from './motor';
 import { formatearNombreOperador } from '@/lib/utils/nombres';
 
 /**
  * Detector de patrones repetitivos (últimos 30 días, ambos proyectos):
  *   1. Se calculan agregados deterministas con los registros reales.
- *   2. Gemini los interpreta y redacta los hallazgos / focos rojos.
+ *   2. La IA (Groq, con respaldo en OpenRouter) los interpreta y redacta los hallazgos / focos rojos.
  *   3. Si la IA no está disponible, se generan hallazgos por reglas.
  */
 
@@ -48,7 +48,7 @@ export interface ResultadoPatrones {
   hasta: string;
   resumen: string;
   hallazgos: Hallazgo[];
-  /** 'ia' = redactado por Gemini; 'reglas' = respaldo determinista. */
+  /** 'ia' = redactado por la IA (Groq u OpenRouter); 'reglas' = respaldo determinista. */
   fuente: 'ia' | 'reglas';
   aviso: string | null;
   registros: { incidencias: number; seguimientos: number; estadias: number; velocidades: number; unidades: number; operadores: number };
@@ -391,30 +391,7 @@ export function hallazgosPorReglas(a: AgregadosPatrones): Hallazgo[] {
   return h;
 }
 
-/* ───────── Interpretación con Gemini ───────── */
-
-const ESQUEMA = {
-  type: 'OBJECT',
-  properties: {
-    resumen: { type: 'STRING' },
-    hallazgos: {
-      type: 'ARRAY',
-      items: {
-        type: 'OBJECT',
-        properties: {
-          titulo: { type: 'STRING' },
-          descripcion: { type: 'STRING' },
-          categoria: { type: 'STRING', enum: ['unidades', 'ubicaciones', 'siniestros', 'velocidad', 'estadias', 'horarios', 'atencion', 'operadores'] },
-          severidad: { type: 'STRING', enum: ['alta', 'media', 'baja'] },
-          evidencia: { type: 'STRING' },
-          recomendacion: { type: 'STRING' }
-        },
-        required: ['titulo', 'descripcion', 'categoria', 'severidad', 'evidencia', 'recomendacion']
-      }
-    }
-  },
-  required: ['resumen', 'hallazgos']
-};
+/* ───────── Interpretación con IA (Groq → OpenRouter) ───────── */
 
 const SISTEMA_PATRONES = `Eres analista de Seguridad Patrimonial de una empresa de autotransporte de carga en México.
 Recibes agregados REALES de los últimos ${DIAS_PATRONES} días (incidencias, seguimientos, estadías, velocidades, unidades y operadores).
@@ -425,7 +402,9 @@ Reglas:
 - Entre 3 y 8 hallazgos, ordenados de mayor a menor severidad. Español de México, tono ejecutivo y breve.
 - "recomendacion": una acción concreta y accionable.
 - "resumen": 1 o 2 frases con el panorama general.
-- Redacta en lenguaje de negocio: nunca menciones nombres técnicos de tablas ni columnas de la base de datos.`;
+- Redacta en lenguaje de negocio: nunca menciones nombres técnicos de tablas ni columnas de la base de datos.
+Formato de salida: responde ÚNICAMENTE con un objeto JSON válido (sin texto adicional ni bloques de código) con esta forma exacta:
+{"resumen": string, "hallazgos": [{"titulo": string, "descripcion": string, "categoria": "unidades" | "ubicaciones" | "siniestros" | "velocidad" | "estadias" | "horarios" | "atencion" | "operadores", "severidad": "alta" | "media" | "baja", "evidencia": string, "recomendacion": string}]}`;
 
 interface RespuestaIA { resumen?: string; hallazgos?: Partial<Hallazgo>[] }
 
@@ -482,13 +461,13 @@ export async function detectarPatrones(opciones: { forzar?: boolean; agregados?:
     resultado = { ...base, resumen: 'No hay registros operativos en los últimos 30 días para analizar.', hallazgos: [], fuente: 'reglas', aviso: null };
   } else {
     try {
-      if (!geminiConfigurado()) throw new ErrorServicio('DATOS_INVALIDOS', 'El asistente de IA no está configurado (falta GEMINI_API_KEY en el servidor).');
-      const texto = await generarConGemini({
+      if (!iaConfigurada()) throw new ErrorServicio('DATOS_INVALIDOS', 'El asistente de IA no está configurado (faltan GROQ_API_KEY y OPENROUTER_API_KEY en el servidor).');
+      const texto = await generarConIA({
         sistema: SISTEMA_PATRONES,
         mensajes: [{ rol: 'user', texto: `Agregados (JSON):\n${JSON.stringify(a)}` }],
         temperatura: 0.2,
         maxTokens: 4096,
-        esquemaJson: ESQUEMA
+        json: true
       });
       const r = parsearJson<RespuestaIA>(texto);
       const hallazgos = (r?.hallazgos ?? []).map(sanear).filter((x): x is Hallazgo => x !== null)
