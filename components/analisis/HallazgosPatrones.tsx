@@ -93,7 +93,7 @@ export function HallazgosPatrones() {
         {datos && (
           <div className={cargando ? 'opacity-60 transition-opacity' : ''}>
             <p className="rounded-lg bg-marca-50 px-3 py-2.5 text-[15px] text-tinta">{datos.resumen}</p>
-            {datos.fuente === 'hf' && datos.modelo && (
+            {datos.fuente === 'ia' && datos.modelo && (
               <p className="mt-1.5 text-xs text-tinta-suave">Redactado con IA ({datos.modelo.split('/').pop()}) a partir de las cifras del motor interno.</p>
             )}
             {datos.aviso && <p className="mt-2 text-sm text-alerta-texto">{datos.aviso}</p>}

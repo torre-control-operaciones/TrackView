@@ -1,17 +1,17 @@
 import { obtenerSesion } from '@/lib/services';
 import { MAX_LARGO_MENSAJE, MAX_MENSAJES, responderAsistente, type MensajeChat } from '@/lib/services/ia/asistente.service';
 import { dentroDeLimite, mismoOrigen, respuestaError } from '@/lib/services/ia/http';
-import { diagnosticarModelos } from '@/lib/services/ia/modelo-hf';
+import { diagnosticarModelos } from '@/lib/services/ia/modelo-ia';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
 
 /**
  * POST /api/asistente-global  { mensajes: [{ rol: 'usuario' | 'asistente', texto }] }
- * -> { respuesta, motor: 'hf' | 'interno', modelo? }
- * Con HF_TOKEN, el modelo de Hugging Face redacta la respuesta a partir de un
- * resumen analítico de ambos proyectos de Supabase. Sin token, o si Hugging
- * Face falla, responde el motor de reglas local (./interprete.ts) con datos reales.
+ * -> { respuesta, motor: 'ia' | 'interno', modelo? }
+ * Con GEMINI_API_KEY (o GROQ_API_KEY), el modelo de lenguaje redacta la respuesta
+ * a partir de un resumen analítico de ambos proyectos de Supabase. Sin llave, o si
+ * el modelo falla, responde el motor de reglas local (./interprete.ts) con datos reales.
  */
 export async function POST(request: Request) {
   if (!mismoOrigen(request)) return Response.json({ error: 'Origen no permitido.' }, { status: 403 });
@@ -40,7 +40,7 @@ export async function POST(request: Request) {
 
 /**
  * GET /api/asistente-global -> diagnóstico de conexión de cada proveedor de IA
- * (Hugging Face, Groq, Gemini) con el motivo exacto si falla. No envía datos
+ * (Gemini, Groq) con el motivo exacto si falla. No envía datos
  * operativos ni muestra llaves. Abrirlo en el navegador con la sesión iniciada.
  */
 export async function GET() {

@@ -3,10 +3,8 @@ import 'server-only';
 /**
  * Cliente de modelos de lenguaje (API de chat compatible con OpenAI) con
  * cadena de proveedores gratuitos, en este orden, según las llaves configuradas:
- *   1. Hugging Face Inference Providers (HF_TOKEN): Qwen/Qwen3-Next-80B-A3B-Instruct,
- *      respaldo meta-llama/Llama-3.3-70B-Instruct (proveedor más rápido).
- *   2. Groq (GROQ_API_KEY, gratis sin tarjeta): llama-3.3-70b-versatile.
- *   3. Google AI Studio (GEMINI_API_KEY, gratis sin tarjeta): gemini-2.5-flash.
+ *   1. Google AI Studio (GEMINI_API_KEY, gratis sin tarjeta): gemini-3.5-flash-lite.
+ *   2. Groq (GROQ_API_KEY, gratis sin tarjeta, opcional): llama-3.3-70b-versatile.
  *
  * Nunca lanza errores. Si un proveedor responde 402 (crédito agotado) o 429
  * (límite), se deja de llamar un tiempo para no gastar segundos en cada
@@ -26,27 +24,6 @@ interface Proveedor {
 
 const PROVEEDORES: Proveedor[] = [
   {
-    nombre: 'Hugging Face',
-    url: 'https://router.huggingface.co/v1/chat/completions',
-    variables: ['HF_TOKEN', 'HUGGINGFACE_API_KEY', 'HF_API_KEY'],
-    // Datos del router (dic 2026): Qwen2.5-72B-Instruct solo lo sirve DeepInfra a ~13 tokens/s, así que
-    // una respuesta tardaba > 1 min, se cortaba por tiempo y aun así se cobraba (crédito agotado sin ver
-    // respuestas). Qwen3-Next-80B-A3B-Instruct va a ~156 tokens/s y cuesta 4 veces menos de entrada.
-    // ":fastest" pide al router el proveedor más rápido; si el sufijo no se acepta, se prueba el id simple.
-    modelos: () => [...new Set([
-      ...(process.env.HF_MODELO?.trim() ? [process.env.HF_MODELO.trim()] : []),
-      'Qwen/Qwen3-Next-80B-A3B-Instruct:fastest',
-      'meta-llama/Llama-3.3-70B-Instruct:fastest',
-      'Qwen/Qwen3-Next-80B-A3B-Instruct'
-    ])]
-  },
-  {
-    nombre: 'Groq',
-    url: 'https://api.groq.com/openai/v1/chat/completions',
-    variables: ['GROQ_API_KEY'],
-    modelos: () => [...new Set([process.env.GROQ_MODELO?.trim() || process.env.GROQ_MODEL?.trim() || 'llama-3.3-70b-versatile', 'llama-3.3-70b-versatile'])]
-  },
-  {
     nombre: 'Gemini',
     url: 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions',
     // Mismos nombres que aceptaba la integración anterior con Gemini.
@@ -61,6 +38,12 @@ const PROVEEDORES: Proveedor[] = [
       'gemini-3.5-flash-lite', 'gemini-flash-lite-latest', 'gemini-3.5-flash'
     ])],
     ajustes: (modelo, maxTokens) => /lite/.test(modelo) ? {} : { reasoning_effort: 'low', max_tokens: maxTokens + 1024 }
+  },
+  {
+    nombre: 'Groq',
+    url: 'https://api.groq.com/openai/v1/chat/completions',
+    variables: ['GROQ_API_KEY'],
+    modelos: () => [...new Set([process.env.GROQ_MODELO?.trim() || process.env.GROQ_MODEL?.trim() || 'llama-3.3-70b-versatile', 'llama-3.3-70b-versatile'])]
   }
 ];
 
@@ -138,7 +121,7 @@ function llave(p: Proveedor): string | null {
 }
 
 /** true si hay al menos un proveedor de modelo configurado. */
-export function modeloHFConfigurado(): boolean {
+export function modeloConfigurado(): boolean {
   return PROVEEDORES.some((p) => !!llave(p));
 }
 
@@ -214,7 +197,7 @@ export interface OpcionesModelo {
  * Envía la conversación a los proveedores configurados, en orden, dentro de
  * un presupuesto de tiempo total. Devuelve null si ninguno responde.
  */
-export async function consultarModeloHF(mensajes: MensajeModelo[], opciones: OpcionesModelo = {}): Promise<RespuestaModelo | null> {
+export async function consultarModelo(mensajes: MensajeModelo[], opciones: OpcionesModelo = {}): Promise<RespuestaModelo | null> {
   const limite = Date.now() + (opciones.presupuestoMs ?? PRESUPUESTO_MS);
   const fallos = opciones.fallos ?? [];
   for (const p of PROVEEDORES) {
@@ -231,7 +214,7 @@ export async function consultarModeloHF(mensajes: MensajeModelo[], opciones: Opc
       const r = await intentar(p, modelo, clave, mensajes, opciones, Math.min(restante, opciones.intentoMs ?? restante));
       if ('texto' in r) {
         pausados.delete(p.nombre);
-        return { texto: r.texto, modelo: p.nombre === 'Hugging Face' ? modelo : `${p.nombre} · ${modelo}` };
+        return { texto: r.texto, modelo: `${p.nombre} · ${modelo}` };
       }
       fallos.push(`${p.nombre} ${modelo.split('/').pop()}: ${r.error}`);
       // Crédito agotado o llave inválida aplican a toda la cuenta: no se prueban más modelos de ese proveedor.

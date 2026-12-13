@@ -17,13 +17,13 @@ import {
   normalizarFiltrosOperativos, type DatosCamaras, type DatosEstadias, type DatosVelocidad
 } from '../analisis-operativo.service';
 import { formatearNombreOperador } from '@/lib/utils/nombres';
-import { PROMPT_SISTEMA_OPERACION, consultarModeloHF, modeloHFConfigurado, recortar } from './modelo-hf';
+import { PROMPT_SISTEMA_OPERACION, consultarModelo, modeloConfigurado, recortar } from './modelo-ia';
 
 /**
  * Detector estadístico de patrones repetitivos (últimos 30 días, ambos
  * proyectos de Supabase). Las cifras y hallazgos los calcula siempre el motor
- * interno en TypeScript (deterministas, siempre disponibles). Con HF_TOKEN, un
- * modelo abierto de Hugging Face redacta el resumen ejecutivo y afina las
+ * interno en TypeScript (deterministas, siempre disponibles). Con GEMINI_API_KEY
+ * (o GROQ_API_KEY), un modelo de lenguaje redacta el resumen ejecutivo y afina las
  * recomendaciones; si no hay token o el modelo falla, se usa el texto interno.
  *   1. Agregados deterministas de INCIDENCIAS + SEGUIMIENTOS (Operación).
  *   2. Rankings de VELOCIDADES, ESTADIAS y CAMARAS (Flota), los mismos que
@@ -57,9 +57,9 @@ export interface ResultadoPatrones {
   hasta: string;
   resumen: string;
   hallazgos: Hallazgo[];
-  /** 'estadistico': solo motor interno. 'hf': cifras del motor interno redactadas por el modelo de Hugging Face. */
-  fuente: 'estadistico' | 'hf';
-  /** Modelo de Hugging Face que redactó el texto (solo con fuente 'hf'). */
+  /** 'estadistico': solo motor interno. 'ia': cifras del motor interno redactadas por el modelo de lenguaje. */
+  fuente: 'estadistico' | 'ia';
+  /** Modelo que redactó el texto (solo con fuente 'ia'). */
   modelo?: string;
   aviso: string | null;
   registros: { incidencias: number; seguimientos: number; estadias: number; velocidades: number; unidades: number; operadores: number };
@@ -492,7 +492,7 @@ function resumenEstadistico(a: AgregadosPatrones, t: TelemetriaPatrones, hallazg
   return `${partes.join(', ')}. ${rojos ? `${rojos} foco${rojos === 1 ? '' : 's'} rojo${rojos === 1 ? '' : 's'} detectado${rojos === 1 ? '' : 's'}.` : 'Sin focos rojos.'}`;
 }
 
-/* ───────── Redacción con el modelo de Hugging Face (opcional) ───────── */
+/* ───────── Redacción con el modelo de lenguaje (opcional) ───────── */
 
 const conteos = (xs: Conteo[] | undefined, n = 5) => (xs ?? []).slice(0, n).map((c) => `${c.etiqueta} (${c.total})`).join(', ') || '—';
 
@@ -520,8 +520,8 @@ function contextoModelo(a: AgregadosPatrones, t: TelemetriaPatrones, resumen: st
 
 /** Pide al modelo un resumen ejecutivo y recomendaciones; null si no hay modelo o la salida no es válida. */
 export async function redactarConModelo(a: AgregadosPatrones, t: TelemetriaPatrones, resumen: string, hallazgos: Hallazgo[]) {
-  if (!modeloHFConfigurado()) return null;
-  const r = await consultarModeloHF([
+  if (!modeloConfigurado()) return null;
+  const r = await consultarModelo([
     { role: 'system', content: PROMPT_SISTEMA_OPERACION },
     {
       role: 'user',
@@ -588,7 +588,7 @@ export async function detectarPatrones(opciones: { forzar?: boolean } = {}): Pro
     const ia = await redactarConModelo(a, t, resumen, hallazgos);
     resultado = ia
       ? {
-          ...base, fuente: 'hf', modelo: ia.modelo, resumen: ia.resumen, aviso,
+          ...base, fuente: 'ia', modelo: ia.modelo, resumen: ia.resumen, aviso,
           hallazgos: ia.recomendaciones ? hallazgos.map((h, n) => ({ ...h, recomendacion: ia.recomendaciones![n] })) : hallazgos
         }
       : { ...base, resumen, hallazgos, aviso };

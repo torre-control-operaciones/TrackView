@@ -20,14 +20,14 @@ import { campo, estadiaNoAutorizada, fechaFlexible, minutosDuracion, numero, sin
 import { leerTelemetria, telemetriaDeOperador } from '../telemetria-operador.service';
 import { calcularTelemetriaPatrones, detectarPatrones } from './patrones.service';
 import { construirContextoModelo } from './contexto-modelo';
-import { PROMPT_ASISTENTE, consultarModeloHF, modeloHFConfigurado, type MensajeModelo } from './modelo-hf';
+import { PROMPT_ASISTENTE, consultarModelo, modeloConfigurado, type MensajeModelo } from './modelo-ia';
 
 /**
  * Asistente IA global. El motor analítico interno (Next.js + Supabase)
  * interpreta la pregunta en español (app/api/asistente-global/interprete.ts),
  * consulta en tiempo real supabaseOperacion y supabaseFlotaStorage (limitado a
  * los módulos que el perfil puede ver) y arma una respuesta con datos reales.
- * Con HF_TOKEN, un modelo abierto de Hugging Face (./modelo-hf.ts) redacta esa
+ * Con GEMINI_API_KEY (o GROQ_API_KEY), un modelo de lenguaje (./modelo-ia.ts) redacta esa
  * respuesta en lenguaje natural; sin token o si falla, se entrega la interna.
  */
 
@@ -591,10 +591,10 @@ const MAX_HISTORIAL_MODELO = 4;
 
 export interface RespuestaAsistente {
   respuesta: string;
-  /** 'hf': redactada por el modelo de Hugging Face. 'interno': motor de reglas local (respaldo). */
-  motor: 'hf' | 'interno';
+  /** 'ia': redactada por el modelo de lenguaje (Gemini / Groq). 'interno': motor de reglas local (respaldo). */
+  motor: 'ia' | 'interno';
   modelo?: string;
-  /** Motivo breve por el que no respondió Hugging Face (solo con motor 'interno'). */
+  /** Motivo breve por el que no respondió el modelo (solo con motor 'interno'). */
   aviso?: string;
 }
 
@@ -602,13 +602,13 @@ const tieneEntidades = (c: ConsultaAsistente) => c.folios.length > 0 || c.emplea
 
 /**
  * Responde un turno de chat.
- *   - Con HF_TOKEN, el modelo de Hugging Face es SIEMPRE el que redacta: el
+ *   - Con una llave de modelo configurada, el modelo es SIEMPRE el que redacta: el
  *     servidor calcula un resumen analítico completo de ambos proyectos de
  *     Supabase (más los registros de los folios / unidades / operadores
  *     mencionados), lo pasa en el system prompt junto con los últimos
  *     mensajes, y el modelo contesta exactamente lo que se preguntó.
- *   - El motor de reglas local solo responde si no hay HF_TOKEN o si la
- *     llamada a Hugging Face falla (error HTTP, red o tiempo de espera).
+ *   - El motor de reglas local solo responde si no hay llave o si la llamada
+ *     al modelo falla (error HTTP, red o tiempo de espera).
  */
 export async function responderAsistente(mensajes: MensajeChat[]): Promise<RespuestaAsistente> {
   const ctx = await requerirContexto();
@@ -620,7 +620,7 @@ export async function responderAsistente(mensajes: MensajeChat[]): Promise<Respu
 
   const f = crearFuentes();
   const fallos: string[] = [];
-  if (modeloHFConfigurado()) {
+  if (modeloConfigurado()) {
     const a = alcanceDe(ctx.sesion);
     // Entidades de la pregunta; en repreguntas ("dame sus folios") se toman de la pregunta anterior.
     let entidades = consulta;
@@ -634,14 +634,14 @@ export async function responderAsistente(mensajes: MensajeChat[]): Promise<Respu
     const datos = await construirContextoModelo(f, a, expedientes?.join('\n') ?? null);
 
     const historial = mensajes.slice(0, -1).filter((m) => m.texto.trim()).slice(-MAX_HISTORIAL_MODELO);
-    const r = await consultarModeloHF([
+    const r = await consultarModelo([
       { role: 'system', content: `${PROMPT_ASISTENTE}\n\n# DATOS REALES DE SUPABASE (calculados en este momento)\n\n${datos}` },
       ...historial.map((m): MensajeModelo => ({ role: m.rol === 'usuario' ? 'user' : 'assistant', content: m.texto.slice(0, 1500) })),
       { role: 'user', content: pregunta }
     ], { maxTokens: 900, temperatura: 0.4, presupuestoMs: 38_000, intentoMs: 24_000, fallos });
-    if (r) return { respuesta: r.texto, motor: 'hf', modelo: r.modelo };
-    console.warn(`[asistente] Hugging Face no respondió (${fallos.join('; ')}); se usa el motor de reglas local.`);
-  } else fallos.push('sin llave de modelo configurada (HF_TOKEN, GROQ_API_KEY o GEMINI_API_KEY)');
+    if (r) return { respuesta: r.texto, motor: 'ia', modelo: r.modelo };
+    console.warn(`[asistente] El modelo de IA no respondió (${fallos.join('; ')}); se usa el motor de reglas local.`);
+  } else fallos.push('sin llave de modelo configurada (GEMINI_API_KEY o GROQ_API_KEY)');
 
   return { respuesta: await responderConsulta(ctx.sesion, consulta, f), motor: 'interno', aviso: fallos.join('; ') || undefined };
 }

@@ -8,8 +8,8 @@ interface Mensaje {
   rol: 'usuario' | 'asistente';
   texto: string;
   error?: boolean;
-  /** Motor que respondió: 'hf' (modelo de Hugging Face) o 'interno' (respaldo local). */
-  motor?: 'hf' | 'interno';
+  /** Motor que respondió: 'ia' (Gemini / Groq) o 'interno' (respaldo local). */
+  motor?: 'ia' | 'interno';
   aviso?: string;
 }
 
@@ -63,7 +63,7 @@ export function AsistenteGlobal({ nombre }: { nombre: string }) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ mensajes: historial.slice(-12).map(({ rol, texto }) => ({ rol, texto })) })
       });
-      const datos = (await r.json().catch(() => ({}))) as { respuesta?: string; error?: string; motor?: 'hf' | 'interno'; aviso?: string };
+      const datos = (await r.json().catch(() => ({}))) as { respuesta?: string; error?: string; motor?: 'ia' | 'interno'; aviso?: string };
       if (!r.ok || !datos.respuesta) throw new Error(datos.error || `No se pudo obtener una respuesta (HTTP ${r.status}).`);
       setMensajes((m) => [...m, { rol: 'asistente', texto: datos.respuesta as string, motor: datos.motor, aviso: datos.aviso }]);
     } catch (e) {
