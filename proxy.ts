@@ -4,6 +4,8 @@ import { RUTA_INICIO, RUTA_LOGIN, rutaInternaSegura } from '@/lib/auth/modulos';
 
 /** Rutas accesibles sin sesión. */
 const PUBLICAS = new Set([RUTA_LOGIN, '/api/auth/login', '/api/auth/logout']);
+/** Rutas sin sesión de usuario que se protegen por su cuenta (Vercel Cron con CRON_SECRET). */
+const TAREAS_PROGRAMADAS = new Set(['/api/cron/patrones']);
 
 /**
  * 1. Renueva la sesión de Supabase (proyecto Operación) en cada navegación
@@ -58,6 +60,8 @@ export async function proxy(request: NextRequest) {
   if (pathname === '/') {
     return redirigir(new URL(autenticado ? RUTA_INICIO : RUTA_LOGIN, request.url));
   }
+
+  if (TAREAS_PROGRAMADAS.has(pathname)) return respuesta;
 
   if (PUBLICAS.has(pathname)) {
     if (autenticado && pathname === RUTA_LOGIN) {

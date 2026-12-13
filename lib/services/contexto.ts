@@ -6,6 +6,7 @@ import { crearAdminOperacion, crearClienteOperacion } from '@/lib/supabase/opera
 import { crearClienteFlota } from '@/lib/supabase/flota';
 import type { FilaPerfil } from '@/lib/types/operacion';
 import { buscarPerfil } from '@/lib/auth/perfil';
+import { enModoSistema } from '@/lib/supabase/modo-sistema';
 import { esRolTotal, puedeAdministrar, type AccesoSecciones } from '@/lib/auth/modulos';
 import { ErrorServicio } from './base';
 
@@ -56,8 +57,24 @@ function permisosDe(perfil: FilaPerfil): Record<Permiso, boolean> {
   };
 }
 
+/** Sesión técnica de las tareas automáticas (modo sistema): solo lectura, sin permisos de edición. */
+const SESION_SISTEMA: Sesion = {
+  usuarioId: 'sistema',
+  email: null,
+  nombre: 'Tarea automática',
+  rol: 'sistema',
+  secciones: null,
+  permisos: { editar: false, respaldar: false, administrar: false },
+  acceso: { secciones: ['Análisis'], administrar: false, rol: 'sistema' }
+};
+
 /** Sesión del usuario actual (memorizada por petición). null si no hay sesión válida. */
-export const obtenerSesion = cache(async (): Promise<Sesion | null> => {
+export async function obtenerSesion(): Promise<Sesion | null> {
+  if (enModoSistema()) return SESION_SISTEMA;
+  return obtenerSesionUsuario();
+}
+
+const obtenerSesionUsuario = cache(async (): Promise<Sesion | null> => {
   const op = await crearClienteOperacion();
   const { data, error } = await op.auth.getUser();
   if (error || !data.user) return null;

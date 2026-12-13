@@ -5,7 +5,7 @@ import type { FilaAnalisis } from '@/lib/types/flota';
 import { claveEco } from '@/lib/utils/claves';
 import { TABLAS, col, leerTodo } from '../base';
 import { requerirContexto } from '../contexto';
-import { crearClienteFlota } from '@/lib/supabase/flota';
+import { crearAdminOperacion, crearClienteOperacion } from '@/lib/supabase/operacion';
 import { cargarIndiceFlota, leerTablaAnalisis } from '../flota.service';
 import { cargarIndiceOperadores } from '../operadores.service';
 import { categoriaEstatus } from '../unidades.service';
@@ -63,10 +63,8 @@ export interface ResultadoPatrones {
   modelo?: string;
   aviso: string | null;
   registros: { incidencias: number; seguimientos: number; estadias: number; velocidades: number; unidades: number; operadores: number };
-  /** Cuándo se generará el siguiente análisis (medianoche de México); se ejecuta una vez al día. */
+  /** Próximo análisis automático (8:00 a.m. de México). */
   proximaActualizacion?: string;
-  /** Solo en la respuesta HTTP: si el usuario puede forzar el recálculo (administradores). */
-  puedeRecalcular?: boolean;
 }
 
 interface Conteo { etiqueta: string; total: number; extra?: Record<string, number | string> }
@@ -555,74 +553,89 @@ export async function redactarConModelo(a: AgregadosPatrones, t: TelemetriaPatro
   }
 }
 
-/* ───────── Ejecución diaria (una vez al día, compartida) ───────── */
+/* ───────── Análisis diario (tabla de un solo registro) ───────── */
 
 /**
- * El análisis (y la llamada al modelo de IA) se ejecuta UNA VEZ AL DÍA (día
- * calendario de México) y se comparte con todos los usuarios con acceso a
- * Análisis. El resultado se guarda en Supabase Storage (proyecto Flota,
- * bucket privado "ia-cache", se crea solo si no existe), que es común a todas
- * las instancias de Vercel, más una copia en memoria. Si Storage falla, queda
- * la copia en memoria de cada instancia.
+ * El análisis (y la llamada al modelo de IA) se genera automáticamente todos
+ * los días a las 8:00 a.m. (hora de México) con Vercel Cron
+ * (app/api/cron/patrones) y se guarda en la tabla ia_analisis_diario
+ * (supabase/ia_analisis_diario.sql) como UN SOLO registro que se sobrescribe:
+ * no se acumula historial. Todos los usuarios leen ese registro.
+ * Respaldo: si el registro no existe o tiene más de 26 h (la tarea no corrió),
+ * se genera una vez en el momento y se guarda.
  */
-const BUCKET_IA = 'ia-cache';
-const rutaDia = (dia: string) => `patrones/${dia}.json`;
-let memoria: { dia: string; r: ResultadoPatrones } | null = null;
-let enCurso: { dia: string; p: Promise<ResultadoPatrones> } | null = null;
+const TABLA_IA = 'ia_analisis_diario';
+const CLAVE_PATRONES = 'patrones';
+const VIGENCIA_MS = 26 * 3_600_000;
+/** Copia en memoria por instancia (evita leer la tabla en cada petición y sirve si la tabla aún no existe). */
+let memoria: ResultadoPatrones | null = null;
+let enCurso: Promise<ResultadoPatrones> | null = null;
 
-async function leerDelDia(dia: string): Promise<ResultadoPatrones | null> {
-  if (memoria?.dia === dia) return memoria.r;
+const vigente = (r: ResultadoPatrones | null): r is ResultadoPatrones =>
+  !!r && Date.now() - Date.parse(r.generadoEn) < VIGENCIA_MS;
+
+async function leerGuardado(): Promise<ResultadoPatrones | null> {
   try {
-    const { data, error } = await crearClienteFlota().storage.from(BUCKET_IA).download(rutaDia(dia));
-    if (error || !data) return null;
-    const r = JSON.parse(await data.text()) as ResultadoPatrones;
-    memoria = { dia, r };
-    return r;
-  } catch {
+    const op = await crearClienteOperacion();
+    const { data, error } = await op.from(TABLA_IA).select('resultado').eq('clave', CLAVE_PATRONES).maybeSingle();
+    if (error) {
+      console.warn(`[patrones] No se pudo leer ${TABLA_IA} (¿ya se ejecutó supabase/ia_analisis_diario.sql?):`, error.message);
+      return null;
+    }
+    return (data?.resultado as ResultadoPatrones | undefined) ?? null;
+  } catch (e) {
+    console.warn(`[patrones] No se pudo leer ${TABLA_IA}:`, e instanceof Error ? e.message : e);
     return null;
   }
 }
 
-async function guardarDelDia(dia: string, r: ResultadoPatrones): Promise<void> {
-  memoria = { dia, r };
+/** Sobrescribe el único registro del análisis (requiere SUPABASE_SERVICE_ROLE_KEY). */
+async function guardar(r: ResultadoPatrones): Promise<void> {
+  memoria = r;
   try {
-    const storage = crearClienteFlota().storage;
-    const cuerpo = new Blob([JSON.stringify(r)], { type: 'application/json' });
-    let { error } = await storage.from(BUCKET_IA).upload(rutaDia(dia), cuerpo, { upsert: true, contentType: 'application/json' });
-    if (error && /bucket.*not found|not.*exist/i.test(error.message)) {
-      await storage.createBucket(BUCKET_IA, { public: false });
-      ({ error } = await storage.from(BUCKET_IA).upload(rutaDia(dia), cuerpo, { upsert: true, contentType: 'application/json' }));
-    }
-    if (error) console.warn('[patrones] No se pudo guardar el análisis del día en Storage:', error.message);
+    const { error } = await crearAdminOperacion()
+      .from(TABLA_IA)
+      .upsert({ clave: CLAVE_PATRONES, resultado: r, generado_en: r.generadoEn }, { onConflict: 'clave' });
+    if (error) console.warn(`[patrones] No se pudo guardar en ${TABLA_IA}:`, error.message);
   } catch (e) {
-    console.warn('[patrones] No se pudo guardar el análisis del día en Storage:', e instanceof Error ? e.message : e);
+    console.warn(`[patrones] No se pudo guardar en ${TABLA_IA}:`, e instanceof Error ? e.message : e);
   }
 }
 
-/** Medianoche (hora de México) del día siguiente, en ISO. */
+/** Próximo análisis automático: 8:00 a.m. de México (14:00 UTC; UTC-6 todo el año desde 2022). */
 function proximaActualizacion(ahora = Date.now()): string {
-  const [a, m, d] = diaMx(ahora).split('-').map(Number);
-  // México centro: UTC-6 todo el año desde 2022.
-  return new Date(Date.UTC(a, m - 1, d + 1, 6)).toISOString();
+  const hoy = new Date(ahora);
+  const ocho = Date.UTC(hoy.getUTCFullYear(), hoy.getUTCMonth(), hoy.getUTCDate(), 14);
+  return new Date(ahora < ocho ? ocho : ocho + DIA).toISOString();
 }
 
-/**
- * Hallazgos de los últimos 30 días. Se calcula una sola vez por día y se
- * reutiliza; forzar=true (solo administradores) vuelve a calcular el de hoy.
- */
-export async function detectarPatrones(opciones: { forzar?: boolean } = {}): Promise<ResultadoPatrones> {
-  const ctx = await requerirContexto();
-  const dia = diaMx(Date.now());
-  const forzar = opciones.forzar === true && ctx.sesion.permisos.administrar;
-  if (!forzar) {
-    const guardado = await leerDelDia(dia);
-    if (guardado) return guardado;
+function generarUnaVez(): Promise<ResultadoPatrones> {
+  if (!enCurso) {
+    enCurso = calcularPatronesDelDia(diaMx(Date.now()))
+      .then(async (r) => { await guardar(r); return r; })
+      .finally(() => { enCurso = null; });
   }
-  // Si otra petición de esta instancia ya lo está calculando, se espera ese mismo resultado.
-  if (enCurso?.dia === dia) return enCurso.p;
-  const p = calcularPatronesDelDia(dia).finally(() => { if (enCurso?.p === p) enCurso = null; });
-  enCurso = { dia, p };
-  return p;
+  return enCurso;
+}
+
+/** Hallazgos para mostrar: el registro guardado del día (o se genera una vez si falta o está vencido). */
+export async function detectarPatrones(): Promise<ResultadoPatrones> {
+  await requerirContexto();
+  if (vigente(memoria)) {
+    // Si la tarea de las 8:00 ya generó uno más nuevo en otra instancia, se toma ese.
+    if (Date.now() < Date.parse(memoria.proximaActualizacion ?? '') ) return memoria;
+  }
+  const guardado = await leerGuardado();
+  if (vigente(guardado)) {
+    memoria = guardado;
+    return guardado;
+  }
+  return generarUnaVez();
+}
+
+/** Tarea automática de las 8:00 a.m. (Vercel Cron): genera el análisis y sobrescribe el registro. */
+export async function generarPatronesProgramado(): Promise<ResultadoPatrones> {
+  return generarUnaVez();
 }
 
 async function calcularPatronesDelDia(dia: string): Promise<ResultadoPatrones> {
@@ -649,6 +662,5 @@ async function calcularPatronesDelDia(dia: string): Promise<ResultadoPatrones> {
       : { ...base, resumen, hallazgos, aviso };
   }
 
-  await guardarDelDia(dia, resultado);
   return resultado;
 }

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import {
-  Camera, Clock, Gauge, LoaderCircle, MapPin, Radar, RefreshCw, ShieldAlert, Timer, Truck, UserRound, Workflow
+  Camera, Clock, Gauge, MapPin, Radar, ShieldAlert, Timer, Truck, UserRound, Workflow
 } from 'lucide-react';
 import type { CategoriaHallazgo, ResultadoPatrones, Severidad } from '@/lib/services/ia/patrones.service';
 
@@ -28,8 +28,8 @@ const fecha = (iso: string) =>
   new Date(iso).toLocaleString('es-MX', { timeZone: 'America/Mexico_City', dateStyle: 'medium', timeStyle: 'short' });
 
 /**
- * Tarjeta "Hallazgos y patrones detectados" (últimos 30 días). El análisis se genera una vez al día
- * para todos los usuarios; solo los administradores pueden recalcular el de hoy.
+ * Tarjeta "Hallazgos y patrones detectados" (últimos 30 días). Muestra el análisis del día, que se
+ * genera automáticamente a las 8:00 a.m. para todos los usuarios (sin recálculo manual).
  * Se carga en el cliente para no retrasar los indicadores del servidor.
  */
 export function HallazgosPatrones() {
@@ -37,11 +37,11 @@ export function HallazgosPatrones() {
   const [error, setError] = useState<string | null>(null);
   const [cargando, setCargando] = useState(true);
 
-  const cargar = useCallback(async (forzar: boolean) => {
+  const cargar = useCallback(async () => {
     setCargando(true);
     setError(null);
     try {
-      const r = await fetch('/api/ia/patrones', { method: forzar ? 'POST' : 'GET', cache: 'no-store' });
+      const r = await fetch('/api/ia/patrones', { cache: 'no-store' });
       const j = (await r.json().catch(() => ({}))) as ResultadoPatrones & { error?: string };
       if (!r.ok) throw new Error(j.error || 'No se pudo completar el análisis de patrones.');
       setDatos(j);
@@ -52,7 +52,7 @@ export function HallazgosPatrones() {
     }
   }, []);
 
-  useEffect(() => { void cargar(false); }, [cargar]);
+  useEffect(() => { void cargar(); }, [cargar]);
 
   return (
     <section className="mt-4 rounded-tarjeta border border-borde bg-superficie">
@@ -64,23 +64,9 @@ export function HallazgosPatrones() {
           <h3 className="text-lg font-bold leading-tight">Hallazgos y patrones detectados</h3>
           <p className="text-sm text-tinta-suave">
             Últimos 30 días · incidencias, seguimientos, estadías, velocidad, cámaras, unidades y operadores
-            {datos && <> · Análisis diario · generado {fecha(datos.generadoEn)}{datos.proximaActualizacion ? ` · próximo ${fecha(datos.proximaActualizacion)}` : ''}</>}
+            {datos && <> · Se actualiza automáticamente todos los días a las 8:00 a.m. · generado {fecha(datos.generadoEn)}</>}
           </p>
         </div>
-        {datos?.puedeRecalcular && (
-          <button
-            type="button"
-            onClick={() => {
-              if (window.confirm('El análisis se genera una vez al día para todos los usuarios. ¿Recalcular el de hoy?')) void cargar(true);
-            }}
-            disabled={cargando}
-            title="Solo administradores: vuelve a generar el análisis de hoy"
-            className="inline-flex h-10 items-center gap-2 rounded-lg border border-borde bg-superficie px-4 text-sm font-semibold text-tinta transition-colors hover:bg-marca-50 disabled:opacity-60"
-          >
-            {cargando ? <LoaderCircle className="size-4 animate-spin" aria-hidden /> : <RefreshCw className="size-4" aria-hidden />}
-            {cargando ? 'Analizando…' : 'Recalcular hoy'}
-          </button>
-        )}
       </header>
 
       <div className="p-4" aria-live="polite" aria-busy={cargando}>

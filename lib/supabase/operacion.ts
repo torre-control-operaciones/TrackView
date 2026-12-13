@@ -4,6 +4,7 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { createServerClient } from '@supabase/ssr';
 import { cookies } from 'next/headers';
 import { configOperacion, secretoServidor } from './config';
+import { enModoSistema } from './modo-sistema';
 
 /**
  * Cliente de supabaseOperacion con la SESIÓN del usuario (cookies).
@@ -13,6 +14,8 @@ import { configOperacion, secretoServidor } from './config';
  * Usar en Server Components, Server Actions y Route Handlers.
  */
 export async function crearClienteOperacion(): Promise<SupabaseClient> {
+  // Tareas automáticas sin usuario (ver modo-sistema.ts): no hay cookies, se usa la llave de servicio.
+  if (enModoSistema()) return crearAdminOperacion();
   const { url, anonKey } = configOperacion();
   const almacen = await cookies();
 
