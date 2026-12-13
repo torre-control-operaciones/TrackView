@@ -28,7 +28,8 @@ const fecha = (iso: string) =>
   new Date(iso).toLocaleString('es-MX', { timeZone: 'America/Mexico_City', dateStyle: 'medium', timeStyle: 'short' });
 
 /**
- * Tarjeta "Hallazgos y patrones detectados" (últimos 30 días, motor estadístico interno sobre Supabase).
+ * Tarjeta "Hallazgos y patrones detectados" (últimos 30 días). El análisis se genera una vez al día
+ * para todos los usuarios; solo los administradores pueden recalcular el de hoy.
  * Se carga en el cliente para no retrasar los indicadores del servidor.
  */
 export function HallazgosPatrones() {
@@ -63,18 +64,23 @@ export function HallazgosPatrones() {
           <h3 className="text-lg font-bold leading-tight">Hallazgos y patrones detectados</h3>
           <p className="text-sm text-tinta-suave">
             Últimos 30 días · incidencias, seguimientos, estadías, velocidad, cámaras, unidades y operadores
-            {datos && <> · Motor estadístico interno · {fecha(datos.generadoEn)}</>}
+            {datos && <> · Análisis diario · generado {fecha(datos.generadoEn)}{datos.proximaActualizacion ? ` · próximo ${fecha(datos.proximaActualizacion)}` : ''}</>}
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => cargar(true)}
-          disabled={cargando}
-          className="inline-flex h-10 items-center gap-2 rounded-lg bg-marca-500 px-4 text-sm font-semibold text-white transition-colors hover:bg-marca-600 disabled:opacity-60"
-        >
-          {cargando ? <LoaderCircle className="size-4 animate-spin" aria-hidden /> : <RefreshCw className="size-4" aria-hidden />}
-          {cargando ? 'Analizando…' : 'Actualizar análisis'}
-        </button>
+        {datos?.puedeRecalcular && (
+          <button
+            type="button"
+            onClick={() => {
+              if (window.confirm('El análisis se genera una vez al día para todos los usuarios. ¿Recalcular el de hoy?')) void cargar(true);
+            }}
+            disabled={cargando}
+            title="Solo administradores: vuelve a generar el análisis de hoy"
+            className="inline-flex h-10 items-center gap-2 rounded-lg border border-borde bg-superficie px-4 text-sm font-semibold text-tinta transition-colors hover:bg-marca-50 disabled:opacity-60"
+          >
+            {cargando ? <LoaderCircle className="size-4 animate-spin" aria-hidden /> : <RefreshCw className="size-4" aria-hidden />}
+            {cargando ? 'Analizando…' : 'Recalcular hoy'}
+          </button>
+        )}
       </header>
 
       <div className="p-4" aria-live="polite" aria-busy={cargando}>

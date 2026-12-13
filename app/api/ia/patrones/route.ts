@@ -15,29 +15,32 @@ async function autorizado() {
   return { sesion };
 }
 
-/** GET /api/ia/patrones -> hallazgos de los últimos 30 días (en caché 15 min). */
+/** GET /api/ia/patrones -> hallazgos de los últimos 30 días (se calculan una vez al día y se comparten). */
 export async function GET() {
   try {
     const a = await autorizado();
     if (a.error) return a.error;
     const resultado = await medir('GET /api/ia/patrones', () => detectarPatrones());
-    return Response.json(resultado, { headers: { 'Cache-Control': 'no-store' } });
+    return Response.json({ ...resultado, puedeRecalcular: a.sesion.permisos.administrar }, { headers: { 'Cache-Control': 'no-store' } });
   } catch (e) {
     return respuestaError(e, 'ia/patrones', 'No se pudo completar el análisis de patrones.');
   }
 }
 
-/** POST /api/ia/patrones -> recalcula el análisis (botón "Actualizar análisis"). */
+/** POST /api/ia/patrones -> recalcula el análisis de hoy (solo administradores). */
 export async function POST(request: Request) {
   if (!mismoOrigen(request)) return Response.json({ error: 'Origen no permitido.' }, { status: 403 });
   try {
     const a = await autorizado();
     if (a.error) return a.error;
-    if (!dentroDeLimite(`patrones:${a.sesion.usuarioId}`, 4)) {
+    if (!a.sesion.permisos.administrar) {
+      return Response.json({ error: 'El análisis se genera una vez al día. Solo un administrador puede recalcularlo.' }, { status: 403 });
+    }
+    if (!dentroDeLimite(`patrones:${a.sesion.usuarioId}`, 2)) {
       return Response.json({ error: 'Espera un minuto antes de volver a actualizar el análisis.' }, { status: 429 });
     }
     const resultado = await medir('POST /api/ia/patrones', () => detectarPatrones({ forzar: true }));
-    return Response.json(resultado, { headers: { 'Cache-Control': 'no-store' } });
+    return Response.json({ ...resultado, puedeRecalcular: true }, { headers: { 'Cache-Control': 'no-store' } });
   } catch (e) {
     return respuestaError(e, 'ia/patrones', 'No se pudo completar el análisis de patrones.');
   }

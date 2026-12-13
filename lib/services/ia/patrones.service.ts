@@ -4,7 +4,8 @@ import type { FilaIncidencia } from '@/lib/types/operacion';
 import type { FilaAnalisis } from '@/lib/types/flota';
 import { claveEco } from '@/lib/utils/claves';
 import { TABLAS, col, leerTodo } from '../base';
-import { requerirContexto, type Sesion } from '../contexto';
+import { requerirContexto } from '../contexto';
+import { crearClienteFlota } from '@/lib/supabase/flota';
 import { cargarIndiceFlota, leerTablaAnalisis } from '../flota.service';
 import { cargarIndiceOperadores } from '../operadores.service';
 import { categoriaEstatus } from '../unidades.service';
@@ -36,7 +37,6 @@ const DIA = 86_400_000;
 /** Umbrales operativos. */
 const UMBRAL_VELOCIDAD = 120;
 const UMBRAL_ESTADIA_MIN = 180;
-const TTL_MS = 15 * 60_000;
 
 export type CategoriaHallazgo =
   | 'unidades' | 'ubicaciones' | 'siniestros' | 'velocidad' | 'estadias' | 'horarios' | 'atencion' | 'operadores' | 'camaras';
@@ -63,6 +63,10 @@ export interface ResultadoPatrones {
   modelo?: string;
   aviso: string | null;
   registros: { incidencias: number; seguimientos: number; estadias: number; velocidades: number; unidades: number; operadores: number };
+  /** Cuándo se generará el siguiente análisis (medianoche de México); se ejecuta una vez al día. */
+  proximaActualizacion?: string;
+  /** Solo en la respuesta HTTP: si el usuario puede forzar el recálculo (administradores). */
+  puedeRecalcular?: boolean;
 }
 
 interface Conteo { etiqueta: string; total: number; extra?: Record<string, number | string> }
@@ -551,31 +555,82 @@ export async function redactarConModelo(a: AgregadosPatrones, t: TelemetriaPatro
   }
 }
 
-const cache = new Map<string, { en: number; r: ResultadoPatrones }>();
+/* ───────── Ejecución diaria (una vez al día, compartida) ───────── */
 
-function claveCache(s: Sesion) {
-  return s.usuarioId;
+/**
+ * El análisis (y la llamada al modelo de IA) se ejecuta UNA VEZ AL DÍA (día
+ * calendario de México) y se comparte con todos los usuarios con acceso a
+ * Análisis. El resultado se guarda en Supabase Storage (proyecto Flota,
+ * bucket privado "ia-cache", se crea solo si no existe), que es común a todas
+ * las instancias de Vercel, más una copia en memoria. Si Storage falla, queda
+ * la copia en memoria de cada instancia.
+ */
+const BUCKET_IA = 'ia-cache';
+const rutaDia = (dia: string) => `patrones/${dia}.json`;
+let memoria: { dia: string; r: ResultadoPatrones } | null = null;
+let enCurso: { dia: string; p: Promise<ResultadoPatrones> } | null = null;
+
+async function leerDelDia(dia: string): Promise<ResultadoPatrones | null> {
+  if (memoria?.dia === dia) return memoria.r;
+  try {
+    const { data, error } = await crearClienteFlota().storage.from(BUCKET_IA).download(rutaDia(dia));
+    if (error || !data) return null;
+    const r = JSON.parse(await data.text()) as ResultadoPatrones;
+    memoria = { dia, r };
+    return r;
+  } catch {
+    return null;
+  }
 }
 
-/** Último resultado en caché (sin recalcular), si existe y sigue vigente. */
-export function patronesEnCache(s: Sesion): ResultadoPatrones | null {
-  const c = cache.get(claveCache(s));
-  return c && Date.now() - c.en < TTL_MS ? c.r : null;
+async function guardarDelDia(dia: string, r: ResultadoPatrones): Promise<void> {
+  memoria = { dia, r };
+  try {
+    const storage = crearClienteFlota().storage;
+    const cuerpo = new Blob([JSON.stringify(r)], { type: 'application/json' });
+    let { error } = await storage.from(BUCKET_IA).upload(rutaDia(dia), cuerpo, { upsert: true, contentType: 'application/json' });
+    if (error && /bucket.*not found|not.*exist/i.test(error.message)) {
+      await storage.createBucket(BUCKET_IA, { public: false });
+      ({ error } = await storage.from(BUCKET_IA).upload(rutaDia(dia), cuerpo, { upsert: true, contentType: 'application/json' }));
+    }
+    if (error) console.warn('[patrones] No se pudo guardar el análisis del día en Storage:', error.message);
+  } catch (e) {
+    console.warn('[patrones] No se pudo guardar el análisis del día en Storage:', e instanceof Error ? e.message : e);
+  }
+}
+
+/** Medianoche (hora de México) del día siguiente, en ISO. */
+function proximaActualizacion(ahora = Date.now()): string {
+  const [a, m, d] = diaMx(ahora).split('-').map(Number);
+  // México centro: UTC-6 todo el año desde 2022.
+  return new Date(Date.UTC(a, m - 1, d + 1, 6)).toISOString();
 }
 
 /**
- * Detecta patrones de los últimos 30 días. Se memoriza 15 min por usuario;
- * forzar=true recalcula (botón "Actualizar análisis").
+ * Hallazgos de los últimos 30 días. Se calcula una sola vez por día y se
+ * reutiliza; forzar=true (solo administradores) vuelve a calcular el de hoy.
  */
 export async function detectarPatrones(opciones: { forzar?: boolean } = {}): Promise<ResultadoPatrones> {
   const ctx = await requerirContexto();
-  if (!opciones.forzar) {
-    const c = patronesEnCache(ctx.sesion);
-    if (c) return c;
+  const dia = diaMx(Date.now());
+  const forzar = opciones.forzar === true && ctx.sesion.permisos.administrar;
+  if (!forzar) {
+    const guardado = await leerDelDia(dia);
+    if (guardado) return guardado;
   }
+  // Si otra petición de esta instancia ya lo está calculando, se espera ese mismo resultado.
+  if (enCurso?.dia === dia) return enCurso.p;
+  const p = calcularPatronesDelDia(dia).finally(() => { if (enCurso?.p === p) enCurso = null; });
+  enCurso = { dia, p };
+  return p;
+}
 
+async function calcularPatronesDelDia(dia: string): Promise<ResultadoPatrones> {
   const [a, t] = await Promise.all([calcularAgregadosPatrones(), calcularTelemetriaPatrones()]);
-  const base = { generadoEn: new Date().toISOString(), desde: a.desde, hasta: a.hasta, registros: a.registros, fuente: 'estadistico' as ResultadoPatrones['fuente'] };
+  const base = {
+    generadoEn: new Date().toISOString(), proximaActualizacion: proximaActualizacion(), desde: a.desde, hasta: a.hasta,
+    registros: a.registros, fuente: 'estadistico' as ResultadoPatrones['fuente']
+  };
   const faltan = [!t.velocidad && 'VELOCIDADES', !t.estadias && 'ESTADIAS', !t.camaras && 'CAMARAS'].filter(Boolean);
   const aviso = faltan.length ? `No se pudo leer: ${faltan.join(', ')}. Los hallazgos de esas fuentes se omiten.` : null;
 
@@ -594,7 +649,6 @@ export async function detectarPatrones(opciones: { forzar?: boolean } = {}): Pro
       : { ...base, resumen, hallazgos, aviso };
   }
 
-  cache.set(claveCache(ctx.sesion), { en: Date.now(), r: resultado });
-  if (cache.size > 200) cache.delete(cache.keys().next().value as string);
+  await guardarDelDia(dia, resultado);
   return resultado;
 }
