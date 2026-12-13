@@ -519,7 +519,7 @@ function contextoModelo(a: AgregadosPatrones, t: TelemetriaPatrones, resumen: st
 }
 
 /** Pide al modelo un resumen ejecutivo y recomendaciones; null si no hay modelo o la salida no es válida. */
-async function redactarConModelo(a: AgregadosPatrones, t: TelemetriaPatrones, resumen: string, hallazgos: Hallazgo[]) {
+export async function redactarConModelo(a: AgregadosPatrones, t: TelemetriaPatrones, resumen: string, hallazgos: Hallazgo[]) {
   if (!modeloHFConfigurado()) return null;
   const r = await consultarModeloHF([
     { role: 'system', content: PROMPT_SISTEMA_OPERACION },
@@ -527,7 +527,7 @@ async function redactarConModelo(a: AgregadosPatrones, t: TelemetriaPatrones, re
       role: 'user',
       content: [
         'Analiza los patrones operativos de los últimos 30 días a partir de estos DATOS REALES calculados por el motor interno:',
-        ', contextoModelo(a, t, resumen, hallazgos), ',
+        '<<<DATOS', contextoModelo(a, t, resumen, hallazgos), 'DATOS>>>',
         '',
         `Devuelve SOLO un objeto JSON válido, sin texto adicional ni bloques de código, con esta forma:`,
         `{"resumen": "3 a 4 frases ejecutivas en español con las cifras clave y la prioridad principal", "recomendaciones": [${hallazgos.length} cadenas, una por hallazgo y en el mismo orden, cada una con una acción operativa concreta de máximo 2 frases]}`,
