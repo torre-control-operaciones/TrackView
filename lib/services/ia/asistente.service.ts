@@ -19,13 +19,15 @@ import { resumirIncidencias } from '../reglas';
 import { campo, estadiaNoAutorizada, fechaFlexible, minutosDuracion, numero, sinAcentos, siniestroValido } from '../analisis.service';
 import { leerTelemetria, telemetriaDeOperador } from '../telemetria-operador.service';
 import { detectarPatrones } from './patrones.service';
+import { PROMPT_SISTEMA_OPERACION, consultarModeloHF, modeloHFConfigurado, recortar, type MensajeModelo } from './modelo-hf';
 
 /**
- * Asistente IA global: motor analítico 100% interno (Next.js + Supabase).
- * No usa servicios externos ni llaves de API: interpreta la pregunta en
- * español (app/api/asistente-global/interprete.ts), consulta en tiempo real
- * supabaseOperacion y supabaseFlotaStorage (limitado a los módulos que el
- * perfil puede ver) y redacta una respuesta ejecutiva con datos reales.
+ * Asistente IA global. El motor analítico interno (Next.js + Supabase)
+ * interpreta la pregunta en español (app/api/asistente-global/interprete.ts),
+ * consulta en tiempo real supabaseOperacion y supabaseFlotaStorage (limitado a
+ * los módulos que el perfil puede ver) y arma una respuesta con datos reales.
+ * Con HF_TOKEN, un modelo abierto de Hugging Face (./modelo-hf.ts) redacta esa
+ * respuesta en lenguaje natural; sin token o si falla, se entrega la interna.
  */
 
 export interface MensajeChat {
@@ -579,13 +581,59 @@ async function seccionResumen(f: Fuentes, a: Alcance): Promise<string[]> {
 
 /* ═════════════════════════ Orquestador ═════════════════════════ */
 
-/** Responde un turno de chat con datos en tiempo real (motor interno, sin servicios externos). */
+/** Máximo de caracteres de datos que se envían al modelo (≈ 3,000 tokens). */
+const MAX_DATOS_MODELO = 11_000;
+const MAX_HISTORIAL_MODELO = 6;
+
+/**
+ * Responde un turno de chat con datos en tiempo real.
+ *   1. El motor analítico interno consulta ambos proyectos de Supabase y arma
+ *      una respuesta con datos reales (siempre disponible).
+ *   2. Si HF_TOKEN está configurado, esos datos (resumidos y recortados) se
+ *      pasan al modelo abierto de Hugging Face para redactar una respuesta
+ *      natural y ejecutiva. Si el modelo no responde a tiempo o falla, se
+ *      devuelve la respuesta del motor interno: nunca un error de conexión.
+ */
 export async function responderAsistente(mensajes: MensajeChat[]): Promise<string> {
   const ctx = await requerirContexto();
-  const ultima = [...mensajes].reverse().find((m) => m.rol === 'usuario' && m.texto.trim());
+  const usuario = mensajes.filter((m) => m.rol === 'usuario' && m.texto.trim());
+  const ultima = usuario.at(-1);
   if (!ultima) throw new ErrorServicio('DATOS_INVALIDOS', 'Escribe una pregunta.');
-  const consulta = interpretarPregunta(ultima.texto.trim().slice(0, MAX_LARGO_MENSAJE));
-  return responderConsulta(ctx.sesion, consulta);
+  const pregunta = ultima.texto.trim().slice(0, MAX_LARGO_MENSAJE);
+  let consulta = interpretarPregunta(pregunta);
+
+  const conModelo = modeloHFConfigurado();
+  // Preguntas de seguimiento sin tema propio ("¿y de esos?", "dame más detalle"):
+  // con el modelo activo se toma el tema de la pregunta anterior para traer los datos correctos.
+  const anterior = usuario.at(-2);
+  if (conModelo && anterior && !consulta.intenciones.length && !consulta.folios.length && !consulta.empleados.length && !consulta.ecos.length) {
+    consulta = interpretarPregunta(`${anterior.texto.slice(0, 600)} ${pregunta}`);
+  }
+
+  const interna = await responderConsulta(ctx.sesion, consulta);
+  if (!conModelo) return interna;
+
+  const redactada = await consultarModeloHF([
+    { role: 'system', content: PROMPT_SISTEMA_OPERACION },
+    ...mensajes.slice(-MAX_HISTORIAL_MODELO - 1, -1).map((m): MensajeModelo => ({
+      role: m.rol === 'usuario' ? 'user' : 'assistant',
+      content: m.texto.slice(0, 1200)
+    })),
+    {
+      role: 'user',
+      content: [
+        `Pregunta del usuario: ${pregunta}`,
+        '',
+        `DATOS REALES consultados en Supabase en este momento (${fechaMx(Date.now())}, hora del centro de México):`,
+        '"""',
+        recortar(interna, MAX_DATOS_MODELO),
+        '"""',
+        '',
+        'Redacta la respuesta con base exclusivamente en estos datos.'
+      ].join('\n')
+    }
+  ]);
+  return redactada?.texto ?? interna;
 }
 
 export async function responderConsulta(sesion: Sesion, c: ConsultaAsistente): Promise<string> {

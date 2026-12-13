@@ -17,11 +17,14 @@ import {
   normalizarFiltrosOperativos, type DatosCamaras, type DatosEstadias, type DatosVelocidad
 } from '../analisis-operativo.service';
 import { formatearNombreOperador } from '@/lib/utils/nombres';
+import { PROMPT_SISTEMA_OPERACION, consultarModeloHF, modeloHFConfigurado, recortar } from './modelo-hf';
 
 /**
  * Detector estadístico de patrones repetitivos (últimos 30 días, ambos
- * proyectos de Supabase). Motor 100% interno: no usa servicios externos ni
- * llaves de API, por lo que siempre está disponible.
+ * proyectos de Supabase). Las cifras y hallazgos los calcula siempre el motor
+ * interno en TypeScript (deterministas, siempre disponibles). Con HF_TOKEN, un
+ * modelo abierto de Hugging Face redacta el resumen ejecutivo y afina las
+ * recomendaciones; si no hay token o el modelo falla, se usa el texto interno.
  *   1. Agregados deterministas de INCIDENCIAS + SEGUIMIENTOS (Operación).
  *   2. Rankings de VELOCIDADES, ESTADIAS y CAMARAS (Flota), los mismos que
  *      usan las pestañas de Análisis.
@@ -54,8 +57,10 @@ export interface ResultadoPatrones {
   hasta: string;
   resumen: string;
   hallazgos: Hallazgo[];
-  /** Siempre 'estadistico': motor analítico interno (sin servicios externos). */
-  fuente: 'estadistico';
+  /** 'estadistico': solo motor interno. 'hf': cifras del motor interno redactadas por el modelo de Hugging Face. */
+  fuente: 'estadistico' | 'hf';
+  /** Modelo de Hugging Face que redactó el texto (solo con fuente 'hf'). */
+  modelo?: string;
   aviso: string | null;
   registros: { incidencias: number; seguimientos: number; estadias: number; velocidades: number; unidades: number; operadores: number };
 }
@@ -487,6 +492,65 @@ function resumenEstadistico(a: AgregadosPatrones, t: TelemetriaPatrones, hallazg
   return `${partes.join(', ')}. ${rojos ? `${rojos} foco${rojos === 1 ? '' : 's'} rojo${rojos === 1 ? '' : 's'} detectado${rojos === 1 ? '' : 's'}.` : 'Sin focos rojos.'}`;
 }
 
+/* ───────── Redacción con el modelo de Hugging Face (opcional) ───────── */
+
+const conteos = (xs: Conteo[] | undefined, n = 5) => (xs ?? []).slice(0, n).map((c) => `${c.etiqueta} (${c.total})`).join(', ') || '—';
+
+/** Contexto compacto y limpio (sin filas crudas) para el modelo. */
+function contextoModelo(a: AgregadosPatrones, t: TelemetriaPatrones, resumen: string, hallazgos: Hallazgo[]): string {
+  const i = a.incidencias;
+  const l: string[] = [
+    `Periodo: ${a.desde.slice(0, 10)} a ${a.hasta.slice(0, 10)} (${DIAS_PATRONES} días).`,
+    `Resumen del motor interno: ${resumen}`,
+    `Incidencias: ${i.total} (abiertas ${i.abiertas}, críticas ${i.criticas}, con siniestro ${i.conSiniestro}, con costo ${i.conCosto}).`,
+    `Tipos más frecuentes: ${conteos(i.porTipo)}.`,
+    `Unidades reincidentes: ${conteos(i.unidadesRecurrentes)}.`,
+    `Ubicaciones con más reportes: ${conteos(i.ubicaciones)}.`,
+    `Franjas horarias: ${conteos(i.porFranjaHoraria, 4)}.`,
+    `Atención por área: ${a.atencionPorArea.slice(0, 6).map((x) => `${x.area}: ${x.incidencias} incidencias, ${x.abiertas} abiertas, ${x.vencidas} vencidas, mediana 1a atención ${x.medianaPrimeraAtencionMin ?? '—'} min`).join(' · ') || '—'}.`,
+    `Flota: ${a.flota.unidades} tractos, ${a.flota.enMantenimiento} en taller, ${a.flota.fueraServicio} fuera de servicio.`
+  ];
+  if (t.velocidad) l.push(`Excesos de velocidad > ${UMBRAL_CRITICO} km/h: ${t.velocidad.criticos}.`);
+  if (t.estadias) l.push(`Estadías no autorizadas: ${t.estadias.noAutorizadas}.`);
+  if (t.camaras?.general != null) l.push(`Visibilidad de cámaras: ${pct(t.camaras.general)} (meta ${pct(META_VISIBILIDAD)}).`);
+  l.push('', 'Hallazgos (en orden):');
+  hallazgos.forEach((h, n) => l.push(`${n + 1}. [${h.severidad}] ${h.titulo}: ${h.descripcion} Evidencia: ${h.evidencia}. Recomendación actual: ${h.recomendacion}`));
+  return recortar(l.join('\n'), 9_000);
+}
+
+/** Pide al modelo un resumen ejecutivo y recomendaciones; null si no hay modelo o la salida no es válida. */
+async function redactarConModelo(a: AgregadosPatrones, t: TelemetriaPatrones, resumen: string, hallazgos: Hallazgo[]) {
+  if (!modeloHFConfigurado()) return null;
+  const r = await consultarModeloHF([
+    { role: 'system', content: PROMPT_SISTEMA_OPERACION },
+    {
+      role: 'user',
+      content: [
+        'Analiza los patrones operativos de los últimos 30 días a partir de estos DATOS REALES calculados por el motor interno:',
+        ', contextoModelo(a, t, resumen, hallazgos), ',
+        '',
+        `Devuelve SOLO un objeto JSON válido, sin texto adicional ni bloques de código, con esta forma:`,
+        `{"resumen": "3 a 4 frases ejecutivas en español con las cifras clave y la prioridad principal", "recomendaciones": [${hallazgos.length} cadenas, una por hallazgo y en el mismo orden, cada una con una acción operativa concreta de máximo 2 frases]}`,
+        'No cambies ninguna cifra, nombre, ECO ni ubicación.'
+      ].join('\n')
+    }
+  ], { maxTokens: 1_100, temperatura: 0.2 });
+  if (!r) return null;
+  try {
+    const json = JSON.parse(r.texto.slice(r.texto.indexOf('{'), r.texto.lastIndexOf('}') + 1)) as { resumen?: unknown; recomendaciones?: unknown };
+    const nuevoResumen = typeof json.resumen === 'string' && json.resumen.trim() ? json.resumen.trim().slice(0, 1_200) : null;
+    const recs = Array.isArray(json.recomendaciones) && json.recomendaciones.length === hallazgos.length &&
+      json.recomendaciones.every((x) => typeof x === 'string' && x.trim())
+      ? (json.recomendaciones as string[]).map((x) => x.trim().slice(0, 400))
+      : null;
+    if (!nuevoResumen && !recs) return null;
+    return { resumen: nuevoResumen ?? resumen, recomendaciones: recs, modelo: r.modelo };
+  } catch {
+    console.warn('[patrones] La respuesta del modelo no es JSON válido; se usa el texto del motor interno.');
+    return null;
+  }
+}
+
 const cache = new Map<string, { en: number; r: ResultadoPatrones }>();
 
 function claveCache(s: Sesion) {
@@ -511,7 +575,7 @@ export async function detectarPatrones(opciones: { forzar?: boolean } = {}): Pro
   }
 
   const [a, t] = await Promise.all([calcularAgregadosPatrones(), calcularTelemetriaPatrones()]);
-  const base = { generadoEn: new Date().toISOString(), desde: a.desde, hasta: a.hasta, registros: a.registros, fuente: 'estadistico' as const };
+  const base = { generadoEn: new Date().toISOString(), desde: a.desde, hasta: a.hasta, registros: a.registros, fuente: 'estadistico' as ResultadoPatrones['fuente'] };
   const faltan = [!t.velocidad && 'VELOCIDADES', !t.estadias && 'ESTADIAS', !t.camaras && 'CAMARAS'].filter(Boolean);
   const aviso = faltan.length ? `No se pudo leer: ${faltan.join(', ')}. Los hallazgos de esas fuentes se omiten.` : null;
 
@@ -520,7 +584,14 @@ export async function detectarPatrones(opciones: { forzar?: boolean } = {}): Pro
     resultado = { ...base, resumen: 'No hay registros operativos en los últimos 30 días para analizar.', hallazgos: [], aviso };
   } else {
     const hallazgos = hallazgosEstadisticos(a, t).sort((x, y) => PESO[x.severidad] - PESO[y.severidad]);
-    resultado = { ...base, resumen: resumenEstadistico(a, t, hallazgos), hallazgos, aviso };
+    const resumen = resumenEstadistico(a, t, hallazgos);
+    const ia = await redactarConModelo(a, t, resumen, hallazgos);
+    resultado = ia
+      ? {
+          ...base, fuente: 'hf', modelo: ia.modelo, resumen: ia.resumen, aviso,
+          hallazgos: ia.recomendaciones ? hallazgos.map((h, n) => ({ ...h, recomendacion: ia.recomendaciones![n] })) : hallazgos
+        }
+      : { ...base, resumen, hallazgos, aviso };
   }
 
   cache.set(claveCache(ctx.sesion), { en: Date.now(), r: resultado });
