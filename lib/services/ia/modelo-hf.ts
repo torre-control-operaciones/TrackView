@@ -1,21 +1,55 @@
 import 'server-only';
 
 /**
- * Cliente del modelo de lenguaje abierto en Hugging Face (Inference Providers,
- * API de chat compatible con OpenAI). Gratuito con un token de cuenta (HF_TOKEN),
- * sin tarjeta de crédito.
+ * Cliente de modelos de lenguaje (API de chat compatible con OpenAI) con
+ * cadena de proveedores gratuitos, en este orden, según las llaves configuradas:
+ *   1. Hugging Face Inference Providers (HF_TOKEN): Qwen/Qwen2.5-72B-Instruct,
+ *      respaldo meta-llama/Llama-3.3-70B-Instruct.
+ *   2. Groq (GROQ_API_KEY, gratis sin tarjeta): llama-3.3-70b-versatile.
+ *   3. Google AI Studio (GEMINI_API_KEY, gratis sin tarjeta): gemini-2.5-flash.
  *
- * Nunca lanza errores: si HF_TOKEN no está configurado, el modelo tarda más del
- * presupuesto de tiempo o responde con error, devuelve null y el llamador usa
- * el motor analítico interno en TypeScript (respaldo automático).
+ * Nunca lanza errores. Si un proveedor responde 402 (crédito agotado) o 429
+ * (límite), se deja de llamar un tiempo para no gastar segundos en cada
+ * pregunta. Si ninguno responde, devuelve null y el llamador usa el motor
+ * analítico interno en TypeScript (respaldo automático).
  */
 
-const URL_HF = 'https://router.huggingface.co/v1/chat/completions';
-const MODELO_PRINCIPAL = 'Qwen/Qwen2.5-72B-Instruct';
-const MODELO_RESPALDO = 'meta-llama/Llama-3.3-70B-Instruct';
-/** Tiempo total máximo que se espera a Hugging Face (ambos modelos) antes de usar el motor interno. */
+interface Proveedor {
+  nombre: string;
+  url: string;
+  variable: string;
+  modelos: () => string[];
+}
+
+const PROVEEDORES: Proveedor[] = [
+  {
+    nombre: 'Hugging Face',
+    url: 'https://router.huggingface.co/v1/chat/completions',
+    variable: 'HF_TOKEN',
+    modelos: () => [...new Set([process.env.HF_MODELO?.trim() || 'Qwen/Qwen2.5-72B-Instruct', 'Qwen/Qwen2.5-72B-Instruct', 'meta-llama/Llama-3.3-70B-Instruct'])]
+  },
+  {
+    nombre: 'Groq',
+    url: 'https://api.groq.com/openai/v1/chat/completions',
+    variable: 'GROQ_API_KEY',
+    modelos: () => [process.env.GROQ_MODELO?.trim() || 'llama-3.3-70b-versatile']
+  },
+  {
+    nombre: 'Gemini',
+    url: 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions',
+    variable: 'GEMINI_API_KEY',
+    modelos: () => [process.env.GEMINI_MODELO?.trim() || 'gemini-2.5-flash']
+  }
+];
+
+/** Tiempo total máximo de espera (todos los proveedores) antes de usar el motor interno. */
 const PRESUPUESTO_MS = 22_000;
 const MIN_INTENTO_MS = 4_000;
+/** Pausa tras "crédito agotado" (402) y tras "límite de peticiones" (429). */
+const PAUSA_402_MS = 60 * 60_000;
+const PAUSA_429_MS = 60_000;
+/** proveedor -> momento hasta el que no se llama (memoria del proceso). */
+const pausados = new Map<string, { hasta: number; motivo: string }>();
 
 export interface MensajeModelo {
   role: 'system' | 'user' | 'assistant';
@@ -72,12 +106,11 @@ Terminología de la operación:
 - MATERIAL: préstamos de equipo al operador (manivelas, extintores, herramienta) Por devolver / Vencido / Devuelto.
 - ESTADIAS: paradas no autorizadas o en zonas de riesgo. VELOCIDADES: exceso crítico es > 120 km/h. CAMARAS: meta de visibilidad 80%.`;
 
-let avisoSinToken = false;
+const llave = (p: Proveedor) => process.env[p.variable]?.trim() || null;
 
-const token = () => process.env.HF_TOKEN?.trim() || null;
-
+/** true si hay al menos un proveedor de modelo configurado. */
 export function modeloHFConfigurado(): boolean {
-  return !!token();
+  return PROVEEDORES.some((p) => !!llave(p));
 }
 
 /** Recorta un texto a un máximo de caracteres para no exceder el límite de tokens del modelo. */
@@ -86,9 +119,11 @@ export function recortar(texto: string, max: number): string {
   return t.length > max ? `${t.slice(0, max)}\n…(datos recortados por longitud)` : t;
 }
 
-async function intentar(modelo: string, mensajes: MensajeModelo[], opciones: OpcionesModelo, ms: number, clave: string): Promise<string | null> {
+type Intento = { texto: string } | { error: string; status?: number };
+
+async function intentar(p: Proveedor, modelo: string, clave: string, mensajes: MensajeModelo[], opciones: OpcionesModelo, ms: number): Promise<Intento> {
   try {
-    const r = await fetch(URL_HF, {
+    const r = await fetch(p.url, {
       method: 'POST',
       headers: { Authorization: `Bearer ${clave}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -103,20 +138,17 @@ async function intentar(modelo: string, mensajes: MensajeModelo[], opciones: Opc
     });
     if (!r.ok) {
       const detalle = (await r.text().catch(() => '')).slice(0, 200);
-      console.warn(`[ia/hf] ${modelo} respondió HTTP ${r.status}: ${detalle}`);
-      opciones.fallos?.push(`${modelo.split('/').pop()}: HTTP ${r.status}${r.status === 401 || r.status === 403 ? ' (revisa HF_TOKEN y su permiso de Inference Providers)' : r.status === 402 ? ' (crédito gratuito agotado)' : ''}`);
-      return null;
+      console.warn(`[ia/modelo] ${p.nombre} ${modelo} respondió HTTP ${r.status}: ${detalle}`);
+      const motivo = r.status === 401 || r.status === 403 ? `revisa ${p.variable}` : r.status === 402 ? 'crédito gratuito agotado' : r.status === 429 ? 'límite de peticiones' : null;
+      return { error: `HTTP ${r.status}${motivo ? ` (${motivo})` : ''}`, status: r.status };
     }
     const json = (await r.json().catch(() => null)) as { choices?: { message?: { content?: unknown } }[] } | null;
     const texto = json?.choices?.[0]?.message?.content;
-    if (typeof texto === 'string' && texto.trim()) return texto.trim();
-    opciones.fallos?.push(`${modelo.split('/').pop()}: respuesta vacía`);
-    return null;
+    return typeof texto === 'string' && texto.trim() ? { texto: texto.trim() } : { error: 'respuesta vacía' };
   } catch (e) {
-    const motivo = e instanceof Error ? (e.name === 'TimeoutError' ? `sin respuesta en ${ms} ms` : e.message) : String(e);
-    console.warn(`[ia/hf] ${modelo} no disponible: ${motivo}`);
-    opciones.fallos?.push(`${modelo.split('/').pop()}: ${e instanceof Error && e.name === 'TimeoutError' ? 'tiempo de espera agotado' : 'error de red'}`);
-    return null;
+    const timeout = e instanceof Error && e.name === 'TimeoutError';
+    console.warn(`[ia/modelo] ${p.nombre} ${modelo} no disponible: ${timeout ? `sin respuesta en ${ms} ms` : e instanceof Error ? e.message : e}`);
+    return { error: timeout ? 'tiempo de espera agotado' : 'error de red' };
   }
 }
 
@@ -125,34 +157,43 @@ export interface OpcionesModelo {
   temperatura?: number;
   /** Presupuesto total de espera en ms (por defecto 22 s). */
   presupuestoMs?: number;
-  /** Tiempo máximo por modelo; lo que sobre del presupuesto queda para el respaldo. */
+  /** Tiempo máximo por modelo; lo que sobre del presupuesto queda para los respaldos. */
   intentoMs?: number;
   /** Si se pasa, recibe el motivo breve de cada intento fallido (para diagnóstico). */
   fallos?: string[];
 }
 
 /**
- * Envía la conversación al modelo principal y, si falla, al de respaldo,
- * dentro de un presupuesto de tiempo total. Devuelve null si no hay respuesta útil.
+ * Envía la conversación a los proveedores configurados, en orden, dentro de
+ * un presupuesto de tiempo total. Devuelve null si ninguno responde.
  */
 export async function consultarModeloHF(mensajes: MensajeModelo[], opciones: OpcionesModelo = {}): Promise<RespuestaModelo | null> {
-  const clave = token();
-  if (!clave) {
-    if (!avisoSinToken) {
-      console.info('[ia/hf] HF_TOKEN no configurado: se usa el motor analítico interno.');
-      avisoSinToken = true;
-    }
-    return null;
-  }
   const limite = Date.now() + (opciones.presupuestoMs ?? PRESUPUESTO_MS);
-  const preferido = process.env.HF_MODELO?.trim();
-  const modelos = [...new Set([preferido || MODELO_PRINCIPAL, MODELO_PRINCIPAL, MODELO_RESPALDO])];
-  for (const modelo of modelos) {
-    const restante = limite - Date.now();
-    if (restante < MIN_INTENTO_MS) break;
-    const ms = Math.min(restante, opciones.intentoMs ?? restante);
-    const texto = await intentar(modelo, mensajes, opciones, ms, clave);
-    if (texto) return { texto, modelo };
+  const fallos = opciones.fallos ?? [];
+  for (const p of PROVEEDORES) {
+    const clave = llave(p);
+    if (!clave) continue;
+    const pausa = pausados.get(p.nombre);
+    if (pausa && pausa.hasta > Date.now()) {
+      fallos.push(`${p.nombre}: ${pausa.motivo}`);
+      continue;
+    }
+    for (const modelo of p.modelos()) {
+      const restante = limite - Date.now();
+      if (restante < MIN_INTENTO_MS) return null;
+      const r = await intentar(p, modelo, clave, mensajes, opciones, Math.min(restante, opciones.intentoMs ?? restante));
+      if ('texto' in r) {
+        pausados.delete(p.nombre);
+        return { texto: r.texto, modelo: p.nombre === 'Hugging Face' ? modelo : `${p.nombre} · ${modelo}` };
+      }
+      fallos.push(`${p.nombre} ${modelo.split('/').pop()}: ${r.error}`);
+      // Crédito agotado o llave inválida aplican a toda la cuenta: no se prueban más modelos de ese proveedor.
+      if (r.status === 402 || r.status === 401 || r.status === 403) {
+        if (r.status === 402) pausados.set(p.nombre, { hasta: Date.now() + PAUSA_402_MS, motivo: 'crédito gratuito agotado' });
+        break;
+      }
+      if (r.status === 429) pausados.set(p.nombre, { hasta: Date.now() + PAUSA_429_MS, motivo: 'límite de peticiones' });
+    }
   }
   return null;
 }

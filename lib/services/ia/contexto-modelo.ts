@@ -14,8 +14,8 @@ import type { Alcance, Fuentes } from './asistente.service';
  */
 
 const ZONA = 'America/Mexico_City';
-/** Límite total del contexto (≈ 8,000 tokens) para no exceder la ventana del modelo. */
-const MAX_CONTEXTO = 30_000;
+/** Límite total del contexto (≈ 7,000 tokens, dentro del límite gratuito de Groq) para no exceder la ventana del modelo. */
+const MAX_CONTEXTO = 24_000;
 const MAX_LISTA_MES = 70;
 
 const nf = (n: number) => new Intl.NumberFormat('es-MX', { maximumFractionDigits: 1 }).format(n);

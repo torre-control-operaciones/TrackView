@@ -641,7 +641,7 @@ export async function responderAsistente(mensajes: MensajeChat[]): Promise<Respu
     ], { maxTokens: 900, temperatura: 0.4, presupuestoMs: 38_000, intentoMs: 24_000, fallos });
     if (r) return { respuesta: r.texto, motor: 'hf', modelo: r.modelo };
     console.warn(`[asistente] Hugging Face no respondió (${fallos.join('; ')}); se usa el motor de reglas local.`);
-  } else fallos.push('HF_TOKEN no configurado en el servidor');
+  } else fallos.push('sin llave de modelo configurada (HF_TOKEN, GROQ_API_KEY o GEMINI_API_KEY)');
 
   return { respuesta: await responderConsulta(ctx.sesion, consulta, f), motor: 'interno', aviso: fallos.join('; ') || undefined };
 }
