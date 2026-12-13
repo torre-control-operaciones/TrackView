@@ -215,6 +215,14 @@ export function aUnidad(f: FilaUnidad): Unidad {
   };
 }
 
+/** REMOLQUES no siempre trae "Estatus": se acepta con cualquier mayúscula/acento. */
+function estatusRemolque(f: FilaRemolque): string | null {
+  for (const [k, v] of Object.entries(f as unknown as Record<string, unknown>)) {
+    if (/^estatus$|^status$|^estado$/i.test(k.normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim())) return texto(v);
+  }
+  return null;
+}
+
 export function aRemolque(f: FilaRemolque): Remolque {
   const eco = texto(f['ECO']) ?? '';
   return {
@@ -225,6 +233,7 @@ export function aRemolque(f: FilaRemolque): Remolque {
     modelo: texto(f['MODELO']),
     noSerie: texto(f['No. DE SERIE']),
     tipo: texto(f['TIPO']),
+    estatus: estatusRemolque(f),
     placas: texto(f['PLACAS']),
     polizas: texto(f['POLIZAS']),
     tarjetaCirculacion: texto(f['T.P']),

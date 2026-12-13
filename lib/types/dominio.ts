@@ -72,6 +72,8 @@ export interface Remolque {
   modelo: string | null;
   noSerie: string | null;
   tipo: string | null;
+  /** Columna "Estatus" de REMOLQUES, si la tabla la tiene. */
+  estatus?: string | null;
   placas: string | null;
   polizas: string | null;
   tarjetaCirculacion: string | null;

@@ -3,7 +3,7 @@ import 'server-only';
 import type { FilaIncidencia } from '@/lib/types/operacion';
 import type { FilaAnalisis } from '@/lib/types/flota';
 import { claveEco } from '@/lib/utils/claves';
-import { ErrorServicio, TABLAS, col, leerTodo } from '../base';
+import { TABLAS, col, leerTodo } from '../base';
 import { requerirContexto, type Sesion } from '../contexto';
 import { cargarIndiceFlota, leerTablaAnalisis } from '../flota.service';
 import { cargarIndiceOperadores } from '../operadores.service';
@@ -12,14 +12,20 @@ import {
   VACIOS, campo, claveTexto, dictamenCosto, esCerrada, esCritica, estadiaNoAutorizada, estadistica,
   fechaFlexible, legible, minutosDuracion, momentoIncidencia, numero, siniestroValido
 } from '../analisis.service';
-import { generarConIA, iaConfigurada, parsearJson } from './motor';
+import {
+  META_VISIBILIDAD, UMBRAL_VELOCIDAD as UMBRAL_CRITICO, analisisCamaras, analisisEstadias, analisisVelocidad,
+  normalizarFiltrosOperativos, type DatosCamaras, type DatosEstadias, type DatosVelocidad
+} from '../analisis-operativo.service';
 import { formatearNombreOperador } from '@/lib/utils/nombres';
 
 /**
- * Detector de patrones repetitivos (últimos 30 días, ambos proyectos):
- *   1. Se calculan agregados deterministas con los registros reales.
- *   2. La IA (Groq, con respaldo en OpenRouter) los interpreta y redacta los hallazgos / focos rojos.
- *   3. Si la IA no está disponible, se generan hallazgos por reglas.
+ * Detector estadístico de patrones repetitivos (últimos 30 días, ambos
+ * proyectos de Supabase). Motor 100% interno: no usa servicios externos ni
+ * llaves de API, por lo que siempre está disponible.
+ *   1. Agregados deterministas de INCIDENCIAS + SEGUIMIENTOS (Operación).
+ *   2. Rankings de VELOCIDADES, ESTADIAS y CAMARAS (Flota), los mismos que
+ *      usan las pestañas de Análisis.
+ *   3. Reglas de severidad que convierten las cifras en hallazgos / focos rojos.
  */
 
 export const DIAS_PATRONES = 30;
@@ -30,7 +36,7 @@ const UMBRAL_ESTADIA_MIN = 180;
 const TTL_MS = 15 * 60_000;
 
 export type CategoriaHallazgo =
-  | 'unidades' | 'ubicaciones' | 'siniestros' | 'velocidad' | 'estadias' | 'horarios' | 'atencion' | 'operadores';
+  | 'unidades' | 'ubicaciones' | 'siniestros' | 'velocidad' | 'estadias' | 'horarios' | 'atencion' | 'operadores' | 'camaras';
 export type Severidad = 'alta' | 'media' | 'baja';
 
 export interface Hallazgo {
@@ -48,8 +54,8 @@ export interface ResultadoPatrones {
   hasta: string;
   resumen: string;
   hallazgos: Hallazgo[];
-  /** 'ia' = redactado por la IA (Groq u OpenRouter); 'reglas' = respaldo determinista. */
-  fuente: 'ia' | 'reglas';
+  /** Siempre 'estadistico': motor analítico interno (sin servicios externos). */
+  fuente: 'estadistico';
   aviso: string | null;
   registros: { incidencias: number; seguimientos: number; estadias: number; velocidades: number; unidades: number; operadores: number };
 }
@@ -229,7 +235,7 @@ export async function calcularAgregadosPatrones(dias = DIAS_PATRONES): Promise<A
       if (!enPeriodo(fechaFlexible(campo(f, 'Fecha', 'fecha', 'Fecha Inicio', 'fecha_hora')))) continue;
       eventos++;
       const v = numero(campo(f, 'Velocidad', 'velocidad_max', 'Velocidad maxima', 'Velocidad Máxima'));
-      if (v === null || v < UMBRAL_VELOCIDAD) continue;
+      if (v === null || v <= UMBRAL_VELOCIDAD) continue;
       excesos++;
       porU.sumar(textoCorto(campo(f, 'Unidad', 'ECO', 'Economico', 'Vehiculo', 'Nombre', 'unidad_eco'), 30));
       ubic.sumar(textoCorto(campo(f, 'Ubicacion', 'Ubicación', 'Direccion', 'Geocerca', 'Lugar', 'Zona'), 70));
@@ -316,22 +322,126 @@ export async function calcularAgregadosPatrones(dias = DIAS_PATRONES): Promise<A
   };
 }
 
-/* ───────── Hallazgos por reglas (respaldo sin IA) ───────── */
+/* ───────── Hallazgos estadísticos ───────── */
 
 const lista = (c: Conteo[], n = 3) => c.slice(0, n).map((x) => `${x.etiqueta} (${x.total})`).join(', ');
+const pct = (n: number) => `${new Intl.NumberFormat('es-MX', { maximumFractionDigits: 1 }).format(n)} %`;
 
-export function hallazgosPorReglas(a: AgregadosPatrones): Hallazgo[] {
+/** Rankings de Flota del período (mismos cálculos que las pestañas de Análisis). */
+export interface TelemetriaPatrones {
+  velocidad: DatosVelocidad | null;
+  estadias: DatosEstadias | null;
+  camaras: DatosCamaras | null;
+}
+
+/** AAAA-MM-DD en hora de México. */
+const diaMx = (t: number) => new Date(t).toLocaleDateString('en-CA', { timeZone: 'America/Mexico_City' });
+
+export async function calcularTelemetriaPatrones(dias = DIAS_PATRONES): Promise<TelemetriaPatrones> {
+  const ahora = Date.now();
+  const f = normalizarFiltrosOperativos({ desde: diaMx(ahora - (dias - 1) * DIA), hasta: diaMx(ahora) });
+  const seguro = <T,>(nombre: string, p: Promise<T>) => p.catch((e: unknown) => {
+    console.error(`[patrones] ${nombre} no disponible:`, e instanceof Error ? e.message : e);
+    return null;
+  });
+  const [velocidad, estadias, camaras] = await Promise.all([
+    seguro('VELOCIDADES', analisisVelocidad(f)),
+    seguro('ESTADIAS', analisisEstadias(f)),
+    seguro('CAMARAS', analisisCamaras(f))
+  ]);
+  return {
+    velocidad: velocidad?.disponible ? velocidad : null,
+    estadias: estadias?.disponible ? estadias : null,
+    camaras: camaras?.disponible ? camaras : null
+  };
+}
+
+export function hallazgosEstadisticos(a: AgregadosPatrones, t: TelemetriaPatrones): Hallazgo[] {
   const h: Hallazgo[] = [];
   const inc = a.incidencias;
+
+  // 1. Reincidencia de incidentes: operadores y unidades.
+  const ops = inc.operadoresRecurrentes;
+  if (ops.length) {
+    h.push({
+      titulo: 'Operadores con mayor reincidencia de incidentes', categoria: 'operadores',
+      severidad: ops[0].total >= 4 ? 'alta' : ops[0].total >= 3 ? 'media' : 'baja',
+      descripcion: `${ops.length} operadores aparecen en 2 o más incidencias en ${DIAS_PATRONES} días.`,
+      evidencia: lista(ops, 5), recomendacion: 'Dar seguimiento individual (Ficha 360) y reforzar capacitación con los primeros del listado.'
+    });
+  }
   const u = inc.unidadesRecurrentes;
   if (u.length) {
     h.push({
-      titulo: 'Unidades con incidencias recurrentes', categoria: 'unidades',
+      titulo: 'Unidades con mayor reincidencia de incidentes', categoria: 'unidades',
       severidad: u[0].total >= 4 ? 'alta' : 'media',
       descripcion: `${u.length} unidades registran 2 o más incidencias en ${DIAS_PATRONES} días.`,
-      evidencia: lista(u), recomendacion: 'Programar revisión mecánica y entrevistar a los operadores asignados.'
+      evidencia: u.slice(0, 5).map((x) => `${x.etiqueta} (${x.total}${x.extra?.estatusUnidad ? `, ${x.extra.estatusUnidad}` : ''})`).join(', '),
+      recomendacion: 'Programar revisión mecánica y validar si la falla se repite con el mismo operador.'
     });
   }
+
+  // 2. Excesos de velocidad críticos por tramo / sitio y por operador.
+  const v = t.velocidad;
+  if (v && v.criticos > 0) {
+    const sitios = v.topSitios.filter((s) => s.criticos > 0).sort((x, y) => y.criticos - x.criticos).slice(0, 5);
+    const operadores = v.topReincidencia.filter((r) => (r.extra ?? 0) > 0).sort((x, y) => (y.extra ?? 0) - (x.extra ?? 0)).slice(0, 5);
+    h.push({
+      titulo: `Tramos con más excesos críticos (> ${UMBRAL_CRITICO} km/h)`, categoria: 'velocidad',
+      severidad: v.criticos >= 10 || (sitios[0]?.criticos ?? 0) >= 3 ? 'alta' : 'media',
+      descripcion: `${v.criticos} excesos críticos de ${v.total} eventos de velocidad${v.maxima ? `; máxima ${Math.round(v.maxima.kmh)} km/h (${v.maxima.operador}, unidad ${v.maxima.unidad})` : ''}.`,
+      evidencia: [
+        sitios.length ? `Sitios: ${sitios.map((s) => `${s.etiqueta} (${s.criticos})`).join(', ')}` : 'Sin sitio capturado en los eventos.',
+        operadores.length ? `Operadores: ${operadores.map((r) => `${r.operador} (${r.extra})`).join(', ')}` : ''
+      ].filter(Boolean).join(' · '),
+      recomendacion: 'Retroalimentar a los operadores reincidentes y revisar limitadores y geocercas de velocidad en esos tramos.'
+    });
+  }
+
+  // 3. Estadías no autorizadas por estado y zonas de riesgo.
+  const e = t.estadias;
+  if (e && e.registradas > 0 && (e.noAutorizadas > 0 || e.riesgo.total > 0)) {
+    const estados = e.porEstado.filter((x) => x.etiqueta !== 'Sin estado').slice(0, 5);
+    h.push({
+      titulo: 'Estados y zonas de riesgo con más estadías no autorizadas', categoria: 'estadias',
+      severidad: e.riesgo.total >= 5 || e.noAutorizadas >= 20 ? 'alta' : 'media',
+      descripcion: `${e.todas ? e.registradas : e.noAutorizadas} estadías ${e.todas ? 'registradas' : 'no autorizadas'} y ${e.riesgo.total} en zonas de riesgo en ${DIAS_PATRONES} días.`,
+      evidencia: [
+        estados.length ? `Estados: ${estados.map((x) => `${x.etiqueta} (${x.valor})`).join(', ')}` : 'Sin estado identificado.',
+        e.topReincidencia.length ? `Operadores: ${e.topReincidencia.slice(0, 3).map((r) => `${r.operador} (${r.valor})`).join(', ')}` : ''
+      ].filter(Boolean).join(' · '),
+      recomendacion: 'Validar con monitoreo y clientes los motivos de detención y evitar paradas en zonas de riesgo.'
+    });
+  }
+
+  // 4. Visibilidad de cámaras por debajo de la meta.
+  const c = t.camaras;
+  if (c && c.evaluaciones > 0) {
+    const bajo = c.evaluaciones - c.cumplenMeta;
+    const peores = c.top.filter((r) => r.valor < META_VISIBILIDAD).slice(0, 5);
+    if (bajo > 0) {
+      h.push({
+        titulo: `Visibilidad de cámaras por debajo de la meta (${META_VISIBILIDAD} %)`, categoria: 'camaras',
+        severidad: bajo / c.evaluaciones >= 0.2 ? 'alta' : 'media',
+        descripcion: `${bajo} de ${c.evaluaciones} operadores/unidades evaluados están por debajo de la meta; promedio general ${c.general === null ? '—' : pct(c.general)}.`,
+        evidencia: peores.length ? peores.map((r) => `${r.operador} (${pct(r.valor)})`).join(', ') : 'Sin detalle por operador.',
+        recomendacion: 'Revisar y limpiar las cámaras obstruidas y confirmar el compromiso con los operadores listados.'
+      });
+    }
+  }
+
+  // 5. Siniestros con costo.
+  if (inc.conSiniestro) {
+    h.push({
+      titulo: 'Siniestros en el período', categoria: 'siniestros',
+      severidad: inc.conCosto >= 3 ? 'alta' : inc.conCosto > 0 ? 'media' : 'baja',
+      descripcion: `${inc.conSiniestro} incidencias con número de siniestro y ${inc.conCosto} con costo generado.`,
+      evidencia: inc.siniestrosPorUbicacion.length ? `Ubicaciones: ${lista(inc.siniestrosPorUbicacion)}` : 'Sin ubicación capturada.',
+      recomendacion: 'Revisar dictámenes de responsabilidad y medidas preventivas en las ubicaciones repetidas.'
+    });
+  }
+
+  // 6. Ubicaciones con concentración de incidentes.
   if (inc.ubicaciones.length) {
     h.push({
       titulo: 'Ubicaciones con concentración de incidentes', categoria: 'ubicaciones',
@@ -340,38 +450,8 @@ export function hallazgosPorReglas(a: AgregadosPatrones): Hallazgo[] {
       evidencia: lista(inc.ubicaciones), recomendacion: 'Evaluar la ruta y reforzar monitoreo en esos tramos.'
     });
   }
-  if (inc.conSiniestro) {
-    h.push({
-      titulo: 'Siniestros en el período', categoria: 'siniestros',
-      severidad: inc.conCosto >= 3 ? 'alta' : 'media',
-      descripcion: `${inc.conSiniestro} incidencias con número de siniestro y ${inc.conCosto} con costo generado.`,
-      evidencia: inc.siniestrosPorUbicacion.length ? `Ubicaciones: ${lista(inc.siniestrosPorUbicacion)}` : 'Sin ubicación capturada.',
-      recomendacion: 'Revisar dictámenes de responsabilidad y medidas preventivas en las ubicaciones repetidas.'
-    });
-  }
-  if (a.velocidades?.unidadesRepetitivas.length) {
-    h.push({
-      titulo: `Excesos de velocidad repetitivos (≥ ${a.velocidades.umbralKmh} km/h)`, categoria: 'velocidad', severidad: 'alta',
-      descripcion: `${a.velocidades.excesos} eventos de exceso; ${a.velocidades.unidadesRepetitivas.length} unidades reinciden.`,
-      evidencia: lista(a.velocidades.unidadesRepetitivas), recomendacion: 'Retroalimentar a los operadores y revisar limitadores de velocidad.'
-    });
-  }
-  if (a.estadias?.unidadesRepetitivas.length) {
-    h.push({
-      titulo: 'Estadías prolongadas repetitivas', categoria: 'estadias', severidad: a.estadias.noAutorizadas > 0 ? 'alta' : 'media',
-      descripcion: `${a.estadias.prolongadas} estadías de más de ${a.estadias.umbralMin / 60} h; ${a.estadias.noAutorizadas} no autorizadas.`,
-      evidencia: lista(a.estadias.unidadesRepetitivas), recomendacion: 'Validar los motivos de detención con monitoreo y clientes.'
-    });
-  }
-  if (inc.total >= 5 && inc.porFranjaHoraria.length) {
-    const f = inc.porFranjaHoraria[0];
-    h.push({
-      titulo: 'Horario crítico', categoria: 'horarios', severidad: f.total / inc.total >= 0.45 ? 'media' : 'baja',
-      descripcion: `${Math.round((f.total / inc.total) * 100)}% de las incidencias ocurren en ${f.etiqueta}.`,
-      evidencia: `Horas pico: ${lista(inc.horasPico)} · Días: ${lista(inc.porDiaSemana, 2)}`,
-      recomendacion: 'Reforzar el personal de monitoreo en esa franja.'
-    });
-  }
+
+  // 7. Cuellos de botella en atención.
   const lentas = a.atencionPorArea.filter((x) => x.vencidas > 0 || (x.medianaPrimeraAtencionMin ?? 0) > 120);
   if (lentas.length) {
     h.push({
@@ -381,53 +461,30 @@ export function hallazgosPorReglas(a: AgregadosPatrones): Hallazgo[] {
       recomendacion: 'Revisar la carga de trabajo y los tiempos de escalamiento de esas áreas.'
     });
   }
-  if (inc.operadoresRecurrentes.length) {
+
+  // 8. Horario crítico.
+  if (inc.total >= 5 && inc.porFranjaHoraria.length) {
+    const f = inc.porFranjaHoraria[0];
     h.push({
-      titulo: 'Operadores con incidencias repetidas', categoria: 'operadores', severidad: inc.operadoresRecurrentes[0].total >= 4 ? 'alta' : 'baja',
-      descripcion: `${inc.operadoresRecurrentes.length} operadores aparecen en 2 o más incidencias.`,
-      evidencia: lista(inc.operadoresRecurrentes), recomendacion: 'Dar seguimiento individual y reforzar capacitación.'
+      titulo: 'Horario crítico', categoria: 'horarios', severidad: f.total / inc.total >= 0.45 ? 'media' : 'baja',
+      descripcion: `${Math.round((f.total / inc.total) * 100)}% de las incidencias ocurren en ${f.etiqueta}.`,
+      evidencia: `Horas pico: ${lista(inc.horasPico)} · Días: ${lista(inc.porDiaSemana, 2)}`,
+      recomendacion: 'Reforzar el personal de monitoreo en esa franja.'
     });
   }
   return h;
 }
 
-/* ───────── Interpretación con IA (Groq → OpenRouter) ───────── */
-
-const SISTEMA_PATRONES = `Eres analista de Seguridad Patrimonial de una empresa de autotransporte de carga en México.
-Recibes agregados REALES de los últimos ${DIAS_PATRONES} días (incidencias, seguimientos, estadías, velocidades, unidades y operadores).
-Detecta patrones repetitivos y focos rojos: unidades con fallas recurrentes, ubicaciones/rutas con más incidentes o siniestros (número de siniestro, si generó costo), excesos de velocidad o estadías prolongadas repetitivas, horarios críticos y áreas con cuellos de botella en tiempos de atención.
-Reglas:
-- Usa SOLO los datos proporcionados; cita cifras, ECOs, ubicaciones y áreas exactas en "evidencia".
-- No inventes datos. Si una fuente no tiene datos, no generes hallazgos sobre ella.
-- Entre 3 y 8 hallazgos, ordenados de mayor a menor severidad. Español de México, tono ejecutivo y breve.
-- "recomendacion": una acción concreta y accionable.
-- "resumen": 1 o 2 frases con el panorama general.
-- Redacta en lenguaje de negocio: nunca menciones nombres técnicos de tablas ni columnas de la base de datos.
-Formato de salida: responde ÚNICAMENTE con un objeto JSON válido (sin texto adicional ni bloques de código) con esta forma exacta:
-{"resumen": string, "hallazgos": [{"titulo": string, "descripcion": string, "categoria": "unidades" | "ubicaciones" | "siniestros" | "velocidad" | "estadias" | "horarios" | "atencion" | "operadores", "severidad": "alta" | "media" | "baja", "evidencia": string, "recomendacion": string}]}`;
-
-interface RespuestaIA { resumen?: string; hallazgos?: Partial<Hallazgo>[] }
-
-const CATEGORIAS = new Set<CategoriaHallazgo>(['unidades', 'ubicaciones', 'siniestros', 'velocidad', 'estadias', 'horarios', 'atencion', 'operadores']);
 const PESO: Record<Severidad, number> = { alta: 0, media: 1, baja: 2 };
 
-function sanear(h: Partial<Hallazgo>): Hallazgo | null {
-  const t = (v: unknown, max: number) => String(v ?? '').trim().slice(0, max);
-  const titulo = t(h.titulo, 120);
-  if (!titulo) return null;
-  return {
-    titulo,
-    descripcion: t(h.descripcion, 500),
-    categoria: CATEGORIAS.has(h.categoria as CategoriaHallazgo) ? (h.categoria as CategoriaHallazgo) : 'unidades',
-    severidad: h.severidad === 'alta' || h.severidad === 'media' || h.severidad === 'baja' ? h.severidad : 'media',
-    evidencia: t(h.evidencia, 500),
-    recomendacion: t(h.recomendacion, 300)
-  };
-}
-
-function resumenReglas(a: AgregadosPatrones): string {
+function resumenEstadistico(a: AgregadosPatrones, t: TelemetriaPatrones, hallazgos: Hallazgo[]): string {
   const i = a.incidencias;
-  return `${i.total} incidencias en ${DIAS_PATRONES} días (${i.abiertas} abiertas, ${i.criticas} críticas, ${i.conSiniestro} con siniestro).`;
+  const partes = [`${i.total} incidencias en ${DIAS_PATRONES} días (${i.abiertas} abiertas, ${i.criticas} críticas, ${i.conSiniestro} con siniestro)`];
+  if (t.velocidad) partes.push(`${t.velocidad.criticos} excesos > ${UMBRAL_CRITICO} km/h`);
+  if (t.estadias) partes.push(`${t.estadias.noAutorizadas} estadías no autorizadas`);
+  if (t.camaras?.general != null) partes.push(`visibilidad de cámaras ${pct(t.camaras.general)}`);
+  const rojos = hallazgos.filter((h) => h.severidad === 'alta').length;
+  return `${partes.join(', ')}. ${rojos ? `${rojos} foco${rojos === 1 ? '' : 's'} rojo${rojos === 1 ? '' : 's'} detectado${rojos === 1 ? '' : 's'}.` : 'Sin focos rojos.'}`;
 }
 
 const cache = new Map<string, { en: number; r: ResultadoPatrones }>();
@@ -446,48 +503,27 @@ export function patronesEnCache(s: Sesion): ResultadoPatrones | null {
  * Detecta patrones de los últimos 30 días. Se memoriza 15 min por usuario;
  * forzar=true recalcula (botón "Actualizar análisis").
  */
-export async function detectarPatrones(opciones: { forzar?: boolean; agregados?: AgregadosPatrones } = {}): Promise<ResultadoPatrones> {
+export async function detectarPatrones(opciones: { forzar?: boolean } = {}): Promise<ResultadoPatrones> {
   const ctx = await requerirContexto();
   if (!opciones.forzar) {
     const c = patronesEnCache(ctx.sesion);
     if (c) return c;
   }
 
-  const a = opciones.agregados ?? (await calcularAgregadosPatrones());
-  const base = { generadoEn: new Date().toISOString(), desde: a.desde, hasta: a.hasta, registros: a.registros };
+  const [a, t] = await Promise.all([calcularAgregadosPatrones(), calcularTelemetriaPatrones()]);
+  const base = { generadoEn: new Date().toISOString(), desde: a.desde, hasta: a.hasta, registros: a.registros, fuente: 'estadistico' as const };
+  const faltan = [!t.velocidad && 'VELOCIDADES', !t.estadias && 'ESTADIAS', !t.camaras && 'CAMARAS'].filter(Boolean);
+  const aviso = faltan.length ? `No se pudo leer: ${faltan.join(', ')}. Los hallazgos de esas fuentes se omiten.` : null;
 
   let resultado: ResultadoPatrones;
-  if (a.registros.incidencias + a.registros.estadias + a.registros.velocidades === 0) {
-    resultado = { ...base, resumen: 'No hay registros operativos en los últimos 30 días para analizar.', hallazgos: [], fuente: 'reglas', aviso: null };
+  if (a.registros.incidencias + a.registros.estadias + a.registros.velocidades === 0 && !t.camaras?.evaluaciones) {
+    resultado = { ...base, resumen: 'No hay registros operativos en los últimos 30 días para analizar.', hallazgos: [], aviso };
   } else {
-    try {
-      if (!iaConfigurada()) throw new ErrorServicio('DATOS_INVALIDOS', 'El asistente de IA no está configurado (faltan GROQ_API_KEY y OPENROUTER_API_KEY en el servidor).');
-      const texto = await generarConIA({
-        sistema: SISTEMA_PATRONES,
-        mensajes: [{ rol: 'user', texto: `Agregados (JSON):\n${JSON.stringify(a)}` }],
-        temperatura: 0.2,
-        maxTokens: 4096,
-        json: true
-      });
-      const r = parsearJson<RespuestaIA>(texto);
-      const hallazgos = (r?.hallazgos ?? []).map(sanear).filter((x): x is Hallazgo => x !== null)
-        .sort((x, y) => PESO[x.severidad] - PESO[y.severidad]).slice(0, 10);
-      if (!r || !hallazgos.length) throw new Error('Respuesta de IA sin hallazgos válidos');
-      resultado = { ...base, resumen: String(r.resumen ?? '').slice(0, 600) || resumenReglas(a), hallazgos, fuente: 'ia', aviso: null };
-    } catch (e) {
-      console.error('[patrones] IA no disponible, se usan reglas:', e instanceof Error ? e.message : e);
-      resultado = {
-        ...base,
-        resumen: resumenReglas(a),
-        hallazgos: hallazgosPorReglas(a).sort((x, y) => PESO[x.severidad] - PESO[y.severidad]),
-        fuente: 'reglas',
-        aviso: `${e instanceof ErrorServicio ? e.message : 'La IA no respondió.'} Se muestran hallazgos calculados por reglas.`
-      };
-    }
+    const hallazgos = hallazgosEstadisticos(a, t).sort((x, y) => PESO[x.severidad] - PESO[y.severidad]);
+    resultado = { ...base, resumen: resumenEstadistico(a, t, hallazgos), hallazgos, aviso };
   }
 
   cache.set(claveCache(ctx.sesion), { en: Date.now(), r: resultado });
   if (cache.size > 200) cache.delete(cache.keys().next().value as string);
   return resultado;
 }
-

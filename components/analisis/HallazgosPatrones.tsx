@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import {
-  Clock, Gauge, LoaderCircle, MapPin, Radar, RefreshCw, ShieldAlert, Timer, Truck, UserRound, Workflow
+  Camera, Clock, Gauge, LoaderCircle, MapPin, Radar, RefreshCw, ShieldAlert, Timer, Truck, UserRound, Workflow
 } from 'lucide-react';
 import type { CategoriaHallazgo, ResultadoPatrones, Severidad } from '@/lib/services/ia/patrones.service';
 
@@ -14,7 +14,8 @@ const ICONOS: Record<CategoriaHallazgo, React.ComponentType<{ className?: string
   estadias: Timer,
   horarios: Clock,
   atencion: Workflow,
-  operadores: UserRound
+  operadores: UserRound,
+  camaras: Camera
 };
 
 const SEVERIDAD: Record<Severidad, { texto: string; pildora: string; borde: string }> = {
@@ -27,7 +28,7 @@ const fecha = (iso: string) =>
   new Date(iso).toLocaleString('es-MX', { timeZone: 'America/Mexico_City', dateStyle: 'medium', timeStyle: 'short' });
 
 /**
- * Tarjeta "Hallazgos y patrones detectados" (últimos 30 días, IA Groq/OpenRouter).
+ * Tarjeta "Hallazgos y patrones detectados" (últimos 30 días, motor estadístico interno sobre Supabase).
  * Se carga en el cliente para no retrasar los indicadores del servidor.
  */
 export function HallazgosPatrones() {
@@ -61,8 +62,8 @@ export function HallazgosPatrones() {
         <div className="min-w-0 flex-1">
           <h3 className="text-lg font-bold leading-tight">Hallazgos y patrones detectados</h3>
           <p className="text-sm text-tinta-suave">
-            Últimos 30 días · incidencias, seguimientos, estadías, velocidad, unidades y operadores
-            {datos && <> · {datos.fuente === 'ia' ? 'Analizado con IA' : 'Calculado por reglas'} el {fecha(datos.generadoEn)}</>}
+            Últimos 30 días · incidencias, seguimientos, estadías, velocidad, cámaras, unidades y operadores
+            {datos && <> · Motor estadístico interno · {fecha(datos.generadoEn)}</>}
           </p>
         </div>
         <button

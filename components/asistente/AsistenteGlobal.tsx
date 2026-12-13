@@ -26,8 +26,6 @@ export function AsistenteGlobal({ nombre }: { nombre: string }) {
   const [mensajes, setMensajes] = useState<Mensaje[]>([]);
   const [texto, setTexto] = useState('');
   const [cargando, setCargando] = useState(false);
-  /** Estado de la conexión con el motor de IA (se verifica al abrir el panel por primera vez). */
-  const [conexion, setConexion] = useState<{ ok: boolean; mensaje: string } | null>(null);
   const lista = useRef<HTMLDivElement>(null);
   const entrada = useRef<HTMLTextAreaElement>(null);
   const boton = useRef<HTMLButtonElement>(null);
@@ -35,18 +33,6 @@ export function AsistenteGlobal({ nombre }: { nombre: string }) {
   useEffect(() => {
     lista.current?.scrollTo({ top: lista.current.scrollHeight, behavior: 'smooth' });
   }, [mensajes, cargando]);
-
-  useEffect(() => {
-    if (!abierto || conexion) return;
-    let vigente = true;
-    fetch('/api/asistente-global', { cache: 'no-store' })
-      .then((r) => r.json())
-      .then((d: { ok?: boolean; mensaje?: string; error?: string }) => {
-        if (vigente) setConexion({ ok: Boolean(d.ok), mensaje: d.mensaje ?? d.error ?? '' });
-      })
-      .catch(() => vigente && setConexion({ ok: false, mensaje: 'No se pudo verificar la conexión con el servidor.' }));
-    return () => { vigente = false; };
-  }, [abierto, conexion]);
 
   useEffect(() => {
     if (!abierto) return;
@@ -77,7 +63,6 @@ export function AsistenteGlobal({ nombre }: { nombre: string }) {
       const datos = (await r.json().catch(() => ({}))) as { respuesta?: string; error?: string };
       if (!r.ok || !datos.respuesta) throw new Error(datos.error || `No se pudo obtener una respuesta (HTTP ${r.status}).`);
       setMensajes((m) => [...m, { rol: 'asistente', texto: datos.respuesta as string }]);
-      setConexion({ ok: true, mensaje: '' });
     } catch (e) {
       setMensajes((m) => [...m, { rol: 'asistente', texto: e instanceof Error ? e.message : 'Error de conexión.', error: true }]);
     } finally {
@@ -127,11 +112,6 @@ export function AsistenteGlobal({ nombre }: { nombre: string }) {
           </header>
 
           <div ref={lista} className="flex-1 space-y-3 overflow-y-auto bg-fondo/60 px-4 py-4 text-[14px] leading-relaxed" aria-live="polite">
-            {conexion && !conexion.ok && (
-              <p role="alert" className="rounded-xl border border-critico-borde bg-critico-fondo p-3 text-[13px] text-critico-texto">
-                <b className="font-semibold">Sin conexión con la IA.</b> {conexion.mensaje}
-              </p>
-            )}
             {mensajes.length === 0 && (
               <div className="rounded-xl border border-marca-100 bg-marca-50 p-3.5 text-tinta">
                 <p className="font-semibold">Hola, {primerNombre}.</p>
