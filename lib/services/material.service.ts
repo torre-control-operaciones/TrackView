@@ -9,6 +9,7 @@ import { aMaterial } from './mapeos';
 import { cargarIndiceOperadores, variantesEmpleado } from './operadores.service';
 import { registrarEventoBitacora } from './bitacora.service';
 import { CACHE, invalidarCache } from './cache';
+import { registrarCambio } from './auditoria.service';
 
 export async function listarMaterial(f: { noEmpleado?: string } = {}): Promise<PrestamoMaterial[]> {
   const ctx = await requerirContexto();
@@ -55,6 +56,10 @@ export async function registrarPrestamo(d: NuevoPrestamo): Promise<PrestamoMater
     detalle: d.condicionesPrestamo ? `Condiciones: ${d.condicionesPrestamo}` : null
   }, { silencioso: true });
 
+  await registrarCambio('material_prestamo', `Préstamo de ${fila.material} a ${operador.nombre} (No. ${operador.noEmpleado})`, {
+    tabla: TABLAS.material, registroId: creado.id, datos: { material: fila.material, no_empleado: operador.noEmpleado }
+  });
+
   invalidarCache(CACHE.operacion);
   return aMaterial(creado);
 }
@@ -79,6 +84,10 @@ export async function registrarDevolucion(
     tipo: 'material', titulo: `Devolución de ${m.material ?? 'material'}`,
     noEmpleado: m.noEmpleado, detalle: d.condicionesEntrega ?? null
   }, { silencioso: true });
+
+  await registrarCambio('material_devolucion',
+    `Devolución de ${m.material ?? 'material'}${m.operador ? ` de ${m.operador}` : ''}${m.noEmpleado ? ` (No. ${m.noEmpleado})` : ''}${d.reposicion ? ' · con reposición' : ''}`,
+    { tabla: TABLAS.material, registroId: id, datos: { material: m.material, no_empleado: m.noEmpleado } });
 
   invalidarCache(CACHE.operacion);
   return m;

@@ -7,12 +7,13 @@ import { CLAVE_ADMINISTRAR, MODULOS_APP, esDesarrollador, esRolTotal, modulosPer
 import { ErrorServicio, TABLAS, verificar } from './base';
 import { requerirContexto, type Contexto } from './contexto';
 import { CACHE, invalidarCache } from './cache';
-import { registrarEventoAuditoria } from './auditoria.service';
+import { registrarCambio } from './auditoria.service';
+import { resumenCambios } from './auditoria-formato';
 import { aEstadoIncidencia, aTipoIncidencia } from './catalogos.service';
 import {
   CATALOGO_ESTADOS, MINUTOS_SEGUIMIENTO_MAXIMO, SEVERIDADES, type EstadoIncidencia, type TipoIncidencia
 } from './catalogos-reglas';
-import { ROLES_USUARIO, type RolUsuario } from './admin-reglas';
+import { NOMBRE_ROL, ROLES_USUARIO, type RolUsuario } from './admin-reglas';
 
 /**
  * Módulo "Administrar": usuarios ("PERFILES" + Supabase Auth), matriz de
@@ -247,9 +248,10 @@ export async function crearUsuario(d: DatosUsuario): Promise<UsuarioAdmin> {
     throw new ErrorServicio('BASE_DE_DATOS', `No se pudo registrar el perfil: ${r.error.message}`);
   }
 
-  await registrarEventoAuditoria('OTRO', `Alta de usuario ${v.usuario}`, {
-    tabla: TABLAS.perfiles, registroId: creado.user.id, datos: { usuario: v.usuario, email: v.email, rol: v.rol }
-  }).catch(() => undefined);
+  await registrarCambio('usuario_creado', `Alta del usuario ${v.nombre} (${v.usuario}) con rol ${NOMBRE_ROL[v.rol] ?? v.rol}`, {
+    tabla: TABLAS.perfiles, registroId: creado.user.id, afectadoId: creado.user.id,
+    datos: { usuario: v.usuario, email: v.email, rol: v.rol }
+  });
   invalidarCache(CACHE.operacion);
   return aUsuarioAdmin(normalizarPerfil(fila));
 }
@@ -282,10 +284,13 @@ export async function editarUsuario(id: string, d: DatosUsuario): Promise<void> 
   if (total) Object.assign(cambios, { puede_respaldar: true, puede_administrar: true });
   verificar(await cliente.from(TABLAS.perfiles).update(cambios).eq('id', id), 'Actualizar usuario');
 
-  await registrarEventoAuditoria('OTRO', `Edición de usuario ${v.usuario}`, {
-    tabla: TABLAS.perfiles, registroId: id,
+  const antes = Object.fromEntries(Object.keys(cambios).map((k) => [k, (actual as Record<string, unknown>)[k] ?? null]));
+  const legible = (o: Record<string, unknown>) => ({ ...o, rol: NOMBRE_ROL[String(o.rol ?? '').toLowerCase()] ?? o.rol });
+  const resumen = [resumenCambios(legible(antes), legible(cambios)), v.password ? 'contraseña actualizada' : ''].filter(Boolean).join('; ');
+  await registrarCambio('usuario_editado', `Edición del usuario ${v.nombre} (${v.usuario})${resumen ? ` — ${resumen}` : ' — sin cambios de valor'}`, {
+    tabla: TABLAS.perfiles, registroId: id, afectadoId: id, antes,
     datos: { ...cambios, contrasena_cambiada: Boolean(v.password) }
-  }).catch(() => undefined);
+  });
   invalidarCache(CACHE.operacion);
 }
 
@@ -310,9 +315,10 @@ export async function cambiarEstatusUsuario(id: string, activo: boolean): Promis
   const { error } = await cliente.auth.admin.updateUserById(id, { ban_duration: activo ? 'none' : '876000h' });
   if (error) console.error('[admin] No se pudo actualizar el bloqueo en Auth:', error.message);
 
-  await registrarEventoAuditoria('OTRO', `${activo ? 'Reactivación' : 'Baja'} de usuario ${actual.usuario ?? id}`, {
-    tabla: TABLAS.perfiles, registroId: id, datos: { activo }
-  }).catch(() => undefined);
+  const quien = actual.nombre ? `${actual.nombre}${actual.usuario ? ` (${actual.usuario})` : ''}` : (actual.usuario ?? id);
+  await registrarCambio(activo ? 'usuario_reactivado' : 'usuario_baja',
+    activo ? `Reactivación del usuario ${quien}` : `Baja del usuario ${quien}: ya no puede iniciar sesión`,
+    { tabla: TABLAS.perfiles, registroId: id, afectadoId: id, datos: { usuario: actual.usuario, activo } });
   invalidarCache(CACHE.operacion);
 }
 
@@ -334,9 +340,15 @@ export async function guardarSecciones(id: string, modulos: string[]): Promise<v
   if (faltaColumna(r.error, 'secciones')) throw new ErrorServicio('DATOS_INVALIDOS', MENSAJE_SQL);
   verificar(r, 'Guardar acceso a paneles');
 
-  await registrarEventoAuditoria('OTRO', `Acceso a paneles de ${actual.usuario ?? id}`, {
-    tabla: TABLAS.perfiles, registroId: id, datos: { secciones }
-  }).catch(() => undefined);
+  const previas = Array.isArray(actual.secciones) ? actual.secciones.map(String) : null;
+  const agregados = previas ? secciones.filter((x) => !previas.includes(x)) : [];
+  const quitados = previas ? previas.filter((x) => !secciones.includes(x)) : [];
+  const detalle = previas
+    ? [agregados.length && `agregó ${agregados.join(', ')}`, quitados.length && `quitó ${quitados.join(', ')}`].filter(Boolean).join('; ') || 'sin cambios'
+    : `paneles: ${secciones.join(', ') || 'ninguno'}`;
+  await registrarCambio('permisos', `Acceso a paneles de ${actual.nombre || actual.usuario || id}${actual.usuario ? ` (${actual.usuario})` : ''} — ${detalle}`, {
+    tabla: TABLAS.perfiles, registroId: id, afectadoId: id, antes: { secciones: previas }, datos: { usuario: actual.usuario, secciones }
+  });
   invalidarCache(CACHE.operacion);
 }
 
@@ -378,6 +390,9 @@ export async function crearTipoIncidencia(d: DatosTipoIncidencia): Promise<void>
   const r = await admin().from(TABLAS.catTiposIncidencia).insert({ codigo, ...fila });
   if (faltaColumna(r.error, 'tiempo_seguimiento_minutos') || reglaCeroRechazada(r.error)) throw new ErrorServicio('DATOS_INVALIDOS', MENSAJE_SQL);
   verificar(r, 'Registrar tipo de incidencia');
+  await registrarCambio('tipo_creado', `Nuevo tipo de incidencia “${fila.descripcion}” · ${textoRegla(fila.tiempo_seguimiento_minutos)}${fila.critica ? ' · crítica' : ''}`, {
+    tabla: TABLAS.catTiposIncidencia, registroId: codigo, datos: { codigo, ...fila }
+  });
   invalidarCache(CACHE.operacion);
 }
 
@@ -393,6 +408,16 @@ export async function editarTipoIncidencia(codigo: string, d: Omit<DatosTipoInci
   const r = await admin().from(TABLAS.catTiposIncidencia).update(fila).eq('codigo', codigo);
   if (faltaColumna(r.error, 'tiempo_seguimiento_minutos') || reglaCeroRechazada(r.error)) throw new ErrorServicio('DATOS_INVALIDOS', MENSAJE_SQL);
   verificar(r, 'Actualizar tipo de incidencia');
+  {
+    const previo = tipos.find((t) => t.codigo === codigo);
+    const antes = previo
+      ? { descripcion: previo.descripcion, critica: previo.critica, severidad: previo.severidad, tiempo_seguimiento_minutos: textoRegla(previo.tiempoSeguimientoMinutos) }
+      : null;
+    const cambios = resumenCambios(antes, { ...fila, tiempo_seguimiento_minutos: textoRegla(fila.tiempo_seguimiento_minutos) });
+    await registrarCambio('tipo_editado', `Edición del tipo de incidencia “${fila.descripcion}”${cambios ? ` — ${cambios}` : ' — sin cambios de valor'}`, {
+      tabla: TABLAS.catTiposIncidencia, registroId: codigo, datos: { codigo, ...fila }
+    });
+  }
 
   // Pasa a "solo registro": las incidencias abiertas de este tipo dejan de tener hora límite.
   if (fila.tiempo_seguimiento_minutos === 0) {
@@ -409,10 +434,28 @@ export async function editarTipoIncidencia(codigo: string, d: Omit<DatosTipoInci
 export async function eliminarTipoIncidencia(codigo: string): Promise<void> {
   await contextoAdmin();
   const cliente = admin();
+  const previo = (await leerTipos()).find((t) => t.codigo === codigo);
   verificar(await cliente.from(TABLAS.catTiposIncidencia).delete().eq('codigo', codigo), 'Eliminar tipo de incidencia');
+  await registrarCambio('tipo_eliminado', `Se eliminó el tipo de incidencia “${previo?.descripcion ?? codigo}” y sus estados propios`, {
+    tabla: TABLAS.catTiposIncidencia, registroId: codigo
+  });
   const r = await cliente.from(TABLAS.catOpciones).delete().eq('catalogo', CATALOGO_ESTADOS).eq('tipo_codigo', codigo);
   if (r.error && !faltaColumna(r.error, 'tipo_codigo')) console.error('[admin] Estados del tipo:', r.error.message);
   invalidarCache(CACHE.operacion);
+}
+
+/** "30 min", "2 h", "1 día" o "sin seguimiento". */
+function textoRegla(minutos: number): string {
+  if (!minutos) return 'sin seguimiento';
+  if (minutos % 1440 === 0) return `${minutos / 1440} día${minutos === 1440 ? '' : 's'}`;
+  if (minutos % 60 === 0) return `${minutos / 60} h`;
+  return `${minutos} min`;
+}
+
+/** Nombre visible de un tipo para el Historial ("estados generales" si no tiene tipo). */
+async function nombreTipo(codigo: string | null | undefined): Promise<string> {
+  if (!codigo) return 'todos los tipos';
+  return (await leerTipos()).find((t) => t.codigo === codigo)?.descripcion ?? codigo;
 }
 
 /* ───────────────────── Estados por tipo ───────────────────── */
@@ -446,25 +489,40 @@ export async function crearEstadoIncidencia(d: DatosEstadoIncidencia): Promise<v
     throw new ErrorServicio('DATOS_INVALIDOS', MENSAJE_SQL);
   }
   verificar(r, 'Registrar estado');
+  await registrarCambio('estado_creado', `Nuevo estado “${fila.valor}” para ${await nombreTipo(fila.tipo_codigo)}${fila.activo ? '' : ' (inactivo)'}`, {
+    tabla: TABLAS.catOpciones, datos: fila
+  });
   invalidarCache(CACHE.operacion);
 }
 
 export async function editarEstadoIncidencia(id: string, d: DatosEstadoIncidencia): Promise<void> {
   await contextoAdmin();
   const fila = await validarEstado(d, id);
+  const previo = (await leerEstados()).find((e) => e.id === id);
   const r = await admin().from(TABLAS.catOpciones).update(fila).eq('id', id).eq('catalogo', CATALOGO_ESTADOS).select('id');
   if (faltaColumna(r.error, 'tipo_codigo') || faltaColumna(r.error, 'activo') || faltaColumna(r.error, 'orden')) {
     throw new ErrorServicio('DATOS_INVALIDOS', MENSAJE_SQL);
   }
   if (!verificar(r, 'Actualizar estado')?.length) throw new ErrorServicio('NO_ENCONTRADO', 'El estado no existe.');
+  const antes = previo
+    ? { valor: previo.valor, tipo_codigo: await nombreTipo(previo.tipoCodigo), activo: previo.activo, orden: previo.orden }
+    : null;
+  const cambios = resumenCambios(antes, { ...fila, tipo_codigo: await nombreTipo(fila.tipo_codigo) });
+  await registrarCambio('estado_editado', `Edición del estado “${fila.valor}”${cambios ? ` — ${cambios}` : ' — sin cambios de valor'}`, {
+    tabla: TABLAS.catOpciones, registroId: id, datos: fila
+  });
   invalidarCache(CACHE.operacion);
 }
 
 export async function eliminarEstadoIncidencia(id: string): Promise<void> {
   await contextoAdmin();
+  const previo = (await leerEstados()).find((e) => e.id === id);
   verificar(
     await admin().from(TABLAS.catOpciones).delete().eq('id', id).eq('catalogo', CATALOGO_ESTADOS),
     'Eliminar estado'
   );
+  await registrarCambio('estado_eliminado',
+    `Se eliminó el estado “${previo?.valor ?? id}”${previo ? ` de ${await nombreTipo(previo.tipoCodigo)}` : ''}`,
+    { tabla: TABLAS.catOpciones, registroId: id });
   invalidarCache(CACHE.operacion);
 }

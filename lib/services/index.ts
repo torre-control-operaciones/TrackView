@@ -53,7 +53,10 @@ export {
   listarEntregasTurno, turnoDe, turnoSiguiente, TURNOS, SIN_AREA_ENTREGA, type BorradorEntrega
 } from './entregas-turno.service';
 
-export { listarAuditoria, registrarEventoAuditoria, type FiltrosAuditoria } from './auditoria.service';
+export {
+  listarAuditoria, listarHistorialCambios, registrarEventoAuditoria, registrarCambio,
+  type FiltrosAuditoria, type RegistroHistorial
+} from './auditoria.service';
 export {
   listarTiposIncidencia, listarOpciones, listarEstadosConfigurados, estadosParaTipo, minutosSeguimientoDe,
   calcularProximoSeguimiento, type TipoIncidencia, type EstadoIncidencia

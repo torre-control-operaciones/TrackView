@@ -1,11 +1,14 @@
 import { redirect } from 'next/navigation';
-import { listarEstadosConfigurados, listarTiposIncidencia, listarUsuarios, obtenerSesion } from '@/lib/services';
+import {
+  listarEstadosConfigurados, listarHistorialCambios, listarTiposIncidencia, listarUsuarios, obtenerSesion
+} from '@/lib/services';
 import { MODULOS_APP, RUTA_INICIO, esDesarrollador, esRolTotal } from '@/lib/auth/modulos';
 import { PestanaEnlace } from '@/components/analisis/PestanaEnlace';
 import { UsuariosAdmin } from '@/components/administrar/UsuariosAdmin';
 import { MatrizAcceso } from '@/components/administrar/MatrizAcceso';
 import { TiposIncidenciaAdmin } from '@/components/administrar/TiposIncidenciaAdmin';
 import { EstadosIncidenciaAdmin } from '@/components/administrar/EstadosIncidenciaAdmin';
+import { HistorialCambios } from '@/components/administrar/HistorialCambios';
 
 export const dynamic = 'force-dynamic';
 
@@ -13,7 +16,8 @@ const PESTANAS = [
   { clave: 'usuarios', titulo: 'Usuarios y permisos' },
   { clave: 'acceso', titulo: 'Acceso a paneles' },
   { clave: 'tipos', titulo: 'Tipos de incidencia y reglas de tiempo' },
-  { clave: 'estados', titulo: 'Estados por tipo' }
+  { clave: 'estados', titulo: 'Estados por tipo' },
+  { clave: 'historial', titulo: 'Historial de cambios' }
 ] as const;
 type Pestana = (typeof PESTANAS)[number]['clave'];
 
@@ -33,17 +37,18 @@ export default async function Administrar({ searchParams }: { searchParams: Busq
   const pestana: Pestana = PESTANAS.some((p) => p.clave === valor) ? (valor as Pestana) : 'usuarios';
 
   const necesitaUsuarios = pestana === 'usuarios' || pestana === 'acceso';
-  const [usuarios, tipos, estados] = await Promise.all([
+  const [usuarios, tipos, estados, historial] = await Promise.all([
     necesitaUsuarios ? listarUsuarios() : Promise.resolve([]),
     pestana === 'tipos' || pestana === 'estados' ? listarTiposIncidencia() : Promise.resolve([]),
-    pestana === 'estados' ? listarEstadosConfigurados() : Promise.resolve([])
+    pestana === 'estados' ? listarEstadosConfigurados() : Promise.resolve([]),
+    pestana === 'historial' ? listarHistorialCambios() : Promise.resolve([])
   ]);
 
   return (
     <main className="px-4 py-5 lg:px-5">
       <header>
         <h1 className="text-[30px] font-bold leading-tight tracking-tight">Administrar</h1>
-        <p className="mt-0.5 text-[15px] text-tinta-suave">Usuarios, acceso a paneles y catálogos de incidencias</p>
+        <p className="mt-0.5 text-[15px] text-tinta-suave">Usuarios, acceso a paneles, catálogos de incidencias e historial de cambios</p>
       </header>
 
       <nav aria-label="Secciones de Administrar" className="mt-5 flex flex-wrap gap-2">
@@ -72,6 +77,7 @@ export default async function Administrar({ searchParams }: { searchParams: Busq
         )}
         {pestana === 'tipos' && <TiposIncidenciaAdmin tipos={tipos} />}
         {pestana === 'estados' && <EstadosIncidenciaAdmin tipos={tipos} estados={estados} />}
+        {pestana === 'historial' && <HistorialCambios registros={historial} />}
       </div>
     </main>
   );

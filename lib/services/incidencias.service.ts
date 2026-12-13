@@ -11,6 +11,8 @@ import { cargarIndiceOperadores, variantesEmpleado } from './operadores.service'
 import { alertaSeguimiento, estadoVisual, resumirIncidencias } from './reglas';
 import { listarSeguimientos } from './seguimientos.service';
 import { registrarEventoBitacora } from './bitacora.service';
+import { registrarCambio } from './auditoria.service';
+import { resumenCambios } from './auditoria-formato';
 import { CACHE, invalidarCache, medir } from './cache';
 import { calcularProximoSeguimiento, listarTiposIncidencia } from './catalogos.service';
 import { esSinSeguimiento } from './catalogos-reglas';
@@ -225,6 +227,11 @@ export async function crearIncidencia(datos: NuevaIncidencia): Promise<Incidenci
     coordenadas: incidencia.coordenadas
   }, { silencioso: true });
 
+  await registrarCambio('incidencia_creada',
+    [`Alta de incidencia ${incidencia.folio ?? ''}`.trim(), incidencia.tipo, incidencia.operador && `operador ${incidencia.operador}`,
+      incidencia.unidad && `unidad ${incidencia.unidad}`].filter(Boolean).join(' · '),
+    { tabla: TABLAS.incidencias, registroId: incidencia.id, datos: { folio: incidencia.folio, tipo: incidencia.tipo } });
+
   invalidarCache(CACHE.operacion);
   return incidencia;
 }
@@ -240,12 +247,22 @@ export async function actualizarIncidencia(id: string, cambios: DatosIncidencia)
   });
   if (!Object.keys(fila).length) throw new ErrorServicio('DATOS_INVALIDOS', 'No hay cambios que guardar.');
 
+  // Valores previos: solo para describir el cambio en el Historial de cambios.
+  const previa = (await ctx.op.from(TABLAS.incidencias).select('*').eq('id', id).maybeSingle()).data as Record<string, unknown> | null;
   const data = verificar(
     await ctx.op.from(TABLAS.incidencias).update(fila).eq('id', id).select('*'),
     `Actualizar incidencia ${id}`
   ) as FilaIncidencia[];
   if (!data.length) throw new ErrorServicio('NO_ENCONTRADO', `No existe la incidencia ${id} o no tienes acceso.`);
   const [incidencia] = await cruzarIncidencias([aIncidencia(data[0])]);
+
+  const cierra = fila.estatus === 'cerrada' && previa?.estatus !== 'cerrada';
+  const antes = previa ? Object.fromEntries(Object.keys(fila).map((k) => [k, previa[k]])) : null;
+  const resumen = resumenCambios(antes, fila as Record<string, unknown>);
+  const nombre = [incidencia.folio ?? id, incidencia.tipo].filter(Boolean).join(' · ');
+  await registrarCambio(cierra ? 'incidencia_cerrada' : 'incidencia_editada',
+    cierra ? `Se cerró la incidencia ${nombre}` : `Edición de la incidencia ${nombre}${resumen ? ` — ${resumen}` : ''}`,
+    { tabla: TABLAS.incidencias, registroId: id, antes, datos: { folio: incidencia.folio, ...fila } });
   invalidarCache(CACHE.operacion);
   return incidencia;
 }

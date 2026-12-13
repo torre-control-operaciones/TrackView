@@ -9,6 +9,8 @@ import { crearClienteOperacion } from '@/lib/supabase/operacion';
 import { obtenerSesion, requerirContexto } from './contexto';
 import { aOperador } from './mapeos';
 import { CACHE, TTL_LARGO_MS, enCache, invalidarCache } from './cache';
+import { registrarCambio } from './auditoria.service';
+import { camposCambiados } from './auditoria-formato';
 
 /**
  * Variantes de NO. EMPLEADO para consultas exactas: "24" busca también "024",
@@ -117,11 +119,19 @@ export async function actualizarContactoOperador(
   }
   if (!Object.keys(fila).length) throw new ErrorServicio('DATOS_INVALIDOS', 'No hay cambios que guardar.');
 
+  // Valores previos: solo para describir el cambio en el Historial de cambios.
+  const previo = ((await ctx.op.from(TABLAS.operadores).select('*').in(col('NO. EMPLEADO'), variantes).limit(1)).data ?? [])[0] as
+    Record<string, unknown> | undefined;
   const data = verificar(
     await ctx.op.from(TABLAS.operadores).update(fila).in(col('NO. EMPLEADO'), variantes).select('*'),
     `Actualizar operador ${noEmpleado}`
   ) as FilaOperador[] | null;
   if (!data?.length) throw new ErrorServicio('NO_ENCONTRADO', `No existe el operador ${noEmpleado}.`);
+  const operador = aOperador(data[0]);
+  const campos = camposCambiados(previo, fila as Record<string, unknown>);
+  await registrarCambio('operador_editado',
+    `Datos del operador ${operador.nombre} (No. ${operador.noEmpleado})${campos.length ? ` — ${campos.join(', ')}` : ' — sin cambios de valor'}`,
+    { tabla: TABLAS.operadores, registroId: operador.noEmpleado, datos: { campos } });
   invalidarCache(CACHE.operacion);
-  return aOperador(data[0]);
+  return operador;
 }

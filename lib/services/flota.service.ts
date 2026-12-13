@@ -9,6 +9,8 @@ import { ErrorServicio, TABLAS, col, leerTodo, sinIndefinidos, verificar } from 
 import { requerirContexto, type Contexto } from './contexto';
 import { aRemolque, aUnidad } from './mapeos';
 import { CACHE, TTL_CORTO_MS, TTL_LARGO_MS, enCache, invalidarCache } from './cache';
+import { registrarCambio } from './auditoria.service';
+import { camposCambiados } from './auditoria-formato';
 
 export interface IndiceFlota {
   unidades: Unidad[];
@@ -146,6 +148,10 @@ export async function actualizarUnidad(eco: string, cambios: CambiosUnidad): Pro
     await ctx.flota.from(TABLAS.unidades).update(fila).eq('id', actual.id).select('*').single(),
     `Actualizar unidad ${eco}`
   );
+  const campos = camposCambiados(null, fila as Record<string, unknown>);
+  await registrarCambio('unidad_editada', `Edición de la unidad ${actual.eco}${campos.length ? ` — ${campos.join(', ')}` : ''}`, {
+    tabla: TABLAS.unidades, registroId: actual.eco, datos: { eco: actual.eco, campos }
+  });
   invalidarCache(CACHE.indiceFlota);
   return aUnidad(data as FilaUnidad);
 }

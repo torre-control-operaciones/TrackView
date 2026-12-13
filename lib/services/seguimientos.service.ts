@@ -6,6 +6,8 @@ import { ErrorServicio, TABLAS, leerTodo, verificar } from './base';
 import { requerirContexto } from './contexto';
 import { aSeguimiento } from './mapeos';
 import { registrarEventoBitacora } from './bitacora.service';
+import { registrarCambio } from './auditoria.service';
+import { valorLegible } from './auditoria-formato';
 import { CACHE, invalidarCache } from './cache';
 import { calcularProximoSeguimiento, estadosParaTipo, minutosSeguimientoDe } from './catalogos.service';
 import { esCerrada } from './reglas';
@@ -154,6 +156,16 @@ export async function registrarSeguimiento(datos: NuevoSeguimiento): Promise<Seg
     viajeCodigo: incidencia.viaje_codigo,
     incidenciaId: String(incidencia.id)
   }, { silencioso: true });
+
+  const nombreInc = [incidencia.folio ?? String(incidencia.id), incidencia['INCIDENCIA']].filter(Boolean).join(' · ');
+  await registrarCambio(cierra ? 'incidencia_cerrada' : 'seguimiento_registrado',
+    cierra
+      ? `Se cerró la incidencia ${nombreInc} — “${valorLegible(paso)}”`
+      : `Seguimiento a la incidencia ${nombreInc}${estado ? ` · estado ${estado}` : ''}${reabre ? ' (reabierta)' : ''}: “${valorLegible(paso)}”`,
+    {
+      tabla: TABLAS.seguimientos, registroId: creado.id,
+      datos: { folio: incidencia.folio, incidencia_id: String(incidencia.id), estado, siniestro_registrado: !!aseguradora['NO. DE SINIESTRO'] }
+    });
 
   invalidarCache(CACHE.operacion);
   return aSeguimiento(creado);

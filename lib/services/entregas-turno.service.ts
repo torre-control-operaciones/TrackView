@@ -7,6 +7,7 @@ import { ErrorServicio, TABLAS, texto, verificar } from './base';
 import { requerirContexto } from './contexto';
 import { listarIncidencias } from './incidencias.service';
 import { CACHE, invalidarCache } from './cache';
+import { registrarCambio } from './auditoria.service';
 
 export { TURNOS, turnoDe, turnoSiguiente } from '@/lib/utils/turnos';
 
@@ -79,6 +80,9 @@ export async function registrarEntregaTurno(
     }).select('*').single(),
     'Registrar entrega de turno'
   ) as FilaEntregaTurno;
+  await registrarCambio('entrega_turno',
+    `Entrega del turno ${d.turnoSaliente} al turno ${d.turnoEntrante} · ${d.abiertas} incidencias abiertas, ${d.criticas} críticas`,
+    { tabla: TABLAS.entregasTurno, registroId: creada.id, datos: { turno_saliente: d.turnoSaliente, turno_entrante: d.turnoEntrante } });
   invalidarCache(CACHE.operacion);
   return creada;
 }
@@ -111,6 +115,10 @@ export async function confirmarRecepcionTurno(id: number): Promise<EntregaTurno>
     'Confirmar recepción de turno'
   ) as FilaEntregaTurno[];
   if (!data.length) throw new ErrorServicio('NO_ENCONTRADO', 'La entrega no existe o ya fue recibida.');
+  const e = data[0];
+  await registrarCambio('recepcion_turno',
+    `Recepción del turno ${e.turno_entrante ?? ''} entregado por ${e.entrega_nombre ?? '—'} (entrega #${e.id})`.replace('  ', ' '),
+    { tabla: TABLAS.entregasTurno, registroId: e.id });
   invalidarCache(CACHE.operacion);
   return data[0];
 }

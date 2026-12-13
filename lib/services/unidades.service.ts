@@ -10,7 +10,8 @@ import { requerirContexto } from './contexto';
 import { cargarIndiceFlota, conFotos, listarRemolques, listarUnidades, type FiltrosUnidades } from './flota.service';
 import { aUnidad } from './mapeos';
 import { CACHE, invalidarCache } from './cache';
-import { registrarEventoAuditoria } from './auditoria.service';
+import { registrarCambio, registrarEventoAuditoria } from './auditoria.service';
+import { resumenCambios } from './auditoria-formato';
 import { cargarIndiceOperadores } from './operadores.service';
 import { elegirViajeActual, listarViajes } from './viajes.service';
 import { categoriaEstatus, normalEstatus } from '@/lib/utils/estatus-unidad';
@@ -220,6 +221,9 @@ export async function crearUnidad(d: DatosUnidad): Promise<Unidad> {
     await ctx.flota.from(TABLAS.unidades).insert({ ...aFilaUnidad(d), ECO: eco }).select('*').single(),
     `Registrar unidad ${eco}`
   );
+  await registrarCambio('unidad_creada',
+    [`Alta de la unidad ${eco}`, [d.marca, d.modelo].filter(Boolean).join(' '), d.placas && `placas ${String(d.placas).toUpperCase()}`].filter(Boolean).join(' · '),
+    { tabla: TABLAS.unidades, registroId: eco, datos: { eco } });
   invalidarCache(CACHE.indiceFlota);
   return aUnidad(data as FilaUnidad);
 }
@@ -233,10 +237,17 @@ export async function editarUnidad(eco: string, d: DatosUnidad): Promise<Unidad>
   void _ignorado;
   // Un archivo antiguo de Storage en "URL DOCUMENTOS" se conserva si no se cambia.
   if ((resto.urlDocumentos ?? '').trim() === (actual.urlDocumentos ?? '').trim()) resto.urlDocumentos = undefined;
+  const fila = aFilaUnidad(resto);
+  const previa = (await ctx.flota.from(TABLAS.unidades).select('*').eq('id', actual.id).maybeSingle()).data as Record<string, unknown> | null;
   const data = verificar(
-    await ctx.flota.from(TABLAS.unidades).update(aFilaUnidad(resto)).eq('id', actual.id).select('*').single(),
+    await ctx.flota.from(TABLAS.unidades).update(fila).eq('id', actual.id).select('*').single(),
     `Actualizar unidad ${eco}`
   );
+  const antes = previa ? Object.fromEntries(Object.keys(fila).map((k) => [k, previa[k]])) : null;
+  const cambios = resumenCambios(antes, fila);
+  await registrarCambio('unidad_editada', `Edición de la unidad ${actual.eco}${cambios ? ` — ${cambios}` : ' — sin cambios de valor'}`, {
+    tabla: TABLAS.unidades, registroId: actual.eco, antes, datos: { eco: actual.eco, ...fila }
+  });
   invalidarCache(CACHE.indiceFlota);
   return aUnidad(data as FilaUnidad);
 }
@@ -469,6 +480,9 @@ export async function subirFotoUnidad(eco: string, archivo: File, descripcion?: 
     await ctx.flota.storage.from(BUCKET_FOTOS).remove([ruta]);
     throw new ErrorServicio('BASE_DE_DATOS', `Guardar galería de ${u.eco}: ${r.error.message}`);
   }
+  await registrarCambio('unidad_foto', `Nueva foto en la galería de la unidad ${u.eco}${sinPrincipal ? ' (foto principal)' : ''}`, {
+    tabla: TABLAS.unidades, registroId: u.eco, datos: { eco: u.eco }
+  });
   invalidarCache(CACHE.indiceFlota);
 }
 
@@ -492,5 +506,8 @@ export async function subirDocumentoUnidad(eco: string, tipo: TipoDocumento, arc
     await ctx.flota.storage.from(BUCKET_DOCUMENTOS).remove([ruta]);
     throw new ErrorServicio('BASE_DE_DATOS', `Guardar ${def.etiqueta}: ${r.error.message}`);
   }
+  await registrarCambio('unidad_documento', `Carga de ${def.etiqueta} de la unidad ${u.eco}`, {
+    tabla: TABLAS.unidades, registroId: u.eco, datos: { eco: u.eco, documento: tipo }
+  });
   invalidarCache(CACHE.indiceFlota);
 }
