@@ -14,7 +14,9 @@ import { MapaAnalisis } from './MapaAnalisis';
 import { COLORES, formatear } from './formato';
 import { Panel } from './Desglose';
 
-const COLOR_ESTADIA = '#ea580c';
+/** Mismos colores que los marcadores del servicio. */
+const COLOR_RIESGO = '#DC2626';
+const COLOR_OTRA = '#2563EB';
 /** En tarjetas de un cuarto de ancho, el nombre se recorta para dejar sitio a la barra (el tooltip lo muestra completo). */
 const ETIQUETA_TOP = 20;
 /** Alto del mapa y de la tarjeta de estados en escritorio (lg+); en móvil, más bajo. */
@@ -62,10 +64,17 @@ export function EstadiasInteractivas({
 
   const top10Estados = useMemo(() => porEstado.filter((e) => e.etiqueta !== 'Sin estado').slice(0, 10), [porEstado]);
 
+  const leyenda = (
+    <>
+      <span className="ml-1 inline-flex items-center gap-1"><span className="inline-block size-2.5 rounded-full border border-white" style={{ background: COLOR_RIESGO }} aria-hidden />Rojo: zona de riesgo</span>
+      <span className="ml-2 inline-flex items-center gap-1"><span className="inline-block size-2.5 rounded-full border border-white" style={{ background: COLOR_OTRA }} aria-hidden />Azul: otras zonas</span>
+      <span className="ml-1">(clic para ver detalle)</span>
+    </>
+  );
   const detalleMapa = operador ? (
-    <><MapPinned className="mr-1 inline size-4" aria-hidden />Estadías del operador seleccionado · {formatear(mapa.marcadores.length)} con coordenadas · ● naranja: estadía (clic para detalle)</>
+    <><MapPinned className="mr-1 inline size-4" aria-hidden />Estadías del operador seleccionado · {formatear(mapa.marcadores.length)} con coordenadas ·{leyenda}</>
   ) : (
-    <><MapPinned className="mr-1 inline size-4" aria-hidden />Solo zonas clasificadas de riesgo · ● naranja: estadía (clic para detalle){riesgo.sinCoordenadas ? ` · ${formatear(riesgo.sinCoordenadas)} sin coordenadas` : ''}</>
+    <><MapPinned className="mr-1 inline size-4" aria-hidden />Todas las estadías no autorizadas ·{leyenda}{riesgo.sinCoordenadasMapa ? ` · ${formatear(riesgo.sinCoordenadasMapa)} sin coordenadas` : ''}</>
   );
 
   return (
@@ -90,11 +99,11 @@ export function EstadiasInteractivas({
       </div>
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-10">
-        <Panel titulo="Mapa de calor: estadías en zona de riesgo" detalle={detalleMapa} className="lg:col-span-7">
+        <Panel titulo="Mapa de calor: estadías y zonas de riesgo" detalle={detalleMapa} className="lg:col-span-7">
           {operador && (
             <div className="mt-3 flex flex-wrap items-center gap-2">
               <span className="inline-flex items-center gap-1.5 rounded-full border border-marca-100 bg-marca-50 px-3 py-0.5 text-sm font-semibold text-tinta">
-                <span className="size-2 rounded-full" style={{ background: COLOR_ESTADIA }} aria-hidden />
+                <span className="size-2 rounded-full" style={{ background: COLOR_OTRA }} aria-hidden />
                 {operador}
               </span>
               <button type="button" onClick={() => setOperador(null)}
@@ -109,7 +118,7 @@ export function EstadiasInteractivas({
                 Las estadías de este operador no tienen coordenadas.
               </div>
             ) : (
-              <MapaAnalisis puntos={mapa.puntos} marcadores={mapa.marcadores} colorMarcador={COLOR_ESTADIA} alto={altoMapa}
+              <MapaAnalisis puntos={mapa.puntos} marcadores={mapa.marcadores} colorMarcador={COLOR_OTRA} alto={altoMapa}
                 maxZoomEncuadre={operador ? 13 : 9} margenEncuadre={0.03} zoomFino />
             )}
           </div>

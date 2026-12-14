@@ -835,7 +835,12 @@ export interface DatosEstadias {
   /** Estadía individual con mayor "Duracion (min)" de todas las del período. */
   mayorEstadia: { min: number; operador: string; unidad: string | null; lugar: string | null; fecha: string } | null;
   estadoTop: Conteo | null;
-  riesgo: { puntos: PuntoMapa[]; marcadores: MarcadorMapa[]; total: number; sinCoordenadas: number };
+  /**
+   * Mapa de estadías: marcadores de todas las no autorizadas (y las de zona de riesgo),
+   * rojos los de riesgo y azules los demás. `total` / `sinCoordenadas` cuentan solo
+   * las de zona de riesgo (KPI); `sinCoordenadasMapa`, todas las del mapa.
+   */
+  riesgo: { puntos: PuntoMapa[]; marcadores: MarcadorMapa[]; total: number; sinCoordenadas: number; sinCoordenadasMapa: number };
   porEstado: Conteo[];
   topReincidencia: FilaRanking[];
   /** Las 10 estadías individuales más largas (una barra por estadía). */
@@ -853,6 +858,35 @@ export interface DatosEstadias {
 
 const MAX_MARCADORES_OPERADOR = 400;
 const RE_RIESGO = /riesgo|insegur|no\s*segur|peligros|zona\s*roja/;
+/** Estadía en zona de riesgo: rojo intenso, encima del resto. */
+const COLOR_ESTADIA_RIESGO = '#DC2626';
+/** Estadía en cualquier otra zona: azul cobalto. */
+const COLOR_ESTADIA_OTRA = '#2563EB';
+
+const hmm = (min: number | null) =>
+  min === null ? '—' : `${Math.floor(Math.round(min) / 60)}:${String(Math.round(min) % 60).padStart(2, '0')} h`;
+
+/** Marcador de una estadía (con coordenadas) y el detalle de su popup. */
+function marcadorEstadia(r: {
+  x: FilaAnalisis; t: number; op: { nombre: string } | null; p: { lat: number; lng: number } | null;
+  estado: string | null; min: number | null; noAut: boolean; unidad: string | null; distancia: number | null;
+}, riesgoso: boolean): MarcadorMapa {
+  return {
+    lat: r.p!.lat, lng: r.p!.lng,
+    titulo: riesgoso ? 'Estadía en zona de riesgo' : r.noAut ? 'Estadía no autorizada' : 'Estadía',
+    color: riesgoso ? COLOR_ESTADIA_RIESGO : COLOR_ESTADIA_OTRA,
+    critico: riesgoso,
+    lineas: [
+      `Operador: ${r.op?.nombre ?? '—'}`,
+      `Unidad: ${r.unidad ?? '—'}`,
+      `Tipo de zona: ${textoCampo(campo(r.x, 'Tipo de Zona', 'tipo_zona', 'Zona')) ?? '—'}`,
+      `Duración: ${hmm(r.min)}`,
+      `Estado: ${nombreEstado(r.estado) ?? '—'}`,
+      ...(r.distancia === null ? [] : [`Distancia al sitio: ${Math.round(r.distancia)} m`]),
+      `Fecha y hora: ${fechaHora(r.t)}`
+    ]
+  };
+}
 
 /** Pestaña Estadias: resultado en caché por usuario y filtros (ver resultadoEnCache). */
 export async function analisisEstadias(f: FiltrosOperativos): Promise<DatosEstadias> {
@@ -913,28 +947,24 @@ async function calcularEstadias(f: FiltrosOperativos): Promise<DatosEstadias> {
     if (r.distancia !== null && r.distancia >= 0 && r.distancia < DISTANCIA_CERCANA_M) cercanas.sumar(r.op);
   }
 
-  // Zona de riesgo: todas las estadías (autorizadas o no) en zonas marcadas como riesgo.
+  // Mapa: todas las estadías no autorizadas (o todas, si no se distingue autorización)
+  // más las de zona de riesgo aunque estén autorizadas. Rojo = zona de riesgo (encima);
+  // azul = cualquier otra clasificación de "Tipo de Zona".
   const calor = new Calor();
-  const marcadores: MarcadorMapa[] = [];
-  let totalRiesgo = 0, sinCoord = 0;
+  const enRiesgo: MarcadorMapa[] = [];
+  const otras: MarcadorMapa[] = [];
+  let totalRiesgo = 0, sinCoord = 0, sinCoordMapa = 0;
   for (const r of registros) {
-    if (!RE_RIESGO.test(r.zonaTipo)) continue;
-    totalRiesgo += 1;
-    if (!r.p) { sinCoord += 1; continue; }
-    calor.sumar(r.p, r.noAut ? 2 : 1);
-    if (marcadores.length < MAX_MARCADORES) {
-      marcadores.push({
-        lat: r.p.lat, lng: r.p.lng,
-        titulo: r.noAut ? 'Estadía no autorizada' : 'Estadía',
-        lineas: [
-          `Operador: ${r.op?.nombre ?? '—'}`,
-          `Duración: ${r.min === null ? '—' : `${Math.floor(Math.round(r.min) / 60)}:${String(Math.round(r.min) % 60).padStart(2, '0')} h`}`,
-          `Estado: ${nombreEstado(r.estado) ?? '—'}`,
-          `Fecha: ${fechaCorta(r.t)}`
-        ]
-      });
-    }
+    const riesgoso = RE_RIESGO.test(r.zonaTipo);
+    if (riesgoso) totalRiesgo += 1;
+    if (!riesgoso && !todas && !r.noAut) continue;
+    if (!r.p) { sinCoordMapa += 1; if (riesgoso) sinCoord += 1; continue; }
+    calor.sumar(r.p, riesgoso ? 2 : 1);
+    const lista = riesgoso ? enRiesgo : otras;
+    if (lista.length < MAX_MARCADORES) lista.push(marcadorEstadia(r, riesgoso));
   }
+  // Azules primero y rojos al final: los de riesgo quedan encima.
+  const marcadores = [...otras, ...enRiesgo];
 
   const topReincidencia = reincidencia.top(10);
   const lugarDe = (r: Reg) => r.lugar ?? nombreEstado(r.estado);
@@ -958,19 +988,10 @@ async function calcularEstadias(f: FiltrosOperativos): Promise<DatosEstadias> {
     if (!nombre || !r.p || !seleccionables.has(nombre)) continue;
     const lista = (porOperador[nombre] ??= []);
     if (lista.length >= MAX_MARCADORES_OPERADOR) continue;
-    lista.push({
-      lat: r.p.lat, lng: r.p.lng,
-      titulo: r.noAut ? 'Estadía no autorizada' : 'Estadía',
-      lineas: [
-        `Operador: ${nombre}`,
-        `Duración: ${r.min === null ? '—' : `${Math.floor(Math.round(r.min) / 60)}:${String(Math.round(r.min) % 60).padStart(2, '0')} h`}`,
-        `Estado: ${nombreEstado(r.estado) ?? '—'}`,
-        `Distancia al sitio: ${r.distancia === null ? '—' : `${Math.round(r.distancia)} m`}`,
-        `Tipo de zona: ${textoCampo(campo(r.x, 'Tipo de Zona', 'tipo_zona', 'Zona')) ?? '—'}`,
-        `Fecha: ${fechaCorta(r.t)}`
-      ]
-    });
+    lista.push(marcadorEstadia(r, RE_RIESGO.test(r.zonaTipo)));
   }
+  // Los de zona de riesgo, al final para quedar encima.
+  for (const lista of Object.values(porOperador)) lista.sort((a, b) => Number(!!a.critico) - Number(!!b.critico));
 
   return {
     disponible: ok,
@@ -982,7 +1003,7 @@ async function calcularEstadias(f: FiltrosOperativos): Promise<DatosEstadias> {
       ? { min: mayor.min!, operador: mayor.op?.nombre ?? '—', unidad: mayor.unidad, lugar: lugarDe(mayor), fecha: fechaCorta(mayor.t) }
       : null,
     estadoTop: conEstado[0] ?? null,
-    riesgo: { puntos: calor.lista(), marcadores, total: totalRiesgo, sinCoordenadas: sinCoord },
+    riesgo: { puntos: calor.lista(), marcadores, total: totalRiesgo, sinCoordenadas: sinCoord, sinCoordenadasMapa: sinCoordMapa },
     porEstado: porEstado.slice(0, 32),
     topReincidencia,
     topIndividuales,
