@@ -3,7 +3,7 @@
 /**
  * Cuerpo interactivo de la pestaña Velocidad: fila de 3 rankings Top 10
  * (operadores con más reincidencias, velocidades máximas y tramos / sitios) y,
- * debajo, el mapa de calor a todo el ancho con los excesos críticos en rojo.
+ * debajo, el mapa de calor a todo el ancho con todos los eventos: rojo > umbral y azul ≤ umbral.
  * Al hacer clic en la barra de un operador o de un tramo, el mapa muestra solo
  * sus eventos; un segundo clic o «Limpiar filtro» regresa al panorama general.
  */
@@ -15,7 +15,8 @@ import { MapaAnalisis } from './MapaAnalisis';
 import { COLORES, formatear } from './formato';
 import { Panel } from './Desglose';
 
-const COLOR_EXCESO = '#dc0000';
+const COLOR_EXCESO = '#DC2626';
+const COLOR_NORMAL = '#2563EB';
 /** Alto del mapa a todo el ancho en escritorio (lg+); en móvil, más bajo. */
 const ALTO_MAPA = 520;
 const ALTO_MAPA_MOVIL = 380;
@@ -58,8 +59,8 @@ export function VelocidadInteractiva({ puntos, marcadores, sinCoordenadas, topRe
     <>
       <MapPinned className="mr-1 inline size-4" aria-hidden />
       {filtro ? (filtro.tipo === 'operador' ? 'Eventos del operador seleccionado' : 'Eventos del tramo seleccionado') : 'Calor con Latitud/Longitud de todos los eventos'}
-      {' · '}<b className="text-critico-texto">● rojo: excesos &gt; {UMBRAL_VELOCIDAD} km/h</b>
-      {filtro && <> · <b style={{ color: COLORES.marca }}>● azul: otros excesos</b></>} (clic para ver detalle)
+      {' · '}<b style={{ color: COLOR_EXCESO }}>● Rojo: excesos &gt; {UMBRAL_VELOCIDAD} km/h</b>
+      {' · '}<b style={{ color: COLOR_NORMAL }}>● Azul: ≤ {UMBRAL_VELOCIDAD} km/h</b> (clic en cada punto para ver detalle)
       {mapa.sinCoordenadas ? ` · ${formatear(mapa.sinCoordenadas)} sin coordenadas` : ''}
     </>
   );
@@ -89,7 +90,7 @@ export function VelocidadInteractiva({ puntos, marcadores, sinCoordenadas, topRe
               {filtro.tipo === 'operador' ? 'Operador' : 'Tramo'}: {filtro.etiqueta}
             </span>
             <span className="text-sm text-tinta-suave">
-              {formatear(mapa.marcadores.length)} excesos con coordenadas · {formatear(mapa.criticos)} &gt; {UMBRAL_VELOCIDAD} km/h
+              {formatear(mapa.marcadores.length)} eventos con coordenadas · {formatear(mapa.criticos)} &gt; {UMBRAL_VELOCIDAD} km/h
             </span>
             <button type="button" onClick={() => setFiltro(null)}
               className="inline-flex items-center gap-1 rounded-full border border-borde px-3 py-0.5 text-sm text-tinta-suave hover:bg-superficie-suave hover:text-tinta">

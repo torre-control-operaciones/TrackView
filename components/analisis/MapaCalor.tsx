@@ -88,8 +88,13 @@ export default function MapaCalor({ puntos, marcadores = [], colorMarcador = '#d
           <CircleMarker
             key={`${m.lat},${m.lng},${i}`}
             center={[m.lat, m.lng]}
-            radius={6}
-            pathOptions={{ color: '#ffffff', weight: 1.5, fillColor: m.color ?? colorMarcador, fillOpacity: 0.95 }}
+            radius={m.critico ? 7 : 5.5}
+            pathOptions={{
+              color: '#ffffff', weight: m.critico ? 2 : 1.5,
+              fillColor: m.color ?? colorMarcador, fillOpacity: m.critico ? 1 : 0.9
+            }}
+            // Los críticos siempre quedan por encima del resto de los puntos.
+            eventHandlers={m.critico ? { add: (e) => e.target.bringToFront() } : undefined}
           >
             <Popup>
               <p style={{ margin: 0, fontWeight: 700, color: m.color ?? colorMarcador, fontSize: 15 }}>{m.titulo}</p>

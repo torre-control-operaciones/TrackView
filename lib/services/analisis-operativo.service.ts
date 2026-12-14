@@ -79,6 +79,8 @@ export interface MarcadorMapa {
   lineas: string[];
   /** Color propio del marcador (si no, el del mapa). */
   color?: string;
+  /** Punto crítico: se dibuja más grande y siempre encima de los demás. */
+  critico?: boolean;
 }
 
 export interface FilaRanking {
@@ -665,8 +667,17 @@ export interface SeleccionMapa {
 }
 
 const MAX_MARCADORES = 1500;
-/** Azul de marca para los excesos por debajo del umbral crítico. */
-const COLOR_OTRO_EXCESO = '#0048f0';
+/** Velocidad > umbral: rojo intenso. */
+const COLOR_EXCESO_CRITICO = '#DC2626';
+/** Velocidad ≤ umbral: azul cobalto. */
+const COLOR_OTRO_EXCESO = '#2563EB';
+
+/**
+ * Los más rápidos primero para el recorte (así los > umbral nunca se pierden) y
+ * luego al revés, para que los rojos se dibujen al final, encima de los azules.
+ */
+const ordenarMarcadores = (m: (MarcadorMapa & { kmh: number })[]): MarcadorMapa[] =>
+  m.sort((x, y) => y.kmh - x.kmh).slice(0, MAX_MARCADORES).reverse().map(({ kmh: _k, ...r }) => r);
 
 /** Estado y zona de un registro de Flota: columna "Estado" (si es un estado) o coordenadas. */
 function ubicacionFlota(x: FilaAnalisis, p: { lat: number; lng: number } | null) {
@@ -718,8 +729,9 @@ async function calcularVelocidad(f: FiltrosOperativos): Promise<DatosVelocidad> 
       marcador: p ? {
         lat: p.lat, lng: p.lng, kmh: kmh ?? 0,
         titulo: kmh !== null ? `${Math.round(kmh)} km/h` : 'Exceso de velocidad',
-        lineas: [`Velocidad: ${kmh !== null ? `${Math.round(kmh)} km/h` : '—'}`, `Unidad: ${unidad}`, `Operador: ${op?.nombre ?? '—'}`, `Sitio: ${sitio ?? '—'}`, `Fecha y hora: ${fechaHora(t)}`],
-        ...(critico ? {} : { color: COLOR_OTRO_EXCESO })
+        lineas: [`Velocidad: ${kmh !== null ? `${Math.round(kmh)} km/h` : '—'}`, `Unidad: ${unidad}`, `Operador: ${formatearNombreOperador(op?.nombre ?? null) ?? '—'}`, `Sitio: ${sitio ?? '—'}`, `Fecha y hora: ${fechaHora(t)}`],
+        color: critico ? COLOR_EXCESO_CRITICO : COLOR_OTRO_EXCESO,
+        critico
       } : null
     };
     eventos.push(evento);
@@ -736,11 +748,10 @@ async function calcularVelocidad(f: FiltrosOperativos): Promise<DatosVelocidad> 
     if (!maxima || kmh > maxima.kmh) {
       maxima = { kmh, operador: op?.nombre ?? 'Sin operador', unidad, fecha: fechaCorta(t), sitio: sitio ?? '—' };
     }
-    if (critico) {
-      criticos += 1;
-      if (evento.marcador) marcadores.push(evento.marcador);
-    }
+    if (critico) criticos += 1;
   }
+  // Todos los eventos con coordenadas se marcan en el mapa (rojo > umbral, azul ≤ umbral).
+  for (const e of eventos) if (e.marcador) marcadores.push(e.marcador);
 
   const topReincidencia = reincidencia.top(10);
   const topMaxima = maximas.top(10);
@@ -763,8 +774,7 @@ async function calcularVelocidad(f: FiltrosOperativos): Promise<DatosVelocidad> 
     for (const [etiqueta, a] of acum) {
       r[etiqueta] = {
         puntos: a.calor.lista(),
-        // Los más rápidos primero para el recorte; luego se invierte para que los rojos queden encima.
-        marcadores: a.marcadores.sort((x, y) => y.kmh - x.kmh).slice(0, MAX_MARCADORES).reverse().map(({ kmh: _k, ...m }) => m),
+        marcadores: ordenarMarcadores(a.marcadores),
         sinCoordenadas: a.sinCoordenadas,
         criticos: a.criticos
       };
@@ -780,7 +790,7 @@ async function calcularVelocidad(f: FiltrosOperativos): Promise<DatosVelocidad> 
     promedio: conValor ? suma / conValor : null,
     maxima,
     puntos: calor.lista(),
-    marcadores: marcadores.sort((a, b) => b.kmh - a.kmh).slice(0, MAX_MARCADORES).map(({ kmh: _k, ...m }) => m),
+    marcadores: ordenarMarcadores(marcadores),
     sinCoordenadas,
     topReincidencia,
     topMaxima,
