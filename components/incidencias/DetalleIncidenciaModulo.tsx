@@ -2,8 +2,9 @@
 
 import { useState } from 'react';
 import {
-  ArrowRight, ChevronRight, Clock, FileText, MapPin, Settings, ShieldCheck, TriangleAlert, Truck, UserRound
+  ArrowRight, Clock, FileText, MapPin, Settings, ShieldCheck, Truck, UserRound
 } from 'lucide-react';
+import { OtrasAlertas } from '@/components/centro-control/OtrasAlertas';
 import { Pildora, tonoAlerta } from '@/components/centro-control/Pildoras';
 import { PanelSeguimiento } from '@/components/centro-control/PanelSeguimiento';
 import { CajaTiempoArea } from '@/components/centro-control/TiempoArea';
@@ -110,54 +111,6 @@ function Siniestro({ i }: { i: IncidenciaModulo }) {
   );
 }
 
-const MAX_ALERTAS = 3;
-
-/** "Otra alerta": incidencias con seguimiento vencido (distintas a la seleccionada). */
-function OtrasAlertas({ vencidas, alSeleccionar }: { vencidas: IncidenciaModulo[]; alSeleccionar: (id: string) => void }) {
-  const [todas, setTodas] = useState(false);
-  const mostradas = todas ? vencidas : vencidas.slice(0, MAX_ALERTAS);
-  return (
-    <section className="mt-4" aria-label="Otras alertas">
-      <h3 className="text-[16px] font-bold xl:text-[17px]">{vencidas.length > 1 ? 'Otras alertas' : 'Otra alerta'}</h3>
-      {!vencidas.length ? (
-        <p className="mt-1.5 rounded-[10px] border border-borde bg-superficie-suave px-3 py-2 text-[13px] text-tinta-suave">
-          No hay otras incidencias con seguimiento vencido.
-        </p>
-      ) : (
-        <ul className="mt-1.5 space-y-1.5">
-          {mostradas.map((v) => (
-            <li key={v.id}>
-              <button
-                type="button"
-                onClick={() => alSeleccionar(v.id)}
-                className="flex w-full items-center gap-2.5 rounded-[10px] border border-critico-borde bg-critico-fondo px-3 py-1.5 text-left transition-colors hover:border-critico-texto/40"
-              >
-                <TriangleAlert className="size-4 shrink-0 text-critico-texto" aria-hidden />
-                <span className="min-w-0 flex-1 truncate text-[14px] font-semibold">
-                  {v.folio ?? 'Sin folio'}{v.tipo ? ` · ${v.tipo}` : ''}
-                </span>
-                <Pildora tono="critico" className="rounded-lg !bg-critico-borde/70 px-2 py-0.5 text-[12.5px] font-semibold">
-                  {v.alerta?.texto}
-                </Pildora>
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-      {vencidas.length > MAX_ALERTAS && (
-        <button
-          type="button"
-          onClick={() => setTodas((t) => !t)}
-          className="mt-1.5 flex items-center gap-1 text-[13px] font-semibold text-marca-500 hover:underline"
-        >
-          {todas ? 'Ver menos' : `Ver las ${vencidas.length} vencidas`}
-          <ChevronRight className={`size-4 transition-transform ${todas ? '-rotate-90' : 'rotate-90'}`} aria-hidden />
-        </button>
-      )}
-    </section>
-  );
-}
-
 export function DetalleIncidenciaModulo({ incidencia: i, vencidas, puedeEditar, versionDatos, alSeleccionar }: {
   incidencia: IncidenciaModulo | null;
   vencidas: IncidenciaModulo[];
@@ -171,7 +124,7 @@ export function DetalleIncidenciaModulo({ incidencia: i, vencidas, puedeEditar, 
     return (
       <aside className="flex min-h-[240px] flex-col overflow-y-auto rounded-[12px] border border-borde bg-superficie p-4 shadow-[0_4px_16px_rgba(6,18,36,0.08)] lg:max-h-[calc(100vh-2rem)]">
         <p className="grid flex-1 place-items-center text-center text-[14px] text-tinta-suave">Selecciona una incidencia para ver su detalle.</p>
-        <OtrasAlertas vencidas={vencidas} alSeleccionar={alSeleccionar} />
+        <OtrasAlertas alertas={vencidas} alSeleccionar={alSeleccionar} />
       </aside>
     );
   }
@@ -221,7 +174,7 @@ export function DetalleIncidenciaModulo({ incidencia: i, vencidas, puedeEditar, 
 
         <TiempoSeguimiento i={i} />
         <Siniestro i={i} />
-        <OtrasAlertas vencidas={vencidas} alSeleccionar={alSeleccionar} />
+        <OtrasAlertas alertas={vencidas} alSeleccionar={alSeleccionar} />
       </div>
 
       <div className="shrink-0 border-t border-borde-suave px-4 pb-3 pt-3">

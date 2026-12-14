@@ -7,6 +7,7 @@ import {
   type OperadorIncidencia, type TableroBitacoras
 } from '@/lib/types/bitacoras';
 import { claveEmpleado, indexarPor } from '@/lib/utils/claves';
+import { compararIncidenciasRecientes, marcaIncidencia } from '@/lib/utils/fechas';
 import { aIncidenciaCentro } from '@/components/centro-control/tipos';
 import { requerirContexto } from './contexto';
 import { cargarIndiceFlota } from './flota.service';
@@ -24,8 +25,6 @@ import { listarViajes } from './viajes.service';
  *   viajes en curso       -> Viaje, unidad y remolques del viaje
  *   UNIDADES (Flota)      -> unidad asignada (operador_no_empleado)
  */
-
-const ORDEN_ESTADO: Record<EstadoBitacora, number> = { 'Crítico': 0, 'En seguimiento': 1, 'Atendido': 2 };
 
 function estadoDe(abiertas: IncidenciaCruzada[]): EstadoBitacora {
   if (!abiertas.length) return 'Atendido';
@@ -59,13 +58,13 @@ const construirFilas = cache(async (): Promise<DatosBase> => {
 
   const filas: FilaBitacora[] = [];
   for (const o of indiceOps.operadores) {
-    const propias = incidenciasPor.get(o.clave) ?? [];
+    // De la más reciente a la más antigua (fecha/hora del evento).
+    const propias = [...(incidenciasPor.get(o.clave) ?? [])].sort(compararIncidenciasRecientes);
     // Se listan los operadores activos y, aunque no lo estén, los que tienen incidencias abiertas.
     if (!esActivo(o.estatus) && !propias.length) continue;
 
     const viaje = viajesPor.get(o.clave)?.[0] ?? null;
-    // listarIncidencias ordena por alerta; para el contexto se usa la más reciente.
-    const ultima = [...propias].sort((a, b) => (b.creadoEn ?? '').localeCompare(a.creadoEn ?? ''))[0];
+    const ultima = propias[0];
 
     filas.push({
       noEmpleado: o.noEmpleado,
@@ -76,17 +75,18 @@ const construirFilas = cache(async (): Promise<DatosBase> => {
       remolque1: viaje?.remolque1 ?? ultima?.remolque1 ?? null,
       remolque2: viaje?.remolque2 ?? ultima?.remolque2 ?? null,
       incidencias: propias.length,
-      // listarIncidencias ya ordena por alerta: la primera es la prioritaria.
       abiertas: propias.map(aIncidenciaCentro),
+      noSiniestro: propias.find((i) => i.noSiniestro?.trim())?.noSiniestro ?? null,
+      ajustador: propias.find((i) => i.ajustador?.trim())?.ajustador ?? null,
+      ultimaIncidenciaEn: ultima ? marcaIncidencia(ultima.fecha, ultima.hora, ultima.creadoEn) : null,
       vencidos: propias.filter((i) => i.alerta?.tipo === 'vencido').length,
       estado: estadoDe(propias)
     });
   }
 
+  // Orden cronológico: operadores con la incidencia más reciente primero; sin incidencias al final.
   filas.sort((a, b) =>
-    ORDEN_ESTADO[a.estado] - ORDEN_ESTADO[b.estado] ||
-    b.vencidos - a.vencidos ||
-    b.incidencias - a.incidencias ||
+    (b.ultimaIncidenciaEn ?? -Infinity) - (a.ultimaIncidenciaEn ?? -Infinity) ||
     a.nombre.localeCompare(b.nombre, 'es')
   );
 

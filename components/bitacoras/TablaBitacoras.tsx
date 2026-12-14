@@ -125,13 +125,16 @@ export function TablaBitacoras({ tablero, catalogos }: { tablero: TableroBitacor
 
       {/* Tabla */}
       <div className="mt-4 overflow-x-auto rounded-tarjeta border border-borde bg-superficie">
-        <table className="w-full min-w-[1120px] text-left text-[15px]">
+        <table className="w-full min-w-[1420px] text-left text-[15px]">
           <thead className="bg-superficie-suave text-sm text-tinta">
             <tr className="border-b border-borde">
               <th scope="col" className="whitespace-nowrap px-4 py-3 font-semibold">No. Empleado</th>
               <th scope="col" className="px-3 py-3 font-semibold">Operador</th>
-              <th scope="col" className="px-3 py-3 font-semibold">Unidad</th>
+              <th scope="col" className="px-3 py-3 font-semibold" title="UNIDAD">Tracto</th>
+              <th scope="col" className="px-3 py-3 font-semibold" title="REMOLQUE 1 / REMOLQUE 2">Remolque(s)</th>
               <th scope="col" className="px-3 py-3 font-semibold">Viaje</th>
+              <th scope="col" className="whitespace-nowrap px-3 py-3 font-semibold" title="NO. DE SINIESTRO">No. siniestro</th>
+              <th scope="col" className="px-3 py-3 font-semibold" title="AJUSTADOR">Ajustador</th>
               <th scope="col" className="px-3 py-3 text-center font-semibold">Incidencias</th>
               <th scope="col" className="px-3 py-3 text-center font-semibold">Estado</th>
               <th scope="col" className="px-4 py-3 text-center font-semibold">Acción</th>
@@ -158,7 +161,10 @@ export function TablaBitacoras({ tablero, catalogos }: { tablero: TableroBitacor
                     </Link>
                   </td>
                   <td className="px-3 py-3 whitespace-nowrap">{f.unidad ?? <Vacio />}</td>
+                  <td className="px-3 py-3 whitespace-nowrap">{[f.remolque1, f.remolque2].filter(Boolean).join(' / ') || <Vacio />}</td>
                   <td className="px-3 py-3 whitespace-nowrap">{f.viaje ?? <Vacio />}</td>
+                  <td className="px-3 py-3 whitespace-nowrap">{f.noSiniestro ?? <Vacio />}</td>
+                  <td className="max-w-[180px] truncate px-3 py-3 whitespace-nowrap" title={f.ajustador ?? undefined}>{f.ajustador ?? <Vacio />}</td>
                   <td className="px-3 py-3 text-center tabular-nums">
                     {f.incidencias}
                     {f.vencidos > 0 && (
@@ -208,7 +214,7 @@ export function TablaBitacoras({ tablero, catalogos }: { tablero: TableroBitacor
             })}
             {!filtradas.length && (
               <tr>
-                <td colSpan={7} className="px-4 py-10 text-center text-tinta-suave">
+                <td colSpan={10} className="px-4 py-10 text-center text-tinta-suave">
                   No hay operadores que coincidan con la búsqueda.
                 </td>
               </tr>

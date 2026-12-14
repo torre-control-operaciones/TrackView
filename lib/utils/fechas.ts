@@ -61,3 +61,43 @@ export function mesesEntre(desde: Date, hasta: Date): string[] {
   }
   return salida;
 }
+
+/** Desfase de la hora de México (UTC-6, sin horario de verano desde 2022). */
+const DESFASE_MX_MS = 6 * 3_600_000;
+
+/**
+ * Marca de tiempo (ms) del evento de una incidencia: FECHA + HORA capturadas
+ * y, si no hay FECHA, la fecha de alta (creado_en). null si no se puede leer.
+ */
+export function marcaIncidencia(fecha: string | null | undefined, hora: string | null | undefined, creadoEn?: string | null): number | null {
+  const f = leerFecha(fecha);
+  if (f) {
+    if (f.conHora) return f.fecha.getTime();
+    const d = f.fecha;
+    let minutos = 0;
+    const h = String(hora ?? '').trim();
+    const m = h.match(/^(\d{1,2}):(\d{2})/);
+    if (m) minutos = Math.min(23, +m[1]) * 60 + Math.min(59, +m[2]);
+    else if (/^0?\.\d+$/.test(h)) minutos = Math.round(Number(h) * 1440); // fracción de día de Excel
+    return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()) + minutos * 60_000 + DESFASE_MX_MS;
+  }
+  return leerFecha(creadoEn)?.fecha.getTime() ?? null;
+}
+
+const numeroFolio = (folio: string | null | undefined) => Number(String(folio ?? '').replace(/\D/g, '')) || 0;
+
+/**
+ * Orden cronológico estricto, de la más reciente a la más antigua:
+ * fecha/hora del evento, luego fecha de alta y, por último, folio consecutivo.
+ */
+export function compararIncidenciasRecientes(
+  a: { fecha?: string | null; hora?: string | null; creadoEn?: string | null; folio?: string | null },
+  b: { fecha?: string | null; hora?: string | null; creadoEn?: string | null; folio?: string | null }
+): number {
+  const ta = marcaIncidencia(a.fecha, a.hora, a.creadoEn) ?? -Infinity;
+  const tb = marcaIncidencia(b.fecha, b.hora, b.creadoEn) ?? -Infinity;
+  if (ta !== tb) return tb > ta ? 1 : -1;
+  const ca = leerFecha(a.creadoEn)?.fecha.getTime() ?? 0;
+  const cb = leerFecha(b.creadoEn)?.fecha.getTime() ?? 0;
+  return cb - ca || numeroFolio(b.folio) - numeroFolio(a.folio);
+}

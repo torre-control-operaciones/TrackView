@@ -107,7 +107,8 @@ export function SeguimientoEnVivo({ inicial }: { inicial: DatosSeguimiento }) {
         />
       </div>
 
-      <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
+      {/* Fila 1: SLA · Reportadas por área · Carga por coordinador */}
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         <Panel titulo="Cumplimiento de SLA de seguimiento" detalle="Seguimientos con fecha límite: atendidos a tiempo vs. fuera de plazo, y compromisos abiertos">
           <Dona
             alto={300}
@@ -123,20 +124,26 @@ export function SeguimientoEnVivo({ inicial }: { inicial: DatosSeguimiento }) {
             vacio="Sin seguimientos con fecha límite."
           />
         </Panel>
-        <Panel titulo="¿El operador contestó?" detalle="Respuesta del operador en todas las incidencias">
-          <Dona
-            alto={300}
-            colores={[COLORES.exito, COLORES.critico, COLORES.gris]}
-            centro={{ valor: pct(tasa), texto: 'contestan' }}
-            datos={contesto}
-          />
-        </Panel>
         <Panel titulo="Incidencias reportadas por área" detalle="Área que reportó la incidencia (SIS, SODISA, OP…)">
           <BarrasHorizontales datos={datos.reporta} nombreValor="Incidencias" vacio="Sin datos del área que reporta." />
         </Panel>
+        <Panel titulo="Carga por coordinador" detalle="Seguimientos registrados por monitorista (últimos 30 días, 7 días y hoy)">
+          <BarrasAgrupadas
+            horizontal
+            alto={Math.max(260, datos.coordinadores.length * 46 + 60)}
+            etiquetas={datos.coordinadores.map((c) => c.nombre)}
+            series={[
+              { nombre: '30 días', valores: datos.coordinadores.map((c) => c.mes), color: COLORES.marca },
+              { nombre: '7 días', valores: datos.coordinadores.map((c) => c.semana), color: '#7aa2fa' },
+              { nombre: 'Hoy', valores: datos.coordinadores.map((c) => c.hoy), color: COLORES.exito }
+            ]}
+            vacio="Sin seguimientos en los últimos 30 días."
+          />
+        </Panel>
       </div>
 
-      <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+      {/* Fila 2: Transferidas vs. atendidas · Tiempo de respuesta por área · Tendencia de seguimientos */}
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         <Panel titulo="Transferidas vs. atendidas" detalle="Con área de escalamiento (transferidas) frente a resueltas directamente">
           <BarrasAgrupadas
             horizontal
@@ -151,42 +158,31 @@ export function SeguimientoEnVivo({ inicial }: { inicial: DatosSeguimiento }) {
           <h4 className="mt-2 text-sm font-semibold uppercase tracking-wide text-tinta-suave">Transferidas por área</h4>
           <BarrasHorizontales datos={datos.transferencia.porArea} nombreValor="Incidencias" vacio="Sin incidencias escaladas." altoFila={26} />
         </Panel>
-        <Panel titulo="Carga por coordinador" detalle="Seguimientos registrados por monitorista (últimos 30 días, 7 días y hoy)">
-          <BarrasAgrupadas
-            horizontal
-            alto={Math.max(240, datos.coordinadores.length * 46 + 60)}
-            etiquetas={datos.coordinadores.map((c) => c.nombre)}
-            series={[
-              { nombre: '30 días', valores: datos.coordinadores.map((c) => c.mes), color: COLORES.marca },
-              { nombre: '7 días', valores: datos.coordinadores.map((c) => c.semana), color: '#7aa2fa' },
-              { nombre: 'Hoy', valores: datos.coordinadores.map((c) => c.hoy), color: COLORES.exito }
-            ]}
-            vacio="Sin seguimientos en los últimos 30 días."
-          />
+        <RespuestaPorArea datos={datos.respuestaArea} />
+        <Panel titulo="Tendencia de seguimientos" detalle="Seguimientos registrados por día (últimos 14 días)">
+          <LineaTendencia etiquetas={datos.tendencia.dias} valores={datos.tendencia.valores} nombre="Seguimientos" alto={300}
+            vacio="Sin seguimientos en los últimos 14 días." />
         </Panel>
       </div>
-
-      <RespuestaPorArea datos={datos.respuestaArea} />
-
-      <Panel titulo="Tendencia de seguimientos" detalle="Seguimientos registrados por día (últimos 14 días)">
-        <LineaTendencia etiquetas={datos.tendencia.dias} valores={datos.tendencia.valores} nombre="Seguimientos" alto={260}
-          vacio="Sin seguimientos en los últimos 14 días." />
-      </Panel>
     </div>
   );
 }
 
-/** Comparativa del tiempo que tarda cada área en atender lo que se le transfiere (transferida_en -> atendida_area_en). */
+/**
+ * Tiempo promedio que tarda cada área en atender lo que se le transfiere
+ * (transferida_en -> atendida_area_en o cierre). Compacto para la cuadrícula de 3 columnas;
+ * el detalle por área (mediana, esperando, meta) queda en un desplegable.
+ */
 function RespuestaPorArea({ datos }: { datos: DatosSeguimiento['respuestaArea'] }) {
   const conTiempo = datos.areas.filter((a) => a.promedioMin !== null);
-  const th = 'px-3 py-2 text-left text-[12px] font-semibold uppercase tracking-wide text-tinta-suave';
-  const td = 'px-3 py-2 text-[13.5px] tabular-nums';
+  const th = 'px-2 py-1.5 text-left text-[11.5px] font-semibold uppercase tracking-wide text-tinta-suave';
+  const td = 'px-2 py-1.5 text-[13px] tabular-nums';
   return (
     <Panel
-      titulo="Tiempo promedio de respuesta por área transferida"
-      detalle={`Desde la transferencia al área hasta que registra su atención o se cierra la incidencia${
-        datos.atendidas ? ` · promedio general ${formatear(datos.promedioGlobalMin, 'min')} (${formatear(datos.atendidas)} respuestas)` : ''
-      }${datos.esperando ? ` · ${formatear(datos.esperando)} esperando atención ahora` : ''}`}
+      titulo="Tiempo promedio de respuesta por área"
+      detalle={`Desde la transferencia al área hasta su atención o el cierre${
+        datos.atendidas ? ` · general ${formatear(datos.promedioGlobalMin, 'min')} (${formatear(datos.atendidas)} resp.)` : ''
+      }${datos.esperando ? ` · ${formatear(datos.esperando)} esperando` : ''}`}
     >
       {!datos.disponible ? (
         <p className="py-8 text-center text-sm text-tinta-suave">
@@ -197,46 +193,46 @@ function RespuestaPorArea({ datos }: { datos: DatosSeguimiento['respuestaArea'] 
           Aún no hay incidencias transferidas con medición. Configura las reglas en Administrar › Reglas de transferencia.
         </p>
       ) : (
-        <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
+        <>
           <BarrasHorizontales
             datos={conTiempo.map((a) => ({ etiqueta: a.area, valor: Math.round(a.promedioMin ?? 0) }))}
             formato="min"
             nombreValor="Promedio de respuesta"
             vacio="Ninguna área ha registrado su atención todavía."
           />
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[560px]">
-              <thead className="border-b border-borde bg-superficie-suave">
-                <tr>
-                  <th className={th}>Área</th>
-                  <th className={`${th} text-right`}>Atendidas</th>
-                  <th className={`${th} text-right`}>Promedio</th>
-                  <th className={`${th} text-right`}>Mediana</th>
-                  <th className={`${th} text-right`}>Esperando</th>
-                  <th className={`${th} text-right`}>Dentro de meta</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-borde">
-                {datos.areas.map((a) => (
-                  <tr key={a.area}>
-                    <td className={`${td} font-semibold`}>{a.area}</td>
-                    <td className={`${td} text-right`}>{formatear(a.atendidas)}</td>
-                    <td className={`${td} text-right`}>{formatear(a.promedioMin, 'min')}</td>
-                    <td className={`${td} text-right`}>{formatear(a.medianaMin, 'min')}</td>
-                    <td className={`${td} text-right ${a.esperando ? 'font-semibold text-alerta-texto' : ''}`}
-                      title={a.esperaMaximaMin !== null ? `Espera más larga: ${formatear(a.esperaMaximaMin, 'min')}` : undefined}>
-                      {formatear(a.esperando)}
-                      {a.esperaMaximaMin !== null && <span className="block text-[11.5px] font-normal text-tinta-suave">máx. {formatear(a.esperaMaximaMin, 'min')}</span>}
-                    </td>
-                    <td className={`${td} text-right`}>
-                      {a.conMeta ? `${pct((a.dentroMeta / a.conMeta) * 100)} (${a.dentroMeta}/${a.conMeta})` : '—'}
-                    </td>
+          <details className="group mt-2">
+            <summary className="cursor-pointer text-sm font-semibold text-marca-500 hover:underline">Ver detalle por área</summary>
+            <div className="mt-2 overflow-x-auto">
+              <table className="w-full min-w-[420px]">
+                <thead className="border-b border-borde bg-superficie-suave">
+                  <tr>
+                    <th className={th}>Área</th>
+                    <th className={`${th} text-right`}>Atendidas</th>
+                    <th className={`${th} text-right`}>Mediana</th>
+                    <th className={`${th} text-right`}>Esperando</th>
+                    <th className={`${th} text-right`}>En meta</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
+                </thead>
+                <tbody className="divide-y divide-borde">
+                  {datos.areas.map((a) => (
+                    <tr key={a.area}>
+                      <td className={`${td} font-semibold`}>{a.area}</td>
+                      <td className={`${td} text-right`}>{formatear(a.atendidas)}</td>
+                      <td className={`${td} text-right`}>{formatear(a.medianaMin, 'min')}</td>
+                      <td className={`${td} text-right ${a.esperando ? 'font-semibold text-alerta-texto' : ''}`}
+                        title={a.esperaMaximaMin !== null ? `Espera más larga: ${formatear(a.esperaMaximaMin, 'min')}` : undefined}>
+                        {formatear(a.esperando)}
+                      </td>
+                      <td className={`${td} text-right`}>
+                        {a.conMeta ? `${pct((a.dentroMeta / a.conMeta) * 100)}` : '—'}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </details>
+        </>
       )}
     </Panel>
   );

@@ -30,9 +30,14 @@ export interface FilaBitacora extends OperadorIncidencia {
   incidencias: number;
   /**
    * Incidencias abiertas (estatus 'abierta') para el panel "Ver seguimiento",
-   * ordenadas por prioridad de alerta (vencidas y críticas primero).
+   * de la más reciente a la más antigua.
    */
   abiertas: IncidenciaCentro[];
+  /** NO. DE SINIESTRO / AJUSTADOR de la incidencia abierta más reciente que los tenga. */
+  noSiniestro: string | null;
+  ajustador: string | null;
+  /** Marca de tiempo (ms) de la incidencia abierta más reciente (orden de la tabla). */
+  ultimaIncidenciaEn: number | null;
   /** Incidencias abiertas con seguimiento vencido. */
   vencidos: number;
   estado: EstadoBitacora;

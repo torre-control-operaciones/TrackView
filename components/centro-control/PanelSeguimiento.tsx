@@ -3,14 +3,17 @@
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useId, useRef, useState, useTransition } from 'react';
 import { createPortal } from 'react-dom';
-import { CalendarClock, CircleCheck, FileText, LoaderCircle, Settings, User, X } from 'lucide-react';
+import { CalendarClock, CircleCheck, FileText, LoaderCircle, Lock, Settings, TriangleAlert, User, X } from 'lucide-react';
 import { historialSeguimientos, nuevoSeguimiento, opcionesPanelSeguimiento } from '@/app/(app)/acciones';
 import { TEXTO_SOLO_REGISTRO, esSinSeguimiento, textoRegla } from '@/lib/services/catalogos-reglas';
 import { fechaHoraOperacion } from '@/lib/utils/formato';
 import { TEXTO_SEGUIMIENTO_FINALIZADO, alertaSeguimiento, esCerrada } from '@/lib/services/reglas';
 import type { Seguimiento } from '@/lib/types/dominio';
 import { Pildora, tonoAlerta, tonoEstado, tonoPrioridad } from './Pildoras';
-import { faltanDatosAseguradora, involucraAseguradora, type IncidenciaCentro } from './tipos';
+import {
+  OPCIONES_GENERO_COSTO, OPCIONES_RESPONSABILIDAD, faltanDatosAseguradora, faltantesCierreAseguradora, involucraAseguradora,
+  opcionDe, type IncidenciaCentro
+} from './tipos';
 import { CajaTiempoArea } from './TiempoArea';
 import { formatearNombreOperador } from '@/lib/utils/nombres';
 
@@ -46,9 +49,28 @@ export function PanelSeguimiento({ incidencia, puedeEditar, versionDatos, alCerr
     noSiniestro: incidencia.noSiniestro?.trim() || aseguradora.noSiniestro?.trim() || null,
     ajustador: incidencia.ajustador?.trim() || aseguradora.ajustador?.trim() || null
   };
+  // Cerrada o sin permiso: el panel queda en solo lectura (sin campos de captura).
+  const captura = puedeEditar && !finalizada;
   // Captura solo si aplica aseguradora, falta algún dato y el perfil puede editar.
-  const capturarAseguradora = puedeEditar && faltanDatosAseguradora(datos);
+  const capturarAseguradora = captura && faltanDatosAseguradora(datos);
   const mostrarAseguradora = involucraAseguradora(datos);
+  // Campos controlados del formulario (candados de obligatoriedad y de cierre).
+  const [paso, setPaso] = useState('');
+  const [estado, setEstado] = useState('');
+  const [capturaSiniestro, setCapturaSiniestro] = useState({ noSiniestro: '', ajustador: '' });
+  const [responsabilidad, setResponsabilidad] = useState<string>(() => opcionDe(OPCIONES_RESPONSABILIDAD, incidencia.responsabilidad) ?? '');
+  const [generoCosto, setGeneroCosto] = useState<string>(() => opcionDe(OPCIONES_GENERO_COSTO, incidencia.generoCosto) ?? '');
+  const [intento, setIntento] = useState(false);
+  const exigeEstado = !!opciones && opciones.estados.length > 0;
+  const faltaPaso = !paso.trim();
+  const faltaEstado = exigeEstado && !estado;
+  const faltantesCierre = esCerrada(estado) ? faltantesCierreAseguradora({
+    tipo: incidencia.tipo,
+    noSiniestro: datos.noSiniestro ?? (capturaSiniestro.noSiniestro.trim() || null),
+    ajustador: datos.ajustador ?? (capturaSiniestro.ajustador.trim() || null),
+    responsabilidad: responsabilidad || null,
+    generoCosto: generoCosto || null
+  }) : [];
   const idForm = useId();
   // Cronómetro del área: lo más reciente del servidor (opciones) o lo que trae la incidencia.
   const transferencia = {
@@ -95,18 +117,30 @@ export function PanelSeguimiento({ incidencia, puedeEditar, versionDatos, alCerr
   function registrar(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
-    // Solo se envían los campos que siguen vacíos: lo ya registrado no se modifica.
-    const noSiniestro = capturarAseguradora && !datos.noSiniestro ? String(f.get('noSiniestro') ?? '').trim() : '';
-    const ajustador = capturarAseguradora && !datos.ajustador ? String(f.get('ajustador') ?? '').trim() : '';
+    setIntento(true);
     setErrorAlta(null);
+    // Candados: actualización y estado obligatorios; cierre de aseguradora con datos completos.
+    if (faltaPaso || faltaEstado) {
+      setErrorAlta(`Completa los campos obligatorios: ${[faltaPaso && 'Actualización / siguiente paso', faltaEstado && 'Estado'].filter(Boolean).join(' y ')}.`);
+      return;
+    }
+    if (faltantesCierre.length) {
+      setErrorAlta(`No se puede cerrar la incidencia: falta ${faltantesCierre.join(', ')}.`);
+      return;
+    }
+    // Solo se envían los campos que siguen vacíos: lo ya registrado no se modifica.
+    const noSiniestro = capturarAseguradora && !datos.noSiniestro ? capturaSiniestro.noSiniestro.trim() : '';
+    const ajustador = capturarAseguradora && !datos.ajustador ? capturaSiniestro.ajustador.trim() : '';
     iniciar(async () => {
       const r = await nuevoSeguimiento({
         idIncidencia: incidencia.id,
-        siguientePaso: String(f.get('siguientePaso') ?? ''),
+        siguientePaso: paso,
         // La hora límite la calcula el servidor con la regla de tiempo del tipo.
-        estado: String(f.get('estado') ?? '') || null,
+        estado: estado || null,
         noSiniestro: noSiniestro || null,
         ajustador: ajustador || null,
+        responsabilidad: mostrarAseguradora ? responsabilidad || null : null,
+        generoCosto: mostrarAseguradora ? generoCosto || null : null,
         atencionArea: esperaArea && f.get('atencionArea') === 'on'
       });
       if (!r.ok) { setErrorAlta(r.error); return; }
@@ -114,6 +148,10 @@ export function PanelSeguimiento({ incidencia, puedeEditar, versionDatos, alCerr
         setAseguradora((a) => ({ noSiniestro: a.noSiniestro || noSiniestro || null, ajustador: a.ajustador || ajustador || null }));
       }
       formRef.current?.reset();
+      setPaso('');
+      setEstado('');
+      setIntento(false);
+      setCapturaSiniestro({ noSiniestro: '', ajustador: '' });
       await Promise.all([cargar(), cargarOpciones()]);
       router.refresh();
     });
@@ -152,6 +190,16 @@ export function PanelSeguimiento({ incidencia, puedeEditar, versionDatos, alCerr
               noSiniestro={datos.noSiniestro}
               ajustador={datos.ajustador}
               capturar={capturarAseguradora}
+              captura={capturaSiniestro}
+              alCapturar={(c) => setCapturaSiniestro((x) => ({ ...x, ...c }))}
+              editarClasificacion={captura}
+              responsabilidad={responsabilidad}
+              generoCosto={generoCosto}
+              responsabilidadGuardada={incidencia.responsabilidad}
+              generoCostoGuardado={incidencia.generoCosto}
+              alResponsabilidad={setResponsabilidad}
+              alGeneroCosto={setGeneroCosto}
+              resaltarFaltantes={faltantesCierre}
               idForm={idForm}
             />
           )}
@@ -186,23 +234,47 @@ export function PanelSeguimiento({ incidencia, puedeEditar, versionDatos, alCerr
         </div>
 
         <footer className="border-t border-borde bg-superficie-suave px-5 py-4">
-          {puedeEditar ? (
-            <form id={idForm} ref={formRef} onSubmit={registrar} className="space-y-3">
+          {!puedeEditar ? (
+            <p className="text-sm text-tinta-suave">Tu perfil es de solo lectura: no puedes registrar seguimientos.</p>
+          ) : finalizada ? (
+            <p className="flex items-center gap-2 text-sm text-tinta-suave">
+              <Lock className="size-4 shrink-0" aria-hidden />
+              Incidencia cerrada: el historial queda en modo solo lectura.
+            </p>
+          ) : (
+            <form id={idForm} ref={formRef} onSubmit={registrar} noValidate className="space-y-3">
               <label className="block text-[14px] font-medium">
-                Actualización / siguiente paso
-                <textarea name="siguientePaso" required maxLength={2000} rows={3}
+                Actualización / siguiente paso<span className="ml-0.5 text-critico-texto" aria-hidden> *</span>
+                <textarea name="siguientePaso" required maxLength={2000} rows={3} value={paso}
+                  onChange={(e) => setPaso(e.target.value)}
+                  aria-invalid={intento && faltaPaso || undefined}
                   placeholder="Describe lo que se hizo y el siguiente paso"
-                  className="mt-1 w-full resize-none rounded-lg border border-borde bg-superficie px-3 py-2 text-[15px] outline-none focus:border-marca-500" />
+                  className={`mt-1 w-full resize-none rounded-lg border bg-superficie px-3 py-2 text-[15px] outline-none focus:border-marca-500 ${
+                    intento && faltaPaso ? 'border-critico-texto' : 'border-borde'
+                  }`} />
+                {intento && faltaPaso && <span className="mt-0.5 block text-[12.5px] text-critico-texto">Escribe la actualización.</span>}
               </label>
               {opciones && opciones.estados.length > 0 && (
                 <label className="block text-[14px] font-medium">
-                  Estado
-                  <select name="estado" defaultValue="" key={opciones.estadoActual ?? ''}
-                    className="mt-1 h-10 w-full rounded-lg border border-borde bg-superficie px-3 text-[15px] outline-none focus:border-marca-500">
-                    <option value="">{opciones.estadoActual ? `Sin cambio (${opciones.estadoActual})` : 'Sin cambio'}</option>
+                  Estado<span className="ml-0.5 text-critico-texto" aria-hidden> *</span>
+                  <select name="estado" value={estado} onChange={(e) => setEstado(e.target.value)} required
+                    aria-invalid={intento && faltaEstado || undefined}
+                    className={`mt-1 h-10 w-full rounded-lg border bg-superficie px-3 text-[15px] outline-none focus:border-marca-500 ${
+                      intento && faltaEstado ? 'border-critico-texto' : 'border-borde'
+                    }`}>
+                    <option value="" disabled>{opciones.estadoActual ? `Selecciona el estado (actual: ${opciones.estadoActual})` : 'Selecciona el estado…'}</option>
                     {opciones.estados.map((e) => <option key={e} value={e}>{e}</option>)}
                   </select>
+                  {intento && faltaEstado && <span className="mt-0.5 block text-[12.5px] text-critico-texto">Selecciona el estado.</span>}
                 </label>
+              )}
+              {faltantesCierre.length > 0 && (
+                <p role="alert" className="flex items-start gap-2 rounded-lg border border-critico-borde bg-critico-fondo px-3 py-2 text-[13px] text-critico-texto">
+                  <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
+                  <span>
+                    <span className="font-semibold">Cierre bloqueado.</span> Antes de cerrar completa en “Siniestro / aseguradora”: {faltantesCierre.join(', ')}.
+                  </span>
+                </p>
               )}
               {esperaArea && (
                 <label className="flex items-start gap-2.5 rounded-lg border border-borde bg-superficie px-3 py-2.5 text-[14px]">
@@ -215,12 +287,6 @@ export function PanelSeguimiento({ incidencia, puedeEditar, versionDatos, alCerr
                   </span>
                 </label>
               )}
-              {finalizada ? (
-                <p className="flex items-center gap-1.5 text-[13px] text-tinta-suave">
-                  <CircleCheck className="size-3.5 shrink-0 text-exito-texto" aria-hidden />
-                  {TEXTO_SEGUIMIENTO_FINALIZADO}: no se programa próximo seguimiento. Elegir otro estado la reabre.
-                </p>
-              ) : (
               <p className="flex items-center gap-1.5 text-[13px] text-tinta-suave">
                 <CalendarClock className="size-3.5 shrink-0" aria-hidden />
                 {opciones && esSinSeguimiento(opciones.reglaMinutos)
@@ -229,16 +295,13 @@ export function PanelSeguimiento({ incidencia, puedeEditar, versionDatos, alCerr
                   ? `Próximo seguimiento automático: ${textoRegla(opciones.reglaMinutos)} después de registrar (regla del tipo de incidencia).`
                   : 'El próximo seguimiento se programa automáticamente según el tipo de incidencia.'}
               </p>
-              )}
               {errorAlta && <p role="alert" className="text-sm text-critico-texto">{errorAlta}</p>}
-              <button type="submit" disabled={guardando}
+              <button type="submit" disabled={guardando || !opciones || faltantesCierre.length > 0}
                 className="flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-marca-500 font-medium text-white hover:bg-marca-600 disabled:opacity-60">
                 {guardando && <LoaderCircle className="size-4 animate-spin" aria-hidden />}
                 Registrar actualización
               </button>
             </form>
-          ) : (
-            <p className="text-sm text-tinta-suave">Tu perfil es de solo lectura: no puedes registrar seguimientos.</p>
           )}
         </footer>
       </div>
@@ -249,21 +312,39 @@ export function PanelSeguimiento({ incidencia, puedeEditar, versionDatos, alCerr
 
 /**
  * Recuadro "Siniestro / aseguradora" (mismo diseño que el detalle del Centro de control).
- * - Con ambos datos registrados: solo lectura.
- * - Si falta alguno y se puede capturar: el dato vacío se vuelve campo editable
- *   (asociado al formulario del pie con `form`) y se guarda con la actualización.
- *   Lo ya registrado se muestra fijo: se capturan una sola vez.
+ * - No. de siniestro y Ajustador: si falta alguno y se puede capturar, el dato vacío
+ *   se vuelve campo editable y se guarda con la actualización (una sola vez).
+ * - Responsabilidad (Responsable / Afectado) y Generó costo (Con costo / Sin costo):
+ *   selectores mientras la incidencia esté abierta. Los cuatro son obligatorios para cerrar.
  */
-function SiniestroAseguradora({ noSiniestro, ajustador, capturar, idForm }: {
+function SiniestroAseguradora({
+  noSiniestro, ajustador, capturar, captura, alCapturar, editarClasificacion, responsabilidad, generoCosto,
+  responsabilidadGuardada, generoCostoGuardado, alResponsabilidad, alGeneroCosto, resaltarFaltantes, idForm
+}: {
   noSiniestro: string | null;
   ajustador: string | null;
   capturar: boolean;
+  captura: { noSiniestro: string; ajustador: string };
+  alCapturar: (c: Partial<{ noSiniestro: string; ajustador: string }>) => void;
+  editarClasificacion: boolean;
+  responsabilidad: string;
+  generoCosto: string;
+  responsabilidadGuardada: string | null;
+  generoCostoGuardado: string | null;
+  alResponsabilidad: (v: string) => void;
+  alGeneroCosto: (v: string) => void;
+  resaltarFaltantes: string[];
   idForm: string;
 }) {
-  const campo = 'mt-0.5 h-9 w-full rounded-lg border border-borde bg-superficie px-2.5 text-[13.5px] font-medium outline-none focus:border-marca-500 focus:ring-2 focus:ring-marca-100';
-  const columnas: [string, string | null, string, number, string][] = [
+  const campo = 'mt-0.5 h-9 w-full rounded-lg border bg-superficie px-2.5 text-[13.5px] font-medium outline-none focus:border-marca-500 focus:ring-2 focus:ring-marca-100';
+  const borde = (etiqueta: string) => (resaltarFaltantes.includes(etiqueta) ? 'border-critico-texto' : 'border-borde');
+  const columnas: [string, string | null, 'noSiniestro' | 'ajustador', number, string][] = [
     ['No. de siniestro', noSiniestro, 'noSiniestro', 100, 'Ej. 0412345678'],
     ['Ajustador', ajustador, 'ajustador', 150, 'Nombre del ajustador']
+  ];
+  const selectores: [string, string, readonly string[], string | null, (v: string) => void][] = [
+    ['Responsabilidad', responsabilidad, OPCIONES_RESPONSABILIDAD, responsabilidadGuardada, alResponsabilidad],
+    ['Generó costo', generoCosto, OPCIONES_GENERO_COSTO, generoCostoGuardado, alGeneroCosto]
   ];
   return (
     <section className="mt-3 rounded-[10px] border border-borde bg-superficie-suave px-3 py-2.5" aria-label="Siniestro y aseguradora">
@@ -271,7 +352,7 @@ function SiniestroAseguradora({ noSiniestro, ajustador, capturar, idForm }: {
         <FileText className="size-4 text-tinta-suave" aria-hidden />
         Siniestro / aseguradora
       </p>
-      <dl className="mt-1.5 grid grid-cols-2 gap-x-3 gap-y-1 text-[12.5px]">
+      <dl className="mt-1.5 grid grid-cols-2 gap-x-3 gap-y-2 text-[12.5px]">
         {columnas.map(([etiqueta, valor, nombre, max, ejemplo]) => (
           <div key={nombre} className="min-w-0">
             <dt className="text-tinta-suave">
@@ -281,15 +362,33 @@ function SiniestroAseguradora({ noSiniestro, ajustador, capturar, idForm }: {
             <dd className={valor || !capturar ? 'truncate font-medium' : ''} title={valor ?? undefined}>
               {valor ?? (capturar ? (
                 <input id={`${idForm}-${nombre}`} form={idForm} name={nombre} maxLength={max} autoComplete="off"
-                  placeholder={ejemplo} className={campo} />
+                  value={captura[nombre]} onChange={(e) => alCapturar({ [nombre]: e.target.value })}
+                  placeholder={ejemplo} className={`${campo} ${borde(etiqueta)}`} />
               ) : <span className="font-normal text-tinta-suave">Sin registrar</span>)}
             </dd>
           </div>
         ))}
+        {selectores.map(([etiqueta, valor, opciones, guardado, cambiar]) => (
+          <div key={etiqueta} className="min-w-0">
+            <dt className="text-tinta-suave">
+              {editarClasificacion ? <label htmlFor={`${idForm}-${etiqueta}`}>{etiqueta}</label> : etiqueta}
+            </dt>
+            <dd className={editarClasificacion ? '' : 'truncate font-medium'}>
+              {editarClasificacion ? (
+                <select id={`${idForm}-${etiqueta}`} value={valor} onChange={(e) => cambiar(e.target.value)}
+                  className={`${campo} ${borde(etiqueta)}`}>
+                  <option value="">Selecciona…</option>
+                  {opciones.map((o) => <option key={o} value={o}>{o}</option>)}
+                </select>
+              ) : guardado ?? <span className="font-normal text-tinta-suave">Sin registrar</span>}
+            </dd>
+          </div>
+        ))}
       </dl>
-      {capturar && (
+      {(capturar || editarClasificacion) && (
         <p className="mt-2 text-[12px] text-tinta-suave">
-          Se guardan al registrar la actualización y ya no podrán modificarse.
+          Se guardan al registrar la actualización{capturar ? '; el No. de siniestro y el ajustador ya no podrán modificarse' : ''}.
+          Los cuatro datos son obligatorios para cerrar la incidencia.
         </p>
       )}
     </section>

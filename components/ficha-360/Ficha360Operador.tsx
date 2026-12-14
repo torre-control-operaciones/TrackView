@@ -9,14 +9,15 @@ import { PanelNuevaIncidencia } from '@/components/incidencias/PanelNuevaInciden
 import { IndicadorVivo, useTiempoReal } from '@/components/tiempo-real/TiempoReal';
 import { usePermisos } from '@/components/layout/SesionCliente';
 import { PESTANAS_FICHA, type PestanaFicha } from './comunes';
-import { ModalContacto, ModalDevolucion, ModalPrestamo, ModalSeguimiento, ModalViaje } from './Modales';
+import { ModalContacto, ModalDevolucion, ModalPrestamo, ModalViaje } from './Modales';
+import { PanelSeguimiento } from '@/components/centro-control/PanelSeguimiento';
+import { aIncidenciaCentro } from '@/components/centro-control/tipos';
 import {
   PestanaBitacora, PestanaDatos, PestanaEvaluacion, PestanaIncidencias, PestanaMaterial, PestanaResumen, PestanaViajes
 } from './Pestanas';
 import { formatearNombreOperador } from '@/lib/utils/nombres';
 
 const TABLAS_TIEMPO_REAL = ['INCIDENCIAS', 'SEGUIMIENTOS', 'bitacora_eventos', 'viajes'] as const;
-const sinAccion = () => {};
 
 /**
  * Ficha 360 del operador (referencias 04–09). Toda la ficha vive en un solo
@@ -28,7 +29,8 @@ export function Ficha360Operador({
 }: { ficha: Ficha360; catalogos: CatalogosNuevaIncidencia; pestanaInicial: PestanaFicha }) {
   const { operador } = ficha;
   const permisos = usePermisos();
-  const conexion = useTiempoReal(`ficha360-${operador.clave}`, TABLAS_TIEMPO_REAL, sinAccion);
+  const [versionDatos, setVersionDatos] = useState(0);
+  const conexion = useTiempoReal(`ficha360-${operador.clave}`, TABLAS_TIEMPO_REAL, useCallback(() => setVersionDatos((v) => v + 1), []));
 
   const [pestana, setPestana] = useState<PestanaFicha>(pestanaInicial);
   const [campoFoco, setCampoFoco] = useState<keyof Operador | null>(null);
@@ -186,7 +188,15 @@ export function Ficha360Operador({
         onCerrar={() => setContactoAbierto(false)}
         onEditar={() => { setContactoAbierto(false); revisarDatos('contactoEmergencia'); }}
       />
-      <ModalSeguimiento incidencia={seguimientoDe} onCerrar={() => setSeguimientoDe(null)} />
+      {seguimientoDe && (
+        <PanelSeguimiento
+          key={seguimientoDe.id}
+          incidencia={aIncidenciaCentro(ficha.incidencias.find((i) => i.id === seguimientoDe.id) ?? seguimientoDe)}
+          puedeEditar={permisos.editar}
+          versionDatos={versionDatos}
+          alCerrar={() => setSeguimientoDe(null)}
+        />
+      )}
       <ModalPrestamo abierto={prestamoAbierto} operador={operador} onCerrar={() => setPrestamoAbierto(false)} />
       <ModalDevolucion prestamo={devolucionDe} onCerrar={() => setDevolucionDe(null)} />
       <ModalViaje viaje={viajeVisto} eventos={ficha.bitacora} onCerrar={() => setViajeVisto(null)} />

@@ -1,9 +1,10 @@
 'use client';
 
-import { useEffect, useState, useTransition } from 'react';
+import { useEffect, useMemo, useState, useTransition } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
-import { CalendarDays, ChevronDown, LoaderCircle, MapPinned, UserRound, Users, X } from 'lucide-react';
+import { CalendarDays, ChevronDown, LoaderCircle, MapPinned, UserRound, Users } from 'lucide-react';
 import { marcarInicioNavegacion } from '@/components/layout/NavegacionRapida';
+import { Combobox, type OpcionCombobox } from '@/components/comunes/Combobox';
 
 export interface ValoresFiltros {
   desde: string;
@@ -50,8 +51,15 @@ export function FiltrosOperativos({
   const router = useRouter();
   const ruta = usePathname();
   const [cargando, iniciar] = useTransition();
+  // Valores mostrados al instante (la navegación con los datos nuevos llega después).
   const [operador, setOperador] = useState(valores.operador ?? '');
+  const [area, setArea] = useState(valores.area ?? '');
   useEffect(() => { setOperador(valores.operador ?? ''); }, [valores.operador]);
+  useEffect(() => { setArea(valores.area ?? ''); }, [valores.area]);
+
+  // Opciones precargadas y memorizadas: abrir el selector no recalcula ni recarga nada.
+  const opcionesOperador = useMemo<OpcionCombobox[]>(() => operadores.map((o) => ({ valor: o, texto: o })), [operadores]);
+  const opcionesArea = useMemo<OpcionCombobox[] | null>(() => areas && areas.map((a) => ({ valor: a, texto: a })), [areas]);
 
   function ir(cambios: Partial<ValoresFiltros>) {
     const v = { ...valores, ...cambios };
@@ -66,6 +74,7 @@ export function FiltrosOperativos({
   function aplicarOperador(texto: string) {
     // Se limpian comas y signos del nombre (p. ej. "ESPINOZA,RODRIGUEZ,DAYRON").
     const limpio = texto.replace(/[^\p{L}\p{M}\p{N}'’\-\s]/gu, ' ').replace(/\s+/g, ' ').trim();
+    setOperador(limpio);
     if ((limpio || null) !== valores.operador) ir({ operador: limpio || null });
   }
 
@@ -121,51 +130,39 @@ export function FiltrosOperativos({
         <ChevronDown className="pointer-events-none absolute right-2.5 size-4 text-tinta-suave" aria-hidden />
       </label>
 
-      {areas && (
-        <label className={`${caja} relative pr-8`}>
-          <Users className="size-4 text-tinta-suave" aria-hidden />
+      {opcionesArea && (
+        <div className={`${caja} pr-1`}>
+          <Users className="size-4 shrink-0 text-tinta-suave" aria-hidden />
           <span className="text-tinta-suave">Área:</span>
-          <select
-            value={valores.area ?? ''}
-            onChange={(e) => ir({ area: e.target.value || null })}
-            className="max-w-44 appearance-none truncate bg-transparent pr-2 font-medium outline-none"
-          >
-            <option value="">Todas</option>
-            {areas.map((a) => <option key={a} value={a}>{a}</option>)}
-          </select>
-          <ChevronDown className="pointer-events-none absolute right-2.5 size-4 text-tinta-suave" aria-hidden />
-        </label>
+          <Combobox
+            valor={area}
+            alCambiar={(v) => { setArea(v); if ((v || null) !== valores.area) ir({ area: v || null }); }}
+            opciones={opcionesArea}
+            textoVacio="Todas"
+            placeholder="Todas"
+            etiquetaAria="Filtrar por área"
+            className="w-44"
+            claseEntrada="h-8 w-full bg-transparent font-medium outline-none placeholder:font-normal placeholder:text-tinta"
+          />
+        </div>
       )}
 
-      <form
-        className={caja}
-        onSubmit={(e) => { e.preventDefault(); aplicarOperador(operador); }}
-      >
+      <div className={`${caja} pr-1`}>
         <UserRound className="size-4 shrink-0 text-tinta-suave" aria-hidden />
         <span className="text-tinta-suave">Operador:</span>
-        <input
-          list="lista-operadores-analisis"
-          value={operador}
+        <Combobox
+          valor={operador}
+          alCambiar={aplicarOperador}
+          opciones={opcionesOperador}
+          textoVacio="Todos"
           placeholder="Todos"
-          maxLength={120}
-          onChange={(e) => {
-            setOperador(e.target.value);
-            // Elegido de la lista: se aplica de inmediato.
-            if (operadores.includes(e.target.value)) aplicarOperador(e.target.value);
-          }}
-          onBlur={() => aplicarOperador(operador)}
-          className="w-52 bg-transparent font-medium outline-none placeholder:font-normal placeholder:text-tinta"
+          permitirLibre
+          limite={40}
+          etiquetaAria="Filtrar por operador"
+          className="w-60"
+          claseEntrada="h-8 w-full bg-transparent font-medium outline-none placeholder:font-normal placeholder:text-tinta"
         />
-        {valores.operador && (
-          <button type="button" aria-label="Quitar filtro de operador" onClick={() => { setOperador(''); ir({ operador: null }); }}
-            className="grid size-5 place-items-center rounded-full text-tinta-suave hover:bg-fondo">
-            <X className="size-3.5" aria-hidden />
-          </button>
-        )}
-        <datalist id="lista-operadores-analisis">
-          {operadores.map((o) => <option key={o} value={o} />)}
-        </datalist>
-      </form>
+      </div>
 
       {cargando && <LoaderCircle className="size-5 animate-spin text-marca-500" aria-label="Actualizando" />}
     </div>

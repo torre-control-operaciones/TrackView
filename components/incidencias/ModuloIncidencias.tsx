@@ -11,6 +11,8 @@ import { normalizarBusqueda, type CatalogosNuevaIncidencia } from '@/lib/types/b
 import { DetalleIncidenciaModulo } from './DetalleIncidenciaModulo';
 import { ESTADOS_MODULO, estadoModulo, tonoEstadoModulo, type IncidenciaModulo } from './estado';
 import { formatearNombreOperador } from '@/lib/utils/nombres';
+import { compararIncidenciasRecientes } from '@/lib/utils/fechas';
+import { fechaIncidencia } from '@/components/ficha-360/comunes';
 
 
 /* ------------------------------------------------------------------ */
@@ -21,8 +23,6 @@ const RELECTURA_FLOTA_MS = 60_000;
 /** Recalcula "Vence en / Vencido hace" con la hora actual. */
 const TICK_RELOJ_MS = 30_000;
 const POR_PAGINA = 100;
-const PESO_ALERTA = { vencido: 0, por_vencer: 1, critica_sin_area: 2, en_plazo: 3, solo_registro: 4 } as const;
-const PESO_ESTATUS = { abierta: 0, cerrada: 1, cancelada: 2 } as const;
 
 const ESTILO_KPI = {
   neutro: { caja: 'border-borde bg-superficie', titulo: 'text-tinta-suave', valor: 'text-tinta' },
@@ -100,16 +100,12 @@ export function ModuloIncidencias({ incidencias, catalogos, generadoEn, puedeEdi
 
   useEffect(() => setLimite(POR_PAGINA), [q, tipo, prioridad, estado]);
 
-  // Orden operativo: abiertas primero (vencidas -> por vencer -> críticas sin área -> resto), luego cerradas.
-  const lista = useMemo<IncidenciaModulo[]>(() =>
-    incidencias
-      .map((i) => ({ ...i, alerta: alertaSeguimiento(i, ahora), estado: estadoModulo(i) }))
-      .sort((a, b) =>
-        PESO_ESTATUS[a.estatus] - PESO_ESTATUS[b.estatus] ||
-        (a.alerta ? PESO_ALERTA[a.alerta.tipo] : 9) - (b.alerta ? PESO_ALERTA[b.alerta.tipo] : 9) ||
-        (a.alerta?.minutos ?? Infinity) - (b.alerta?.minutos ?? Infinity)
-      ),
-  [incidencias, ahora]);
+  // Orden cronológico estricto: de la más reciente a la más antigua (fecha/hora del evento).
+  const ordenadas = useMemo(() => [...incidencias].sort(compararIncidenciasRecientes), [incidencias]);
+  const lista = useMemo<IncidenciaModulo[]>(
+    () => ordenadas.map((i) => ({ ...i, alerta: alertaSeguimiento(i, ahora), estado: estadoModulo(i) })),
+    [ordenadas, ahora]
+  );
 
   const kpis = useMemo(() => {
     const r = { abiertas: 0, criticas: 0, sinAsignar: 0 };
@@ -132,7 +128,8 @@ export function ModuloIncidencias({ incidencias, catalogos, generadoEn, puedeEdi
     if (tipo && i.tipo !== tipo) return false;
     if (prioridad && i.prioridad !== prioridad) return false;
     if (estado && i.estado !== estado) return false;
-    if (q && ![i.folio, i.operador, i.unidad].some((v) => normalizarBusqueda(v).includes(q))) return false;
+    if (q && ![i.folio, i.operador, i.unidad, i.remolque1, i.remolque2, i.noSiniestro, i.ajustador]
+      .some((v) => normalizarBusqueda(v).includes(q))) return false;
     return true;
   }), [lista, tipo, prioridad, estado, q]);
 
@@ -181,7 +178,7 @@ export function ModuloIncidencias({ incidencias, catalogos, generadoEn, puedeEdi
                 type="search"
                 value={busqueda}
                 onChange={(e) => setBusqueda(e.target.value)}
-                placeholder="Buscar folio, operador o unidad"
+                placeholder="Buscar folio, operador, unidad o siniestro"
                 className="h-10 w-full rounded-lg border border-borde bg-superficie pl-9 pr-2 text-[13px] outline-none placeholder:text-tinta-suave focus:border-marca-500 focus:ring-2 focus:ring-marca-100"
               />
             </label>
@@ -193,13 +190,17 @@ export function ModuloIncidencias({ incidencias, catalogos, generadoEn, puedeEdi
           {/* Tabla */}
           <div className="mt-4 overflow-hidden rounded-[10px] border border-borde bg-superficie shadow-[0_1px_3px_rgba(6,18,36,0.05)]">
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[820px] border-collapse text-left text-[14px]">
+              <table className="w-full min-w-[1180px] border-collapse text-left text-[14px]">
                 <thead>
                   <tr className="h-[46px] border-b border-borde bg-superficie-suave text-[14px] text-tinta">
                     <th scope="col" className="pl-3.5 pr-2 font-semibold">Folio</th>
+                    <th scope="col" className="px-2 font-semibold">Fecha</th>
                     <th scope="col" className="px-2 font-semibold">Incidencia</th>
                     <th scope="col" className="px-2 font-semibold">Operador</th>
-                    <th scope="col" className="px-2 font-semibold">Unidad</th>
+                    <th scope="col" className="px-2 font-semibold" title="UNIDAD">Tracto</th>
+                    <th scope="col" className="px-2 font-semibold" title="REMOLQUE 1 / REMOLQUE 2">Remolque(s)</th>
+                    <th scope="col" className="px-2 font-semibold" title="NO. DE SINIESTRO">No. siniestro</th>
+                    <th scope="col" className="px-2 font-semibold" title="AJUSTADOR">Ajustador</th>
                     <th scope="col" className="px-2 text-center font-semibold">Prioridad</th>
                     <th scope="col" className="px-2 text-center font-semibold">Estado</th>
                     <th scope="col" className="pl-2 pr-3.5 text-center font-semibold">Alerta de seguimiento</th>
@@ -222,9 +223,13 @@ export function ModuloIncidencias({ incidencias, catalogos, generadoEn, puedeEdi
                         }`}
                       >
                         <td className="whitespace-nowrap py-1.5 pl-3.5 pr-2 font-bold">{i.folio ?? 'Sin folio'}</td>
+                        <td className="whitespace-nowrap px-2 tabular-nums">{fechaIncidencia(i.fecha ?? null, i.hora ?? null, i.creadoEn)}</td>
                         <td className="whitespace-nowrap px-2">{i.tipo ?? '—'}</td>
                         <td className="whitespace-nowrap px-2">{formatearNombreOperador(i.operador) ?? '—'}</td>
                         <td className="whitespace-nowrap px-2">{i.unidad ?? '—'}</td>
+                        <td className="whitespace-nowrap px-2">{[i.remolque1, i.remolque2].filter(Boolean).join(' / ') || '—'}</td>
+                        <td className="whitespace-nowrap px-2">{i.noSiniestro ?? '—'}</td>
+                        <td className="max-w-[160px] truncate whitespace-nowrap px-2" title={i.ajustador ?? undefined}>{i.ajustador ?? '—'}</td>
                         <td className="px-2 text-center">
                           <Pildora tono={tonoPrioridad[i.prioridad]} className="rounded-full px-2.5 text-[13px]">{i.prioridad}</Pildora>
                         </td>
@@ -239,7 +244,7 @@ export function ModuloIncidencias({ incidencias, catalogos, generadoEn, puedeEdi
                   })}
                   {!visibles.length && (
                     <tr>
-                      <td colSpan={7} className="px-4 py-14 text-center text-tinta-suave">
+                      <td colSpan={11} className="px-4 py-14 text-center text-tinta-suave">
                         {incidencias.length ? 'Ninguna incidencia coincide con la búsqueda o los filtros.' : 'Aún no hay incidencias registradas.'}
                       </td>
                     </tr>

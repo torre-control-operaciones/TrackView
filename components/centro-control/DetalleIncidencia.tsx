@@ -7,6 +7,7 @@ import type { TipoAlerta } from '@/lib/types/dominio';
 import { Pildora, tonoAlerta, tonoEstado } from './Pildoras';
 import { PanelSeguimiento } from './PanelSeguimiento';
 import { CajaTiempoArea } from './TiempoArea';
+import { OtrasAlertas } from './OtrasAlertas';
 import type { IncidenciaConAlerta } from './CentroControl';
 import { formatearNombreOperador } from '@/lib/utils/nombres';
 
@@ -59,18 +60,24 @@ function Siniestro({ i }: { i: IncidenciaConAlerta }) {
   );
 }
 
-export function DetalleIncidencia({ incidencia: i, ahora, puedeEditar, versionDatos }: {
+const VACIO_OTRAS = 'No hay otras incidencias vencidas o críticas abiertas.';
+
+export function DetalleIncidencia({ incidencia: i, ahora, puedeEditar, versionDatos, otrasAlertas, alSeleccionar }: {
   incidencia: IncidenciaConAlerta | null;
   ahora: Date;
   puedeEditar: boolean;
   versionDatos: number;
+  /** Otras incidencias abiertas vencidas o críticas (sin la seleccionada). */
+  otrasAlertas: IncidenciaConAlerta[];
+  alSeleccionar: (id: string) => void;
 }) {
   const [verSeguimiento, setVerSeguimiento] = useState(false);
 
   if (!i) {
     return (
-      <aside className="grid min-h-[240px] place-items-center rounded-[12px] border border-borde bg-superficie p-5 text-center text-[14px] text-tinta-suave shadow-[0_4px_16px_rgba(6,18,36,0.08)]">
-        Selecciona una incidencia para ver su detalle.
+      <aside className="flex min-h-[240px] flex-col overflow-y-auto rounded-[12px] border border-borde bg-superficie p-4 shadow-[0_4px_16px_rgba(6,18,36,0.08)] lg:max-h-[calc(100vh-2rem)]">
+        <p className="grid flex-1 place-items-center text-center text-[14px] text-tinta-suave">Selecciona una incidencia para ver su detalle.</p>
+        <OtrasAlertas alertas={otrasAlertas} alSeleccionar={alSeleccionar} vacio={VACIO_OTRAS} />
       </aside>
     );
   }
@@ -135,6 +142,7 @@ export function DetalleIncidencia({ incidencia: i, ahora, puedeEditar, versionDa
         )}
 
         <Siniestro i={i} />
+        <OtrasAlertas alertas={otrasAlertas} alSeleccionar={alSeleccionar} vacio={VACIO_OTRAS} />
       </div>
 
       <div className="shrink-0 border-t border-borde-suave px-3.5 pb-3 pt-3">

@@ -11,6 +11,7 @@ import { DetalleIncidencia } from './DetalleIncidencia';
 import { TiempoAreaCompacto } from './TiempoArea';
 import type { FiltroRapido, IncidenciaCentro } from './tipos';
 import { formatearNombreOperador } from '@/lib/utils/nombres';
+import { compararIncidenciasRecientes } from '@/lib/utils/fechas';
 
 export type IncidenciaConAlerta = IncidenciaCentro & { alerta: AlertaSeguimiento | null };
 
@@ -21,8 +22,6 @@ const RELECTURA_FLOTA_MS = 60_000;
 const TICK_RELOJ_MS = 30_000;
 
 const TABLAS_TIEMPO_REAL = ['INCIDENCIAS', 'SEGUIMIENTOS'] as const;
-
-const PESO_ALERTA = { vencido: 0, por_vencer: 1, critica_sin_area: 2, en_plazo: 3, solo_registro: 4 } as const;
 
 /* ------------------------------------------------------------------ */
 /* Piezas visuales                                                     */
@@ -130,11 +129,12 @@ export function CentroControl({ incidencias, areas, generadoEn, puedeEditar }: P
     return () => clearInterval(t);
   }, [generadoEn]);
 
-  const conAlerta = useMemo<IncidenciaConAlerta[]>(() =>
-    incidencias
-      .map((i) => ({ ...i, alerta: alertaSeguimiento(i, ahora) }))
-      .sort((a, b) => (a.alerta ? PESO_ALERTA[a.alerta.tipo] : 9) - (b.alerta ? PESO_ALERTA[b.alerta.tipo] : 9)),
-  [incidencias, ahora]);
+  // Orden cronológico estricto: de la más reciente a la más antigua (fecha/hora del evento).
+  const ordenadas = useMemo(() => [...incidencias].sort(compararIncidenciasRecientes), [incidencias]);
+  const conAlerta = useMemo<IncidenciaConAlerta[]>(
+    () => ordenadas.map((i) => ({ ...i, alerta: alertaSeguimiento(i, ahora) })),
+    [ordenadas, ahora]
+  );
 
   const kpis = useMemo(() => {
     const r = { criticas: 0, porAtender: 0, enSeguimiento: 0, critica_sin_area: 0, por_vencer: 0, vencido: 0 };
@@ -162,7 +162,17 @@ export function CentroControl({ incidencias, areas, generadoEn, puedeEditar }: P
     });
   }, [conAlerta, filtro, busqueda, area, prioridad]);
 
-  const seleccion = visibles.find((i) => i.id === seleccionId) ?? visibles[0] ?? null;
+  // La selección puede venir de "Otra alerta" aunque no pase los filtros.
+  const seleccion = (seleccionId && conAlerta.find((i) => i.id === seleccionId)) || visibles[0] || null;
+
+  // "Otra alerta": vencidas primero y luego críticas abiertas (sin la seleccionada).
+  const otrasAlertas = useMemo(() => {
+    const abiertas = conAlerta.filter((i) => i.estatus === 'abierta' && i.id !== seleccion?.id);
+    return [
+      ...abiertas.filter((i) => i.alerta?.tipo === 'vencido'),
+      ...abiertas.filter((i) => i.alerta?.tipo !== 'vencido' && i.prioridad === 'Crítica')
+    ];
+  }, [conAlerta, seleccion?.id]);
 
   const opcionesArea = useMemo(() => {
     const todas = new Set(areas);
@@ -299,6 +309,8 @@ export function CentroControl({ incidencias, areas, generadoEn, puedeEditar }: P
             ahora={ahora}
             puedeEditar={puedeEditar}
             versionDatos={versionDatos}
+            otrasAlertas={otrasAlertas}
+            alSeleccionar={seleccionar}
           />
         </div>
       </div>

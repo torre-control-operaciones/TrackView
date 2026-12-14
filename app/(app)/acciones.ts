@@ -66,12 +66,13 @@ export async function opcionesPanelSeguimiento(idIncidencia: string): Promise<Re
  * a INCIDENCIAS.proximo_seguimiento).
  */
 export async function nuevoSeguimiento(
-  datos: Pick<NuevoSeguimiento, 'idIncidencia' | 'siguientePaso' | 'estado' | 'noSiniestro' | 'ajustador' | 'atencionArea'>
+  datos: Pick<NuevoSeguimiento, 'idIncidencia' | 'siguientePaso' | 'estado' | 'noSiniestro' | 'ajustador' | 'atencionArea' | 'responsabilidad' | 'generoCosto'>
 ): Promise<Resultado<Seguimiento>> {
   const id = typeof datos?.idIncidencia === 'string' ? datos.idIncidencia : '';
   const paso = typeof datos?.siguientePaso === 'string' ? datos.siguientePaso.slice(0, 2000) : '';
   const estado = typeof datos?.estado === 'string' ? datos.estado.trim().slice(0, 80) : '';
   if (!UUID_O_ID.test(id)) return { ok: false, error: 'Incidencia no válida.' };
+  if (!paso.trim()) return { ok: false, error: 'Escribe la actualización / siguiente paso.' };
   try {
     const creado = await registrarSeguimiento({
       idIncidencia: id,
@@ -79,9 +80,12 @@ export async function nuevoSeguimiento(
       estado: estado || null,
       noSiniestro: typeof datos?.noSiniestro === 'string' ? datos.noSiniestro : null,
       ajustador: typeof datos?.ajustador === 'string' ? datos.ajustador : null,
-      atencionArea: datos?.atencionArea === true
+      atencionArea: datos?.atencionArea === true,
+      responsabilidad: typeof datos?.responsabilidad === 'string' ? datos.responsabilidad.slice(0, 40) : null,
+      generoCosto: typeof datos?.generoCosto === 'string' ? datos.generoCosto.slice(0, 40) : null,
+      exigirEstado: true
     });
-    revalidatePath('/centro-control');
+    revalidatePath('/', 'layout');
     return { ok: true, datos: creado };
   } catch (e) {
     return fallo(e);

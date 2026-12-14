@@ -67,14 +67,21 @@ export async function registrarNuevaIncidencia(entrada: EnvioNuevaIncidencia): P
     const tipo = campo(entrada.tipo, 'Tipo de incidencia', 120);
     const fecha = campo(entrada.fecha, 'Fecha', 10);
     const hora = campo(entrada.hora, 'Hora', 5);
-    const contesto = campo(entrada.contesto, '¿Contestó?', 20);
     const coordenadas = campo(entrada.coordenadas, 'Coordenadas', 60);
     const reporta = campo(entrada.reporta, 'Reportado por', 60);
+    // ¿Op Contestó? solo aplica cuando reporta alguien distinto al operador.
+    const reportaOperador = (reporta ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase() === 'OPERADOR';
+    const contesto = reportaOperador ? null : campo(entrada.contesto, '¿Contestó?', 20);
+    const ubicacion = campo(entrada.ubicacion, 'Ubicación', 200);
+    const unidad = campo(entrada.unidad, 'Unidad', 40);
+    const comentarios = campo(entrada.comentarios, 'Comentarios', 2000);
 
     if (!noEmpleado) throw new ErrorServicio('DATOS_INVALIDOS', 'Selecciona un operador.');
     if (!tipo) throw new ErrorServicio('DATOS_INVALIDOS', 'Selecciona el tipo de incidencia.');
     if (!fechaValida(fecha)) throw new ErrorServicio('DATOS_INVALIDOS', 'La fecha no es válida.');
     if (!hora || !/^([01]\d|2[0-3]):[0-5]\d$/.test(hora)) throw new ErrorServicio('DATOS_INVALIDOS', 'La hora no es válida.');
+    const faltan = [!ubicacion && 'Ubicación', !unidad && 'Unidad', !comentarios && 'Comentarios'].filter(Boolean);
+    if (faltan.length) throw new ErrorServicio('DATOS_INVALIDOS', `Completa los campos obligatorios: ${faltan.join(', ')}.`);
     if (contesto && !(OPCIONES_CONTESTO as readonly string[]).includes(contesto)) {
       throw new ErrorServicio('DATOS_INVALIDOS', 'Valor de "¿Contestó?" no válido.');
     }
@@ -88,6 +95,7 @@ export async function registrarNuevaIncidencia(entrada: EnvioNuevaIncidencia): P
     if (tipos.length && !tipoCatalogo) {
       throw new ErrorServicio('DATOS_INVALIDOS', 'El tipo de incidencia no está en el catálogo.');
     }
+    if (!reporta && opcionesReporta.length) throw new ErrorServicio('DATOS_INVALIDOS', 'Completa el campo obligatorio: Reportado por.');
     if (reporta && opcionesReporta.length && !opcionesReporta.includes(reporta)) {
       throw new ErrorServicio('DATOS_INVALIDOS', '"Reportado por" no está en el catálogo.');
     }
@@ -97,12 +105,12 @@ export async function registrarNuevaIncidencia(entrada: EnvioNuevaIncidencia): P
       tipo,
       fecha,
       hora,
-      unidad: campo(entrada.unidad, 'Unidad', 40),
+      unidad,
       viajeCodigo: campo(entrada.viajeCodigo, 'Viaje', 40),
-      ubicacion: campo(entrada.ubicacion, 'Ubicación', 200),
+      ubicacion,
       contesto,
       reporta,
-      comentarios: campo(entrada.comentarios, 'Comentarios', 2000),
+      comentarios,
       remolque1: campo(entrada.remolque1, 'Remolque 1', 40),
       remolque2: campo(entrada.remolque2, 'Remolque 2', 40),
       coordenadas,

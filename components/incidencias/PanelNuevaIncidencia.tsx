@@ -12,6 +12,7 @@ import {
   OPCIONES_CONTESTO, coincideOperador, normalizarBusqueda, type CatalogosNuevaIncidencia, type OpcionContesto, type OperadorIncidencia
 } from '@/lib/types/bitacoras';
 import { formatearNombreOperador } from '@/lib/utils/nombres';
+import { Combobox, type OpcionCombobox } from '@/components/comunes/Combobox';
 
 /**
  * Formulario deslizable "Nueva incidencia" (referencia 10). Reutilizable desde
@@ -131,6 +132,13 @@ export function PanelNuevaIncidencia(props: PropsPanelNuevaIncidencia) {
 const claseCampo =
   'h-11 w-full rounded-lg border border-borde bg-superficie-suave px-3 text-[15px] text-tinta outline-none transition focus:border-marca-500 focus:bg-superficie focus:ring-2 focus:ring-marca-100 disabled:opacity-60';
 
+/** "Reportado por" = Operador: el propio operador está llamando (no aplica ¿Op Contestó?). */
+const esOperador = (v: string) => v.normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toUpperCase() === 'OPERADOR';
+
+function ErrorCampo({ id, children }: { id: string; children: React.ReactNode }) {
+  return <p id={id} className="mt-1 text-xs font-medium text-critico-texto">{children}</p>;
+}
+
 function Etiqueta({ htmlFor, children, requerido }: { htmlFor?: string; children: React.ReactNode; requerido?: boolean }) {
   return (
     <label htmlFor={htmlFor} className="mb-1.5 block text-sm font-semibold text-tinta">
@@ -155,7 +163,7 @@ function Formulario({
   const [ubicacion, setUbicacion] = useState('');
   const [contesto, setContesto] = useState<OpcionContesto | null>(null);
   const [reporta, setReporta] = useState(() =>
-    catalogos.reporta.includes('Operador') ? 'Operador' : (catalogos.reporta[0] ?? ''));
+    catalogos.reporta.find(esOperador) ?? (catalogos.reporta[0] ?? ''));
   const [comentarios, setComentarios] = useState('');
   const [unidad, setUnidad] = useState(operadorInicial?.unidad ?? '');
   const [remolque1, setRemolque1] = useState(operadorInicial?.remolque1 ?? '');
@@ -163,7 +171,11 @@ function Formulario({
   const [coordenadas, setCoordenadas] = useState('');
 
   const [error, setError] = useState<string | null>(null);
+  const [intento, setIntento] = useState(false);
+  const [masDatos, setMasDatos] = useState(false);
   const [enviando, iniciar] = useTransition();
+  // ¿Op Contestó? solo aplica cuando reporta alguien distinto al operador.
+  const aplicaContesto = !!reporta && !esOperador(reporta);
   const primerCampo = useRef<HTMLSelectElement>(null);
   const campoBusqueda = useRef<HTMLInputElement>(null);
 
@@ -178,24 +190,33 @@ function Formulario({
     return catalogos.operadores.filter((o) => coincideOperador(o, q)).slice(0, 8);
   }, [busqueda, catalogos.operadores]);
 
-  const remolques = useMemo(() => {
-    const ecos = catalogos.remolques.map((r) => r.eco);
-    // Conserva valores precargados que no estén en el catálogo de REMOLQUES.
-    for (const v of [remolque1, remolque2]) if (v && !ecos.includes(v)) ecos.unshift(v);
-    return ecos;
-  }, [catalogos.remolques, remolque1, remolque2]);
-
-  const unidades = useMemo(() => {
-    const ecos = catalogos.unidades.map((u) => u.eco);
-    // Conserva la unidad precargada aunque no esté en el catálogo de UNIDADES.
-    if (unidad && !ecos.includes(unidad)) ecos.unshift(unidad);
-    return ecos;
-  }, [catalogos.unidades, unidad]);
-
-  const detalleUnidad = (eco: string) => {
-    const u = catalogos.unidades.find((x) => x.eco === eco);
-    return u ? [u.eco, u.marca, u.placas].filter(Boolean).join(' · ') : eco;
+  // Opciones de los buscadores (número económico + placas), calculadas una sola vez por catálogo.
+  const opcionesRemolque = useMemo<OpcionCombobox[]>(
+    () => catalogos.remolques.map((r) => ({ valor: r.eco, texto: r.eco, detalle: [r.tipo, r.placas].filter(Boolean).join(' · ') || null })),
+    [catalogos.remolques]
+  );
+  const opcionesUnidad = useMemo<OpcionCombobox[]>(
+    () => catalogos.unidades.map((u) => ({ valor: u.eco, texto: u.eco, detalle: [u.marca, u.placas].filter(Boolean).join(' · ') || null })),
+    [catalogos.unidades]
+  );
+  // Conserva valores precargados que no estén en los catálogos de UNIDADES / REMOLQUES.
+  const conPrecargado = (lista: OpcionCombobox[], ...valores: string[]) => {
+    const extra = valores.filter((v) => v && !lista.some((o) => o.valor === v));
+    return extra.length ? [...extra.map((v) => ({ valor: v, texto: v })), ...lista] : lista;
   };
+  const unidades = useMemo(() => conPrecargado(opcionesUnidad, unidad), [opcionesUnidad, unidad]);
+  const remolques = useMemo(() => conPrecargado(opcionesRemolque, remolque1, remolque2), [opcionesRemolque, remolque1, remolque2]);
+
+  // Campos obligatorios: tipo, fecha y hora, ubicación, unidad, reportado por y comentarios.
+  const faltantes = {
+    tipo: !tipo,
+    fecha: !fecha || !hora,
+    ubicacion: !ubicacion.trim(),
+    unidad: !unidad,
+    reporta: !reporta && catalogos.reporta.length > 0,
+    comentarios: !comentarios.trim()
+  };
+  const err = (k: keyof typeof faltantes) => intento && faltantes[k];
 
   /**
    * Si el operador no tiene unidad o remolque asignado, los selectores se
@@ -206,10 +227,6 @@ function Formulario({
    */
   const faltanDatosUnidad = !operador?.unidad || !operador?.remolque1;
 
-  const detalleRemolque = (eco: string) => {
-    const r = catalogos.remolques.find((x) => x.eco === eco);
-    return r ? [r.eco, r.tipo, r.placas].filter(Boolean).join(' · ') : eco;
-  };
 
   function elegirOperador(o: OperadorIncidencia) {
     setOperador(o);
@@ -223,8 +240,18 @@ function Formulario({
   function guardar(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
+    setIntento(true);
     if (!operador) return setError('Selecciona un operador.');
-    if (!tipo) return setError('Selecciona el tipo de incidencia.');
+    const nombres: Record<keyof typeof faltantes, string> = {
+      tipo: 'Tipo de incidencia', fecha: 'Fecha y hora', ubicacion: 'Ubicación', unidad: 'Unidad',
+      reporta: 'Reportado por', comentarios: 'Comentarios'
+    };
+    const pendientes = (Object.keys(faltantes) as (keyof typeof faltantes)[]).filter((k) => faltantes[k]);
+    if (pendientes.length) {
+      // La unidad puede estar dentro de "Más datos": se despliega para mostrar el error.
+      if (faltantes.unidad) setMasDatos(true);
+      return setError(`Completa los campos obligatorios: ${pendientes.map((k) => nombres[k]).join(', ')}.`);
+    }
 
     iniciar(async () => {
       const r = await registrarNuevaIncidencia({
@@ -234,8 +261,8 @@ function Formulario({
         tipo,
         fecha,
         hora,
-        ubicacion: ubicacion || null,
-        contesto,
+        ubicacion: ubicacion.trim() || null,
+        contesto: aplicaContesto ? contesto : null,
         reporta: reporta || null,
         comentarios: comentarios || null,
         remolque1: remolque1 || null,
@@ -253,19 +280,18 @@ function Formulario({
   const camposUnidadRemolques = () => (
     <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
       <div>
-        <Etiqueta htmlFor={`${ids}-unidad`}>Unidad</Etiqueta>
-        <div className="relative">
-          <select
-            id={`${ids}-unidad`}
-            value={unidad}
-            onChange={(e) => setUnidad(e.target.value)}
-            className={`${claseCampo} appearance-none truncate pr-10`}
-          >
-            <option value="">Sin unidad</option>
-            {unidades.map((eco) => <option key={eco} value={eco}>{detalleUnidad(eco)}</option>)}
-          </select>
-          <ChevronDown className="pointer-events-none absolute right-3 top-1/2 size-5 -translate-y-1/2 text-tinta-suave" aria-hidden />
-        </div>
+        <Etiqueta htmlFor={`${ids}-unidad`} requerido>Unidad (tracto)</Etiqueta>
+        <Combobox
+          id={`${ids}-unidad`}
+          valor={unidad}
+          alCambiar={setUnidad}
+          opciones={unidades}
+          placeholder="No. económico o placas"
+          invalido={err('unidad')}
+          describedBy={err('unidad') ? `${ids}-unidad-error` : undefined}
+          claseEntrada={claseCampo}
+        />
+        {err('unidad') && <ErrorCampo id={`${ids}-unidad-error`}>Selecciona la unidad.</ErrorCampo>}
       </div>
       {([
         ['Remolque 1', remolque1, setRemolque1],
@@ -273,18 +299,15 @@ function Formulario({
       ] as const).map(([nombre, valor, cambiar]) => (
         <div key={nombre}>
           <Etiqueta htmlFor={`${ids}-${nombre}`}>{nombre}</Etiqueta>
-          <div className="relative">
-            <select
-              id={`${ids}-${nombre}`}
-              value={valor}
-              onChange={(e) => cambiar(e.target.value)}
-              className={`${claseCampo} appearance-none truncate pr-10`}
-            >
-              <option value="">Sin remolque</option>
-              {remolques.map((eco) => <option key={eco} value={eco}>{detalleRemolque(eco)}</option>)}
-            </select>
-            <ChevronDown className="pointer-events-none absolute right-3 top-1/2 size-5 -translate-y-1/2 text-tinta-suave" aria-hidden />
-          </div>
+          <Combobox
+            id={`${ids}-${nombre}`}
+            valor={valor}
+            alCambiar={cambiar}
+            opciones={remolques}
+            textoVacio="Sin remolque"
+            placeholder="Sin remolque"
+            claseEntrada={claseCampo}
+          />
         </div>
       ))}
     </div>
@@ -373,7 +396,8 @@ function Formulario({
               value={tipo}
               onChange={(e) => setTipo(e.target.value)}
               required
-              className={`${claseCampo} appearance-none pr-10`}
+              aria-invalid={err('tipo') || undefined}
+              className={`${claseCampo} appearance-none pr-10 ${err('tipo') ? '!border-critico-texto' : ''}`}
             >
               <option value="" disabled>Selecciona…</option>
               {catalogos.tipos.map((t) => (
@@ -387,6 +411,7 @@ function Formulario({
           {!catalogos.tipos.length && (
             <p className="mt-1 text-xs text-critico-texto">El catálogo cat_tipos_incidencia está vacío.</p>
           )}
+          {err('tipo') && <ErrorCampo id={`${ids}-tipo-error`}>Selecciona el tipo de incidencia.</ErrorCampo>}
         </div>
 
         {/* Fecha y hora */}
@@ -400,7 +425,8 @@ function Formulario({
               max={fechaLocal()}
               onChange={(e) => setFecha(e.target.value)}
               required
-              className={`${claseCampo} flex-[1.3]`}
+              aria-invalid={(err('fecha') && !fecha) || undefined}
+              className={`${claseCampo} flex-[1.3] ${err('fecha') && !fecha ? '!border-critico-texto' : ''}`}
             />
             <input
               type="time"
@@ -408,7 +434,8 @@ function Formulario({
               value={hora}
               onChange={(e) => setHora(e.target.value)}
               required
-              className={`${claseCampo} flex-1`}
+              aria-invalid={(err('fecha') && !hora) || undefined}
+              className={`${claseCampo} flex-1 ${err('fecha') && !hora ? '!border-critico-texto' : ''}`}
             />
             <button
               type="button"
@@ -418,20 +445,24 @@ function Formulario({
               <Clock className="size-4" aria-hidden /> Ahora
             </button>
           </div>
+          {err('fecha') && <ErrorCampo id={`${ids}-fecha-error`}>Indica la fecha y la hora.</ErrorCampo>}
         </fieldset>
 
         {/* Ubicación + Coordenadas */}
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-[1.4fr_1fr]">
           <div>
-            <Etiqueta htmlFor={`${ids}-ubic`}>Ubicación</Etiqueta>
+            <Etiqueta htmlFor={`${ids}-ubic`} requerido>Ubicación</Etiqueta>
             <input
               id={`${ids}-ubic`}
               value={ubicacion}
               onChange={(e) => setUbicacion(e.target.value)}
               maxLength={200}
+              required
+              aria-invalid={err('ubicacion') || undefined}
               placeholder="Km, tramo, ciudad o referencia"
-              className={claseCampo}
+              className={`${claseCampo} ${err('ubicacion') ? '!border-critico-texto' : ''}`}
             />
+            {err('ubicacion') && <ErrorCampo id={`${ids}-ubic-error`}>Indica la ubicación.</ErrorCampo>}
           </div>
           <div>
             <Etiqueta htmlFor={`${ids}-coords`}>Coordenadas</Etiqueta>
@@ -460,19 +491,26 @@ function Formulario({
         {/* ¿Contestó? + Reportado por */}
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-[1.25fr_1fr]">
           <div>
-            <p id={`${ids}-contesto`} className="mb-1.5 text-sm font-semibold">¿Op Contestó?</p>
-            <div role="radiogroup" aria-labelledby={`${ids}-contesto`} className="flex h-11 overflow-hidden rounded-lg border border-borde bg-superficie">
+            <p id={`${ids}-contesto`} className={`mb-1.5 text-sm font-semibold ${aplicaContesto ? '' : 'text-tinta-suave'}`}>¿Op Contestó?</p>
+            <div
+              role="radiogroup"
+              aria-labelledby={`${ids}-contesto`}
+              aria-disabled={!aplicaContesto}
+              aria-describedby={aplicaContesto ? undefined : `${ids}-contesto-ayuda`}
+              className={`flex h-11 overflow-hidden rounded-lg border border-borde ${aplicaContesto ? 'bg-superficie' : 'bg-superficie-suave opacity-60'}`}
+            >
               {OPCIONES_CONTESTO.map((op, i) => {
-                const sel = contesto === op;
+                const sel = aplicaContesto && contesto === op;
                 return (
                   <button
                     key={op}
                     type="button"
                     role="radio"
                     aria-checked={sel}
+                    disabled={!aplicaContesto}
                     onClick={() => setContesto(sel ? null : op)}
-                    className={`flex-1 whitespace-nowrap px-2 text-[15px] transition-colors ${i ? 'border-l border-borde' : ''} ${
-                      sel ? 'bg-marca-500 font-semibold text-white' : 'text-tinta hover:bg-fondo'
+                    className={`flex-1 whitespace-nowrap px-2 text-[15px] transition-colors disabled:cursor-not-allowed ${i ? 'border-l border-borde' : ''} ${
+                      sel ? 'bg-marca-500 font-semibold text-white' : aplicaContesto ? 'text-tinta hover:bg-fondo' : 'text-tinta-suave'
                     }`}
                   >
                     {op}
@@ -480,43 +518,58 @@ function Formulario({
                 );
               })}
             </div>
+            {!aplicaContesto && (
+              <p id={`${ids}-contesto-ayuda`} className="mt-1 text-xs text-tinta-suave">
+                No aplica: el propio operador está reportando.
+              </p>
+            )}
           </div>
           <div>
-            <Etiqueta htmlFor={`${ids}-reporta`}>Reportado por</Etiqueta>
+            <Etiqueta htmlFor={`${ids}-reporta`} requerido>Reportado por</Etiqueta>
             <div className="relative">
               <select
                 id={`${ids}-reporta`}
                 value={reporta}
-                onChange={(e) => setReporta(e.target.value)}
-                className={`${claseCampo} appearance-none pr-10`}
+                onChange={(e) => { setReporta(e.target.value); if (esOperador(e.target.value)) setContesto(null); }}
+                required
+                aria-invalid={err('reporta') || undefined}
+                className={`${claseCampo} appearance-none pr-10 ${err('reporta') ? '!border-critico-texto' : ''}`}
               >
-                <option value="">Sin especificar</option>
+                <option value="" disabled>Selecciona…</option>
                 {catalogos.reporta.map((r) => <option key={r} value={r}>{r}</option>)}
               </select>
               <ChevronDown className="pointer-events-none absolute right-3 top-1/2 size-5 -translate-y-1/2 text-tinta-suave" aria-hidden />
             </div>
+            {err('reporta') && <ErrorCampo id={`${ids}-reporta-error`}>Indica quién reporta.</ErrorCampo>}
           </div>
         </div>
 
         {/* Comentarios */}
         <div>
-          <Etiqueta htmlFor={`${ids}-coment`}>Comentarios</Etiqueta>
+          <Etiqueta htmlFor={`${ids}-coment`} requerido>Comentarios</Etiqueta>
           <textarea
             id={`${ids}-coment`}
             value={comentarios}
             onChange={(e) => setComentarios(e.target.value)}
             maxLength={2000}
             rows={3}
+            required
+            aria-invalid={err('comentarios') || undefined}
             placeholder="Describe lo ocurrido"
-            className={`${claseCampo} h-auto min-h-20 resize-y py-2.5 leading-snug`}
+            className={`${claseCampo} h-auto min-h-20 resize-y py-2.5 leading-snug ${err('comentarios') ? '!border-critico-texto' : ''}`}
           />
+          {err('comentarios') && <ErrorCampo id={`${ids}-coment-error`}>Describe lo ocurrido.</ErrorCampo>}
         </div>
 
         {/* Más datos: unidad y remolques (ya asignados; se pueden modificar) */}
         {operador && !faltanDatosUnidad && (
-          <details className="group rounded-lg border border-borde bg-superficie-suave">
+          <details
+            open={masDatos}
+            onToggle={(e) => setMasDatos(e.currentTarget.open)}
+            className={`group rounded-lg border bg-superficie-suave ${err('unidad') ? 'border-critico-texto' : 'border-borde'}`}
+          >
             <summary className="flex cursor-pointer list-none items-center justify-between px-4 py-3 text-[15px] font-medium [&::-webkit-details-marker]:hidden">
-              Más datos: unidad y remolques
+              Más datos: unidad y remolques{unidad ? ` · ${unidad}` : ''}
               <ChevronDown className="size-5 text-tinta-suave transition-transform group-open:rotate-180" aria-hidden />
             </summary>
             <div className="border-t border-borde bg-superficie px-4 py-4">

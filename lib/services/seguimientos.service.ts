@@ -12,6 +12,9 @@ import { CACHE, invalidarCache } from './cache';
 import { calcularProximoSeguimiento, estadosParaTipo, minutosSeguimientoDe } from './catalogos.service';
 import { esCerrada } from './reglas';
 import { textoDuracion } from './transferencia-reglas';
+import {
+  OPCIONES_GENERO_COSTO, OPCIONES_RESPONSABILIDAD, faltantesCierreAseguradora, opcionDe
+} from '@/components/centro-control/tipos';
 
 /** La incidencia ya no tiene reloj de seguimiento: estatus o estado operativo "Cerrada", o cancelada. */
 function incidenciaFinalizada(estatusFila: unknown, estadoOperativo: unknown): boolean {
@@ -74,6 +77,11 @@ export interface NuevoSeguimiento {
    * El cierre de la incidencia también lo detiene.
    */
   atencionArea?: boolean;
+  /** Responsabilidad (Responsable / Afectado) y Generó costo (Con costo / Sin costo). */
+  responsabilidad?: string | null;
+  generoCosto?: string | null;
+  /** El estado es obligatorio (panel "Ver seguimiento") cuando el tipo tiene estados en el catálogo. */
+  exigirEstado?: boolean;
 }
 
 const vacio = (v: unknown) => v === null || v === undefined || String(v).trim() === '';
@@ -99,12 +107,35 @@ export async function registrarSeguimiento(datos: NuevoSeguimiento): Promise<Seg
   const incidencia = verificar(
     await ctx.op.from(TABLAS.incidencias).select('*').eq('id', datos.idIncidencia).maybeSingle(),
     'Leer incidencia'
-  ) as Pick<FilaIncidencia, 'id' | 'folio' | 'INCIDENCIA' | 'NO. EMPLEADO' | 'UNIDAD' | 'viaje_codigo' | 'estatus' | 'NO. DE SINIESTRO' | 'AJUSTADOR' | 'estado_operativo' | 'area_escalamiento' | 'transferida_en' | 'atendida_area_en'> | null;
+  ) as Pick<FilaIncidencia, 'id' | 'folio' | 'INCIDENCIA' | 'NO. EMPLEADO' | 'UNIDAD' | 'viaje_codigo' | 'estatus' | 'NO. DE SINIESTRO' | 'AJUSTADOR' | 'RESPONSABILIDAD' | 'GENERO COSTO' | 'estado_operativo' | 'area_escalamiento' | 'transferida_en' | 'atendida_area_en'> | null;
   if (!incidencia) throw new ErrorServicio('NO_ENCONTRADO', 'La incidencia no existe.');
 
   // Estado operativo: debe existir (activo) en el catálogo del tipo.
   const estado = datos.estado?.trim() || null;
   const cierra = esCerrada(estado);
+  if (!estado && datos.exigirEstado && (await estadosParaTipo(incidencia['INCIDENCIA'])).length) {
+    throw new ErrorServicio('DATOS_INVALIDOS', 'Selecciona el estado de la incidencia.');
+  }
+
+  // Responsabilidad y Generó costo: solo valores del catálogo.
+  const responsabilidad = datos.responsabilidad?.trim() ? opcionDe(OPCIONES_RESPONSABILIDAD, datos.responsabilidad) : null;
+  const generoCosto = datos.generoCosto?.trim() ? opcionDe(OPCIONES_GENERO_COSTO, datos.generoCosto) : null;
+  if (datos.responsabilidad?.trim() && !responsabilidad) throw new ErrorServicio('DATOS_INVALIDOS', 'Responsabilidad no válida.');
+  if (datos.generoCosto?.trim() && !generoCosto) throw new ErrorServicio('DATOS_INVALIDOS', '"Generó costo" no es válido.');
+
+  // Candado de cierre: una incidencia de aseguradora/siniestro no se cierra sin sus datos completos.
+  if (cierra) {
+    const faltan = faltantesCierreAseguradora({
+      tipo: incidencia['INCIDENCIA'] ?? null,
+      noSiniestro: (vacio(incidencia['NO. DE SINIESTRO']) ? datos.noSiniestro?.trim() : incidencia['NO. DE SINIESTRO']) || null,
+      ajustador: (vacio(incidencia['AJUSTADOR']) ? datos.ajustador?.trim() : incidencia['AJUSTADOR']) || null,
+      responsabilidad: responsabilidad ?? incidencia['RESPONSABILIDAD'] ?? null,
+      generoCosto: generoCosto ?? incidencia['GENERO COSTO'] ?? null
+    });
+    if (faltan.length) {
+      throw new ErrorServicio('DATOS_INVALIDOS', `No se puede cerrar: completa ${faltan.join(', ')} de la aseguradora/siniestro.`);
+    }
+  }
   const yaFinalizada = incidenciaFinalizada(incidencia.estatus, incidencia.estado_operativo);
   const reabre = yaFinalizada && !!estado && !cierra;
   // Sin reloj: se cierra ahora, o ya estaba cerrada y no se reabre.
@@ -153,6 +184,18 @@ export async function registrarSeguimiento(datos: NuevoSeguimiento): Promise<Seg
     if (!actualizadas.length) {
       throw new ErrorServicio('DATOS_INVALIDOS', 'El número de siniestro o el ajustador ya fueron registrados por alguien más. Vuelve a abrir el seguimiento.');
     }
+  }
+
+  // Responsabilidad / Generó costo: se actualizan si cambiaron.
+  const clasificacion: Partial<Pick<FilaIncidencia, 'RESPONSABILIDAD' | 'GENERO COSTO'>> = {};
+  if (responsabilidad && opcionDe(OPCIONES_RESPONSABILIDAD, incidencia['RESPONSABILIDAD']) !== responsabilidad) {
+    clasificacion['RESPONSABILIDAD'] = responsabilidad;
+  }
+  if (generoCosto && opcionDe(OPCIONES_GENERO_COSTO, incidencia['GENERO COSTO']) !== generoCosto) {
+    clasificacion['GENERO COSTO'] = generoCosto;
+  }
+  if (Object.keys(clasificacion).length) {
+    verificar(await ctx.op.from(TABLAS.incidencias).update(clasificacion).eq('id', incidencia.id), 'Registrar responsabilidad y costo');
   }
 
   const fila = {

@@ -11,6 +11,12 @@ export interface IncidenciaCentro {
   tipo: string | null;
   operador: string | null;
   unidad: string | null;
+  /** REMOLQUE 1 / REMOLQUE 2 (ECO). */
+  remolque1?: string | null;
+  remolque2?: string | null;
+  /** FECHA y HORA capturadas del evento (orden cronológico). */
+  fecha?: string | null;
+  hora?: string | null;
   /** viajes.codigo vinculado (V-093). */
   viajeCodigo: string | null;
   areaEscalamiento: string | null;
@@ -49,6 +55,27 @@ export function faltanDatosAseguradora(i: Pick<IncidenciaCentro, 'tipo' | 'noSin
   return involucraAseguradora(i) && (!lleno(i.noSiniestro) || !lleno(i.ajustador));
 }
 
+/** Responsabilidad / Generó costo: opciones de captura antes del cierre. */
+export const OPCIONES_RESPONSABILIDAD = ['Responsable', 'Afectado'] as const;
+export const OPCIONES_GENERO_COSTO = ['Con costo', 'Sin costo'] as const;
+
+/** Valor guardado (p. ej. "AFECTADO") -> opción del catálogo ("Afectado"), o null. */
+export function opcionDe<T extends string>(opciones: readonly T[], valor: string | null | undefined): T | null {
+  const v = normalizar(valor ?? null).replace(/\s+/g, ' ').trim();
+  return opciones.find((o) => normalizar(o) === v) ?? null;
+}
+
+/** Datos que faltan para poder cerrar una incidencia de aseguradora/siniestro. */
+export function faltantesCierreAseguradora(i: Pick<IncidenciaCentro, 'tipo' | 'noSiniestro' | 'ajustador' | 'responsabilidad' | 'generoCosto'>): string[] {
+  if (!involucraAseguradora(i)) return [];
+  const faltan: string[] = [];
+  if (!lleno(i.noSiniestro)) faltan.push('No. de siniestro');
+  if (!lleno(i.ajustador)) faltan.push('Ajustador');
+  if (!opcionDe(OPCIONES_RESPONSABILIDAD, i.responsabilidad)) faltan.push('Responsabilidad');
+  if (!opcionDe(OPCIONES_GENERO_COSTO, i.generoCosto)) faltan.push('Generó costo');
+  return faltan;
+}
+
 export type FiltroRapido = 'todas' | 'critica_sin_area' | 'por_vencer' | 'vencido';
 
 /** IncidenciaCruzada (capa de servicios) -> datos mínimos para la interfaz. */
@@ -59,6 +86,10 @@ export function aIncidenciaCentro(i: IncidenciaCruzada): IncidenciaCentro {
     tipo: i.tipo,
     operador: i.operadorFicha?.nombre ?? i.operador,
     unidad: i.unidadFicha?.eco ?? i.unidad,
+    remolque1: i.remolque1Ficha?.eco ?? i.remolque1,
+    remolque2: i.remolque2Ficha?.eco ?? i.remolque2,
+    fecha: i.fecha,
+    hora: i.hora,
     viajeCodigo: i.viajeCodigo,
     areaEscalamiento: i.areaEscalamiento,
     prioridad: i.prioridad,
