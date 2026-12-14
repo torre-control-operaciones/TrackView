@@ -6,7 +6,8 @@ export const metadata: Metadata = { title: 'Iniciar sesión · Seguridad Patrimo
 
 const AVISOS: Record<string, string> = {
   inactivo: 'Tu sesión se cerró porque el usuario está inactivo o no tiene perfil. Contacta al administrador del sistema.',
-  'sin-acceso': 'Tu perfil no tiene módulos asignados. Contacta al administrador del sistema.'
+  'sin-acceso': 'Tu perfil no tiene módulos asignados. Contacta al administrador del sistema.',
+  inactividad: 'Tu sesión se cerró automáticamente tras 20 minutos sin actividad. Vuelve a iniciar sesión.'
 };
 
 export default async function Login({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {

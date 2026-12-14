@@ -17,6 +17,8 @@ export interface Sesion {
   usuarioId: string;
   email: string | null;
   nombre: string;
+  /** "PERFILES".usuario (clave de acceso, p. ej. MELORTEGA). */
+  usuario: string | null;
   rol: string | null;
   secciones: string[] | null;
   permisos: Record<Permiso, boolean>;
@@ -65,6 +67,7 @@ const SESION_SISTEMA: Sesion = {
   usuarioId: 'sistema',
   email: null,
   nombre: 'Tarea automática',
+  usuario: null,
   rol: 'sistema',
   secciones: null,
   permisos: { editar: false, respaldar: false, administrar: false },
@@ -108,6 +111,7 @@ const obtenerSesionUsuario = cache(async (): Promise<Sesion | null> => {
     usuarioId: usuario.id,
     email: usuario.email ?? (perfil.email as string | null) ?? null,
     nombre: (perfil.nombre as string | null) || (perfil.usuario as string | null) || usuario.email || 'Usuario',
+    usuario: perfil.usuario ? String(perfil.usuario).toUpperCase() : null,
     rol: (perfil.rol as string | null) ?? null,
     secciones: Array.isArray(perfil.secciones) ? perfil.secciones : null,
     permisos: permisosDe(perfil),

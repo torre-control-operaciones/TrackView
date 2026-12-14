@@ -1,10 +1,9 @@
-import { createClient } from '@supabase/supabase-js';
 import { NextResponse, type NextRequest } from 'next/server';
-import { configOperacion } from '@/lib/supabase/config';
 import { crearAdminOperacion, crearClienteOperacion } from '@/lib/supabase/operacion';
 import { buscarPerfil } from '@/lib/auth/perfil';
 import type { FilaPerfil } from '@/lib/types/operacion';
 import { puedeVerRuta, rutaInicial, rutaInternaSegura } from '@/lib/auth/modulos';
+import { crearLimitador, ipCliente } from '@/lib/auth/limite';
 
 /**
  * POST /api/auth/login  { usuario, password, siguiente? }
@@ -13,9 +12,14 @@ import { puedeVerRuta, rutaInicial, rutaInternaSegura } from '@/lib/auth/modulos
  *    porque antes de iniciar sesión RLS no permite leer la tabla. La lectura
  *    tolera nombres de columna en mayúsculas y columnas opcionales ausentes
  *    (ver lib/auth/perfil.ts).
- * 2. Exige activo = true y toma el email de esa misma fila.
+ * 2. Exige activo = true y toma el email de esa misma fila. Un usuario
+ *    inexistente o dado de baja recibe el mismo mensaje genérico que una
+ *    contraseña incorrecta.
  * 3. Inicia sesión con supabase.auth.signInWithPassword({ email, password });
  *    las cookies de sesión se escriben en la respuesta (@supabase/ssr).
+ *
+ * Límite: 5 intentos fallidos por usuario y 20 por IP cada 5 minutos; al
+ * excederlo responde 429 (Retry-After).
  *
  * Los errores no revelan si el usuario existe ni detalles técnicos. Las fallas
  * de configuración llevan un código corto (p. ej. "código LLAVE") para poder
@@ -25,7 +29,6 @@ import { puedeVerRuta, rutaInicial, rutaInternaSegura } from '@/lib/auth/modulos
 export const dynamic = 'force-dynamic';
 
 const CREDENCIALES_INVALIDAS = 'Usuario o contraseña incorrectos.';
-const USUARIO_INACTIVO = 'Tu usuario está inactivo. Contacta al administrador del sistema.';
 const NO_DISPONIBLE = 'No fue posible iniciar sesión en este momento. Intenta de nuevo más tarde.';
 const DEMASIADOS_INTENTOS = 'Demasiados intentos. Espera unos minutos e inténtalo de nuevo.';
 
@@ -35,27 +38,9 @@ function noDisponible(codigo: string) {
 }
 
 // --- Límite de intentos fallidos (memoria del proceso) ----------------------
-const VENTANA_MS = 10 * 60_000;
-const MAX_POR_USUARIO = 8;
-const MAX_POR_IP = 30;
-const intentos = new Map<string, { n: number; desde: number }>();
-
-function excedido(clave: string, max: number): boolean {
-  const r = intentos.get(clave);
-  if (!r || Date.now() - r.desde > VENTANA_MS) return false;
-  return r.n >= max;
-}
-function registrarFallo(...claves: string[]) {
-  const ahora = Date.now();
-  for (const c of claves) {
-    const r = intentos.get(c);
-    if (!r || ahora - r.desde > VENTANA_MS) intentos.set(c, { n: 1, desde: ahora });
-    else r.n++;
-  }
-  if (intentos.size > 5000) {
-    for (const [c, r] of intentos) if (ahora - r.desde > VENTANA_MS) intentos.delete(c);
-  }
-}
+const VENTANA_MS = 5 * 60_000;
+const porUsuario = crearLimitador(5, VENTANA_MS);
+const porIp = crearLimitador(20, VENTANA_MS);
 
 function respuesta(cuerpo: object, status: number) {
   return NextResponse.json(cuerpo, { status, headers: { 'Cache-Control': 'no-store' } });
@@ -81,11 +66,19 @@ export async function POST(request: NextRequest) {
     return respuesta({ error: CREDENCIALES_INVALIDAS }, 401);
   }
 
-  const ip = request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'local';
+  const ip = ipCliente(request.headers);
   const claveUsuario = `u:${usuario.toLowerCase()}`;
   const claveIp = `ip:${ip}`;
-  if (excedido(claveUsuario, MAX_POR_USUARIO) || excedido(claveIp, MAX_POR_IP)) {
-    return respuesta({ error: DEMASIADOS_INTENTOS }, 429);
+  const registrarFallo = () => {
+    porUsuario.registrar(claveUsuario);
+    porIp.registrar(claveIp);
+  };
+  if (porUsuario.excedido(claveUsuario) || porIp.excedido(claveIp)) {
+    const espera = Math.max(porUsuario.esperaSegundos(claveUsuario), porIp.esperaSegundos(claveIp));
+    return NextResponse.json(
+      { error: DEMASIADOS_INTENTOS },
+      { status: 429, headers: { 'Cache-Control': 'no-store', 'Retry-After': String(espera) } }
+    );
   }
 
   // 1-2. Perfil por usuario (sin distinguir mayúsculas ni espacios).
@@ -106,27 +99,13 @@ export async function POST(request: NextRequest) {
     return noDisponible(typeof detalle === 'string' && /^[A-Z0-9]{3,10}$/.test(detalle) ? `LECTURA-${detalle}` : 'LECTURA');
   }
 
+  // Usuario inexistente, dado de baja (activo distinto de true) o sin email:
+  // mismo mensaje genérico, sin revelar si la cuenta existe.
   const email = perfil?.email?.trim();
-  if (!perfil || !email) {
+  if (!perfil || !email || perfil.activo !== true) {
     if (perfil && !email) console.error('[login] El perfil no tiene email asociado:', perfil.id);
-    registrarFallo(claveUsuario, claveIp);
+    registrarFallo();
     return respuesta({ error: CREDENCIALES_INVALIDAS }, 401);
-  }
-
-  // Usuario inactivo: solo se informa si la contraseña es correcta (no revela
-  // qué usuarios existen) y la sesión de verificación se revoca de inmediato.
-  if (perfil.activo !== true) {
-    const { url, anonKey } = configOperacion();
-    const verificador = createClient(url, anonKey, {
-      auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false }
-    });
-    const { error } = await verificador.auth.signInWithPassword({ email, password });
-    if (error) {
-      registrarFallo(claveUsuario, claveIp);
-      return respuesta({ error: CREDENCIALES_INVALIDAS }, 401);
-    }
-    await verificador.auth.signOut({ scope: 'local' });
-    return respuesta({ error: USUARIO_INACTIVO }, 403);
   }
 
   // 3. Inicio de sesión oficial: escribe las cookies de sesión.
@@ -138,7 +117,7 @@ export async function POST(request: NextRequest) {
       return noDisponible('AUTH');
     }
     if (error) console.warn('[login] Auth rechazó el acceso de', usuario, '-', error.message);
-    registrarFallo(claveUsuario, claveIp);
+    registrarFallo();
     return respuesta({ error: CREDENCIALES_INVALIDAS }, 401);
   }
 
@@ -154,7 +133,7 @@ export async function POST(request: NextRequest) {
     }
   }
 
-  intentos.delete(claveUsuario);
+  porUsuario.limpiar(claveUsuario);
   const acceso = { secciones: perfil.secciones ?? null, administrar: perfil.puede_administrar === true, rol: perfil.rol ?? null };
   const pedida = rutaInternaSegura(siguiente);
   const destino = pedida && pedida !== '/' && puedeVerRuta(pedida, acceso) ? pedida : rutaInicial(acceso);

@@ -4,13 +4,14 @@ import { RUTA_LOGIN } from '@/lib/auth/modulos';
 
 export const dynamic = 'force-dynamic';
 
-const MOTIVOS = new Set(['inactivo', 'sin-perfil', 'sin-acceso']);
+const MOTIVOS = new Set(['inactivo', 'sin-perfil', 'sin-acceso', 'inactividad']);
 
 /**
  * Cierra la sesión de Supabase y vuelve a /login. La usa el layout cuando la
  * sesión de Auth sigue viva pero el perfil ya no es válido (inactivo, sin
  * registro en "PERFILES" o sin secciones permitidas); sin esto, el proxy
- * devolvería al usuario al panel en un bucle.
+ * devolvería al usuario al panel en un bucle. También la usa el monitor de
+ * inactividad (motivo=inactividad, components/layout/MonitorInactividad.tsx).
  */
 async function salir(request: NextRequest) {
   try {

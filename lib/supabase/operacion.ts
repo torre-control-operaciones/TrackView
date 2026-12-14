@@ -5,6 +5,7 @@ import { createServerClient } from '@supabase/ssr';
 import { cookies } from 'next/headers';
 import { configOperacion, secretoServidor } from './config';
 import { enModoSistema } from './modo-sistema';
+import { COOKIE_SEGURA, cookieSegura } from '@/lib/auth/cookies';
 
 /**
  * Cliente de supabaseOperacion con la SESIÓN del usuario (cookies).
@@ -20,11 +21,12 @@ export async function crearClienteOperacion(): Promise<SupabaseClient> {
   const almacen = await cookies();
 
   return createServerClient(url, anonKey, {
+    cookieOptions: COOKIE_SEGURA,
     cookies: {
       getAll: () => almacen.getAll(),
       setAll: (lista) => {
         try {
-          for (const { name, value, options } of lista) almacen.set(name, value, options);
+          for (const { name, value, options } of lista) almacen.set(name, value, cookieSegura(options));
         } catch {
           // Llamado desde un Server Component: la renovación de la sesión la
           // realiza proxy.ts, por lo que aquí se puede ignorar.

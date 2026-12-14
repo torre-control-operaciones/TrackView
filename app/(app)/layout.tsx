@@ -5,6 +5,7 @@ import { MenuLateral } from '@/components/layout/MenuLateral';
 import { ProveedorSesion, type SesionCliente } from '@/components/layout/SesionCliente';
 import { AsistenteGlobal } from '@/components/asistente/AsistenteGlobal';
 import { NavegacionRapida } from '@/components/layout/NavegacionRapida';
+import { MonitorInactividad } from '@/components/layout/MonitorInactividad';
 import { obtenerSesion, type Sesion } from '@/lib/services';
 import { modulosPermitidos, puedeVerRuta, rutaInicial } from '@/lib/auth/modulos';
 
@@ -48,18 +49,22 @@ export default async function LayoutPrincipal({ children }: { children: React.Re
 
   const cliente: SesionCliente = {
     nombre: sesion.nombre,
+    usuario: sesion.usuario,
     rol: rolVisible(sesion),
     permisos: sesion.permisos,
-    secciones: sesion.secciones
+    secciones: sesion.secciones,
+    areasIncidencias: sesion.areasIncidencias,
+    modulos: permitidos.map((m) => m.clave)
   };
 
   return (
     <ProveedorSesion sesion={cliente}>
       <div className="min-h-screen">
-        <MenuLateral perfil={{ nombre: cliente.nombre, rol: cliente.rol }} permitidos={permitidos.map((m) => m.clave)} />
+        <MenuLateral perfil={{ nombre: cliente.nombre, rol: cliente.rol, usuario: cliente.usuario }} permitidos={cliente.modulos} />
         <div className="lg:pl-[210px]">{children}</div>
         <AsistenteGlobal nombre={cliente.nombre} />
         <Suspense fallback={null}><NavegacionRapida /></Suspense>
+        <MonitorInactividad />
       </div>
     </ProveedorSesion>
   );

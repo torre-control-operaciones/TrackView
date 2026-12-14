@@ -25,6 +25,8 @@ export const MODULOS = MODULOS_APP.map((m) => ({ ...m, icono: ICONOS[m.clave] ??
 export interface PerfilMenu {
   nombre: string;
   rol: string;
+  /** Clave de acceso ("PERFILES".usuario). */
+  usuario?: string | null;
 }
 
 function iniciales(nombre: string): string {
@@ -112,7 +114,7 @@ function Contenido({ perfil, modulos, actual, alNavegar }: {
           <span className="grid size-9 shrink-0 place-items-center rounded-full bg-marca-500 text-[13px] font-semibold">
             {iniciales(perfil.nombre)}
           </span>
-          <div className="min-w-0 flex-1">
+          <div className="min-w-0 flex-1" title={perfil.usuario ? `${perfil.nombre} · ${perfil.usuario}` : perfil.nombre}>
             <p className="truncate text-[13px] font-medium leading-tight">{perfil.nombre}</p>
             <p className="truncate text-[11px] leading-tight text-white/60">{perfil.rol}</p>
           </div>

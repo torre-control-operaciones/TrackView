@@ -1,10 +1,16 @@
 import { revalidatePath } from 'next/cache';
-import { ErrorServicio } from '@/lib/services';
+import { ErrorServicio, obtenerSesion, type Sesion } from '@/lib/services';
+import { esDesarrollador } from '@/lib/auth/modulos';
+import { buscarPerfil } from '@/lib/auth/perfil';
+import { crearAdminOperacion } from '@/lib/supabase/operacion';
 
 /**
- * Utilidades de /api/admin/*. Los permisos (acceso a Administrar y la
- * protección de las cuentas Desarrollador) se validan en
- * lib/services/admin.service.ts; aquí solo se traducen a códigos HTTP.
+ * Utilidades de /api/admin/*.
+ *
+ * Cada endpoint llama primero a guardiaAdmin(): sin sesión válida responde
+ * 401 y, si el perfil no tiene puede_administrar = true ni rol Desarrollador,
+ * 403. lib/services/admin.service.ts vuelve a validar los permisos y protege
+ * las cuentas Desarrollador; aquí sus errores se traducen a códigos HTTP.
  */
 
 const ESTADO_HTTP = {
@@ -16,6 +22,38 @@ const ESTADO_HTTP = {
 } as const;
 
 const SIN_CACHE = { 'Cache-Control': 'no-store' };
+
+/** puede_administrar = true o rol Desarrollador (validación del servidor, no del cliente). */
+export function esAdministradorApi(sesion: Sesion): boolean {
+  return sesion.acceso.administrar === true || esDesarrollador(sesion.rol);
+}
+
+/**
+ * Sesión + permiso de administración. Devuelve la sesión o la respuesta de
+ * rechazo (401 sin sesión, 403 sin permiso).
+ */
+export async function guardiaAdmin(): Promise<{ sesion: Sesion } | { rechazo: Response }> {
+  const sesion = await obtenerSesion().catch(() => null);
+  if (!sesion) return { rechazo: json({ ok: false, error: 'Inicia sesión para continuar.' }, 401) };
+  if (!esAdministradorApi(sesion)) {
+    return { rechazo: json({ ok: false, error: 'No tienes permiso para realizar esta operación.' }, 403) };
+  }
+  return { sesion };
+}
+
+/**
+ * Las cuentas Desarrollador son invisibles para cualquier otro rol: para
+ * quien no es Desarrollador, el destino se reporta como inexistente (404).
+ */
+export async function cuentaOcultaPara(sesion: Sesion, id: string): Promise<boolean> {
+  if (esDesarrollador(sesion.rol)) return false;
+  try {
+    const { perfil } = await buscarPerfil(crearAdminOperacion(), { id });
+    return !!perfil && esDesarrollador(perfil.rol);
+  } catch {
+    return true; // Sin poder comprobarlo, no se permite operar.
+  }
+}
 
 export function json(cuerpo: unknown, status = 200) {
   return Response.json(cuerpo, { status, headers: SIN_CACHE });

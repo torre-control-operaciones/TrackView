@@ -5,9 +5,16 @@ import { createContext, useContext } from 'react';
 /** Datos del perfil ("PERFILES") disponibles en los componentes de cliente. */
 export interface SesionCliente {
   nombre: string;
+  /** Clave de acceso ("PERFILES".usuario). */
+  usuario: string | null;
   rol: string;
+  /** puede_editar / puede_respaldar / puede_administrar ya resueltos con el rol. */
   permisos: { editar: boolean; respaldar: boolean; administrar: boolean };
   secciones: string[] | null;
+  /** Áreas visibles en Incidencias ("PERFILES".areas_incidencias); null = todas. */
+  areasIncidencias: string[] | null;
+  /** Claves de los módulos que el perfil puede abrir. */
+  modulos: string[];
 }
 
 const Contexto = createContext<SesionCliente | null>(null);

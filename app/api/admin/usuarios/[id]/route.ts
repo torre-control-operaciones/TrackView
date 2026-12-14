@@ -1,5 +1,5 @@
 import { ErrorServicio, cambiarEstatusUsuario, editarUsuario, guardarSecciones, type DatosUsuario } from '@/lib/services';
-import { json, leerJson, mismoOrigen, responder } from '../../respuesta';
+import { cuentaOcultaPara, guardiaAdmin, json, leerJson, mismoOrigen, responder } from '../../respuesta';
 
 export const dynamic = 'force-dynamic';
 
@@ -11,13 +11,17 @@ const ID = /^[A-Za-z0-9_-]{1,64}$/;
  *   { accion: 'estatus', activo }                                             dar de baja / reactivar
  *   { accion: 'secciones', modulos: string[] }                                acceso a paneles
  *
- * Cualquier operación sobre una cuenta Desarrollador hecha por otro rol
- * responde 403 Forbidden (validado en lib/services/admin.service.ts).
+ * Requiere sesión (401) y puede_administrar = true o rol Desarrollador (403).
+ * Las cuentas Desarrollador no existen para otros roles (404) y, además,
+ * lib/services/admin.service.ts rechaza cualquier cambio sobre ellas (403).
  */
 export async function PATCH(request: Request, ctx: { params: Promise<{ id: string }> }) {
   if (!mismoOrigen(request)) return json({ ok: false, error: 'Origen no permitido.' }, 403);
   const { id } = await ctx.params;
   if (!ID.test(id)) return json({ ok: false, error: 'Identificador no válido.' }, 400);
+  const g = await guardiaAdmin();
+  if ('rechazo' in g) return g.rechazo;
+  if (await cuentaOcultaPara(g.sesion, id)) return json({ ok: false, error: 'Usuario no encontrado.' }, 404);
 
   return responder(async () => {
     const cuerpo = await leerJson(request);

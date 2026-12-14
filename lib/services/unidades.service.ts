@@ -268,7 +268,7 @@ export interface DocumentoUnidad {
   columna: string;
   /** Valor guardado en la columna (ruta de Storage, URL o texto como el número de póliza). */
   valor: string | null;
-  /** URL firmada (1 h) o URL absoluta; null si el valor no es un archivo accesible. */
+  /** URL firmada (15 min) o URL absoluta externa; null si el valor no es un archivo accesible. */
   url: string | null;
 }
 

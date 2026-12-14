@@ -19,6 +19,25 @@ function fallo(e: unknown): { ok: false; error: string } {
 
 const UUID_O_ID = /^[A-Za-z0-9-]{1,64}$/;
 
+/**
+ * Token de acceso (JWT de corta duración) para Supabase Realtime. Las cookies
+ * de sesión son HttpOnly, así que el navegador no puede leerlas: el servidor
+ * valida la sesión y el perfil activo y entrega solo el access token (nunca el
+ * refresh token). La llamada pasa por proxy.ts, que renueva la sesión.
+ */
+export async function tokenTiempoReal(): Promise<{ token: string; expira: number } | null> {
+  try {
+    await requerirContexto();
+    const op = await crearClienteOperacion();
+    const { data } = await op.auth.getSession();
+    const s = data.session;
+    if (!s?.access_token) return null;
+    return { token: s.access_token, expira: (s.expires_at ?? Math.floor(Date.now() / 1000) + 300) * 1000 };
+  } catch {
+    return null;
+  }
+}
+
 export async function cerrarSesion(): Promise<void> {
   const op = await crearClienteOperacion();
   await op.auth.signOut();

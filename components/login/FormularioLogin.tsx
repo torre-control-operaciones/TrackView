@@ -81,8 +81,8 @@ export function FormularioLogin({ aviso, siguiente }: { aviso: string | null; si
       <div className="relative">
         {/* Logotipo + título */}
         <header className="flex flex-col items-center gap-2.5 text-center">
-          <span className="grid size-12 place-items-center rounded-2xl bg-marca-500 text-[17px] font-bold tracking-tight shadow-[0_4px_18px_rgba(0,72,240,0.6)]">
-            SP
+          <span className="grid size-12 place-items-center rounded-2xl bg-marca-500 text-[17px] font-bold tracking-tight shadow-[0_4px_18px_rgba(0,72,240,0.6)]" aria-hidden>
+            A
           </span>
           <h1 className="text-[19px] font-semibold tracking-tight">Seguridad Patrimonial</h1>
         </header>
