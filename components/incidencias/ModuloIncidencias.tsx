@@ -3,13 +3,14 @@
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronDown, Search } from 'lucide-react';
 import { IndicadorVivo, useTiempoReal } from '@/components/tiempo-real/TiempoReal';
-import { Pildora, tonoPrioridad } from '@/components/centro-control/Pildoras';
+import { Pildora, tonoEstado, tonoPrioridad } from '@/components/centro-control/Pildoras';
+import { DetalleIncidencia } from '@/components/centro-control/DetalleIncidencia';
+import { TiempoAreaCompacto } from '@/components/centro-control/TiempoArea';
 import type { IncidenciaCentro } from '@/components/centro-control/tipos';
 import { alertaSeguimiento } from '@/lib/services/reglas';
 import { PRIORIDADES } from '@/lib/types/operacion';
 import { normalizarBusqueda, type CatalogosNuevaIncidencia } from '@/lib/types/bitacoras';
-import { DetalleIncidenciaModulo } from './DetalleIncidenciaModulo';
-import { ESTADOS_MODULO, estadoModulo, tonoEstadoModulo, type IncidenciaModulo } from './estado';
+import { ESTADOS_MODULO, estadoModulo, type IncidenciaModulo } from './estado';
 import { formatearNombreOperador } from '@/lib/utils/nombres';
 import { compararIncidenciasRecientes } from '@/lib/utils/fechas';
 
@@ -135,10 +136,14 @@ export function ModuloIncidencias({ incidencias, catalogos, generadoEn, puedeEdi
   // La selección puede venir de "Otra alerta" aunque no pase los filtros.
   const seleccion = (seleccionId && lista.find((i) => i.id === seleccionId)) || visibles[0] || null;
 
-  const vencidas = useMemo(
-    () => lista.filter((i) => i.alerta?.tipo === 'vencido' && i.id !== seleccion?.id),
-    [lista, seleccion?.id]
-  );
+  // "Otras alertas" (como en Centro de control): vencidas primero y luego críticas abiertas, sin la seleccionada.
+  const otrasAlertas = useMemo(() => {
+    const abiertas = lista.filter((i) => i.estatus === 'abierta' && i.id !== seleccion?.id);
+    return [
+      ...abiertas.filter((i) => i.alerta?.tipo === 'vencido'),
+      ...abiertas.filter((i) => i.alerta?.tipo !== 'vencido' && i.prioridad === 'Crítica')
+    ];
+  }, [lista, seleccion?.id]);
 
   const seleccionar = useCallback((id: string) => {
     setSeleccionId(id);
@@ -150,7 +155,7 @@ export function ModuloIncidencias({ incidencias, catalogos, generadoEn, puedeEdi
   return (
     <main className="flex min-h-[calc(100vh-3.5rem)] flex-col px-3 pb-3 pt-2.5 sm:px-5 lg:min-h-screen">
       {/* El panel derecho arranca a la altura del encabezado y queda fijo al hacer scroll. */}
-      <div className="grid flex-1 grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_340px] xl:grid-cols-[minmax(0,1fr)_380px]">
+      <div className="grid flex-1 grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_300px] xl:grid-cols-[minmax(0,1fr)_338px]">
         {/* Columna izquierda */}
         <div className="flex min-w-0 flex-col">
           {/* Encabezado (el registro de incidencias se hace desde Bitácoras y Ficha 360) */}
@@ -186,17 +191,19 @@ export function ModuloIncidencias({ incidencias, catalogos, generadoEn, puedeEdi
             <Selector etiqueta="Estado" valor={estado} alCambiar={setEstado} opciones={ESTADOS_MODULO} />
           </div>
 
-          {/* Tabla */}
+          {/* Tabla (misma presentación que Centro de control) */}
           <div className="mt-4 overflow-hidden rounded-[10px] border border-borde bg-superficie shadow-[0_1px_3px_rgba(6,18,36,0.05)]">
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[600px] border-collapse text-left text-[14px]">
+            <div className="h-full overflow-x-auto">
+              <table className="w-full min-w-[660px] border-collapse text-left text-[13px] tracking-[-0.01em]">
                 <thead>
-                  <tr className="h-[46px] border-b border-borde bg-superficie-suave text-[14px] text-tinta">
-                    <th scope="col" className="pl-3.5 pr-2 font-semibold">Folio / Tipo</th>
-                    <th scope="col" className="px-2 font-semibold">Operador</th>
-                    <th scope="col" className="px-2 font-semibold">Unidad</th>
-                    <th scope="col" className="px-2 text-center font-semibold">Prioridad</th>
-                    <th scope="col" className="pl-2 pr-3.5 text-center font-semibold">Estado</th>
+                  <tr className="h-[47px] border-b border-borde bg-superficie-suave text-[13px] font-medium text-tinta">
+                    <th scope="col" className="pl-3 pr-1.5 font-medium">Folio</th>
+                    <th scope="col" className="px-1 font-medium">Incidencia</th>
+                    <th scope="col" className="px-1 font-medium">Operador</th>
+                    <th scope="col" className="px-1 font-medium">Unidad</th>
+                    <th scope="col" className="px-1 font-medium">Área</th>
+                    <th scope="col" className="px-1 text-center font-medium">Prioridad</th>
+                    <th scope="col" className="pl-1 pr-3 text-center font-medium">Estado</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -211,28 +218,26 @@ export function ModuloIncidencias({ incidencias, catalogos, generadoEn, puedeEdi
                         onKeyDown={(e) => {
                           if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); seleccionar(i.id); }
                         }}
-                        className={`h-[38px] cursor-pointer border-b border-borde-suave outline-none transition-colors last:border-b-0 focus-visible:bg-marca-50 ${
+                        className={`h-[56px] cursor-pointer border-b border-borde-suave outline-none transition-colors focus-visible:bg-marca-50 ${
                           activa ? 'bg-marca-100' : 'hover:bg-superficie-suave'
                         }`}
                       >
-                        <td className="whitespace-nowrap py-1.5 pl-3.5 pr-2">
-                          <span className="font-bold">{i.folio ?? 'Sin folio'}</span>
-                          {i.tipo && <span> · {i.tipo}</span>}
+                        <td className="whitespace-nowrap pl-3 pr-1.5 font-bold">{i.folio ?? 'Sin folio'}</td>
+                        <td className="whitespace-nowrap px-1">{i.tipo ?? '—'}</td>
+                        <td className="whitespace-nowrap px-1">{formatearNombreOperador(i.operador) ?? '—'}</td>
+                        <td className="whitespace-nowrap px-1">{i.unidad ?? '—'}</td>
+                        <td className="whitespace-nowrap px-1">
+                          {i.areaEscalamiento ?? 'Sin asignar'}
+                          <TiempoAreaCompacto incidencia={i} ahora={ahora} />
                         </td>
-                        <td className="whitespace-nowrap px-2">{formatearNombreOperador(i.operador) ?? '—'}</td>
-                        <td className="whitespace-nowrap px-2">{i.unidad ?? '—'}</td>
-                        <td className="px-2 text-center">
-                          <Pildora tono={tonoPrioridad[i.prioridad]} className="rounded-full px-2.5 text-[13px]">{i.prioridad}</Pildora>
-                        </td>
-                        <td className="pl-2 pr-3.5 text-center">
-                          <Pildora tono={tonoEstadoModulo[i.estado]} className="rounded-full px-2.5 text-[13px]">{i.estado}</Pildora>
-                        </td>
+                        <td className="px-1 text-center"><Pildora tono={tonoPrioridad[i.prioridad]}>{i.prioridad}</Pildora></td>
+                        <td className="pl-1 pr-3 text-center"><Pildora tono={tonoEstado[i.estadoVisual]}>{i.estadoVisual}</Pildora></td>
                       </tr>
                     );
                   })}
                   {!visibles.length && (
                     <tr>
-                      <td colSpan={5} className="px-4 py-14 text-center text-tinta-suave">
+                      <td colSpan={7} className="px-4 py-14 text-center text-tinta-suave">
                         {incidencias.length ? 'Ninguna incidencia coincide con la búsqueda o los filtros.' : 'Aún no hay incidencias registradas.'}
                       </td>
                     </tr>
@@ -260,9 +265,10 @@ export function ModuloIncidencias({ incidencias, catalogos, generadoEn, puedeEdi
 
         {/* Panel derecho */}
         <div ref={panelRef} className="scroll-mt-16 lg:sticky lg:top-4 lg:max-h-[calc(100vh-2rem)] lg:self-start">
-          <DetalleIncidenciaModulo
+          <DetalleIncidencia
             incidencia={seleccion}
-            vencidas={vencidas}
+            ahora={ahora}
+            otrasAlertas={otrasAlertas}
             puedeEditar={puedeEditar}
             versionDatos={versionDatos}
             alSeleccionar={seleccionar}
