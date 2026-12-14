@@ -12,7 +12,6 @@ import { DetalleIncidenciaModulo } from './DetalleIncidenciaModulo';
 import { ESTADOS_MODULO, estadoModulo, tonoEstadoModulo, type IncidenciaModulo } from './estado';
 import { formatearNombreOperador } from '@/lib/utils/nombres';
 import { compararIncidenciasRecientes } from '@/lib/utils/fechas';
-import { fechaIncidencia } from '@/components/ficha-360/comunes';
 
 
 /* ------------------------------------------------------------------ */
@@ -190,17 +189,13 @@ export function ModuloIncidencias({ incidencias, catalogos, generadoEn, puedeEdi
           {/* Tabla */}
           <div className="mt-4 overflow-hidden rounded-[10px] border border-borde bg-superficie shadow-[0_1px_3px_rgba(6,18,36,0.05)]">
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[1180px] border-collapse text-left text-[14px]">
+              <table className="w-full min-w-[820px] border-collapse text-left text-[14px]">
                 <thead>
                   <tr className="h-[46px] border-b border-borde bg-superficie-suave text-[14px] text-tinta">
                     <th scope="col" className="pl-3.5 pr-2 font-semibold">Folio</th>
-                    <th scope="col" className="px-2 font-semibold">Fecha</th>
                     <th scope="col" className="px-2 font-semibold">Incidencia</th>
                     <th scope="col" className="px-2 font-semibold">Operador</th>
-                    <th scope="col" className="px-2 font-semibold" title="UNIDAD">Tracto</th>
-                    <th scope="col" className="px-2 font-semibold" title="REMOLQUE 1 / REMOLQUE 2">Remolque(s)</th>
-                    <th scope="col" className="px-2 font-semibold" title="NO. DE SINIESTRO">No. siniestro</th>
-                    <th scope="col" className="px-2 font-semibold" title="AJUSTADOR">Ajustador</th>
+                    <th scope="col" className="px-2 font-semibold">Unidad</th>
                     <th scope="col" className="px-2 text-center font-semibold">Prioridad</th>
                     <th scope="col" className="px-2 text-center font-semibold">Estado</th>
                     <th scope="col" className="pl-2 pr-3.5 text-center font-semibold">Alerta de seguimiento</th>
@@ -223,13 +218,9 @@ export function ModuloIncidencias({ incidencias, catalogos, generadoEn, puedeEdi
                         }`}
                       >
                         <td className="whitespace-nowrap py-1.5 pl-3.5 pr-2 font-bold">{i.folio ?? 'Sin folio'}</td>
-                        <td className="whitespace-nowrap px-2 tabular-nums">{fechaIncidencia(i.fecha ?? null, i.hora ?? null, i.creadoEn)}</td>
                         <td className="whitespace-nowrap px-2">{i.tipo ?? '—'}</td>
                         <td className="whitespace-nowrap px-2">{formatearNombreOperador(i.operador) ?? '—'}</td>
                         <td className="whitespace-nowrap px-2">{i.unidad ?? '—'}</td>
-                        <td className="whitespace-nowrap px-2">{[i.remolque1, i.remolque2].filter(Boolean).join(' / ') || '—'}</td>
-                        <td className="whitespace-nowrap px-2">{i.noSiniestro ?? '—'}</td>
-                        <td className="max-w-[160px] truncate whitespace-nowrap px-2" title={i.ajustador ?? undefined}>{i.ajustador ?? '—'}</td>
                         <td className="px-2 text-center">
                           <Pildora tono={tonoPrioridad[i.prioridad]} className="rounded-full px-2.5 text-[13px]">{i.prioridad}</Pildora>
                         </td>
@@ -244,7 +235,7 @@ export function ModuloIncidencias({ incidencias, catalogos, generadoEn, puedeEdi
                   })}
                   {!visibles.length && (
                     <tr>
-                      <td colSpan={11} className="px-4 py-14 text-center text-tinta-suave">
+                      <td colSpan={7} className="px-4 py-14 text-center text-tinta-suave">
                         {incidencias.length ? 'Ninguna incidencia coincide con la búsqueda o los filtros.' : 'Aún no hay incidencias registradas.'}
                       </td>
                     </tr>
