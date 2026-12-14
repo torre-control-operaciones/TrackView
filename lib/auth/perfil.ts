@@ -28,7 +28,8 @@ const ALIAS: Record<string, string[]> = {
   puede_editar: ['puedeeditar', 'editar'],
   puede_respaldar: ['puederespaldar', 'respaldar', 'respaldos'],
   puede_administrar: ['puedeadministrar', 'administrar', 'admin', 'esadmin'],
-  secciones: ['secciones', 'modulos', 'apartados']
+  secciones: ['secciones', 'modulos', 'apartados'],
+  areas_incidencias: ['areasincidencias', 'areasvisibles']
 };
 
 function campo(fila: Record<string, unknown>, nombre: keyof typeof ALIAS): unknown {
@@ -79,7 +80,8 @@ export function normalizarPerfil(fila: Record<string, unknown>): FilaPerfil {
     puede_editar: siNo(campo(fila, 'puede_editar')),
     puede_respaldar: siNo(campo(fila, 'puede_respaldar')),
     puede_administrar: siNo(campo(fila, 'puede_administrar')),
-    secciones: lista(campo(fila, 'secciones'))
+    secciones: lista(campo(fila, 'secciones')),
+    areas_incidencias: lista(campo(fila, 'areas_incidencias'))
   };
 }
 

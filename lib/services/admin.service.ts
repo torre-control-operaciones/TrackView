@@ -4,6 +4,7 @@ import type { PostgrestError } from '@supabase/supabase-js';
 import { crearAdminOperacion } from '@/lib/supabase/operacion';
 import { normalizarPerfil } from '@/lib/auth/perfil';
 import { CLAVE_ADMINISTRAR, MODULOS_APP, esDesarrollador, esRolTotal, modulosPermitidos } from '@/lib/auth/modulos';
+import { AREA_SIN_ASIGNAR, TODAS_LAS_AREAS, areasIncidenciasPermitidas, normalizarAreasGuardar } from '@/lib/auth/areas';
 import { ErrorServicio, TABLAS, verificar } from './base';
 import { requerirContexto, type Contexto } from './contexto';
 import { CACHE, invalidarCache } from './cache';
@@ -44,6 +45,8 @@ export interface UsuarioAdmin {
   modulos: string[];
   /** rol desarrollador/admin: acceso permanente a todo (no se puede restringir ni dar de baja). */
   accesoTotal: boolean;
+  /** Áreas visibles en Incidencias ("PERFILES".areas_incidencias); null = todas. */
+  areasIncidencias: string[] | null;
 }
 
 export interface DatosUsuario {
@@ -122,7 +125,8 @@ function aUsuarioAdmin(p: ReturnType<typeof normalizarPerfil>): UsuarioAdmin {
     puedeAdministrar: p.puede_administrar === true,
     secciones: acceso.secciones,
     modulos: modulosPermitidos(acceso).map((m) => m.clave),
-    accesoTotal: esRolTotal(p.rol)
+    accesoTotal: esRolTotal(p.rol),
+    areasIncidencias: areasIncidenciasPermitidas(p.rol, p.areas_incidencias)
   };
 }
 
@@ -353,6 +357,42 @@ export async function guardarSecciones(id: string, modulos: string[]): Promise<v
   await registrarCambio('permisos', `Acceso a paneles de ${actual.nombre || actual.usuario || id}${actual.usuario ? ` (${actual.usuario})` : ''} — ${detalle}`, {
     tabla: TABLAS.perfiles, registroId: id, afectadoId: id, antes: { secciones: previas }, datos: { usuario: actual.usuario, secciones }
   });
+  invalidarCache(CACHE.operacion);
+}
+
+const MENSAJE_SQL_AREAS = 'Falta ejecutar supabase/perfiles_areas_incidencias.sql en la base de Operación.';
+
+/** Opciones de "Áreas visibles en Incidencias": áreas configuradas + "Sin asignar". */
+export async function listarAreasAcceso(): Promise<string[]> {
+  return unirAreas(await listarAreasTransferencia(), [AREA_SIN_ASIGNAR]);
+}
+
+/**
+ * Matriz de acceso: áreas visibles en Incidencias ("PERFILES".areas_incidencias).
+ * ['Todas'] = todas las áreas. El rol Desarrollador / Administrador ve siempre todas.
+ */
+export async function guardarAreasIncidencias(id: string, areas: string[]): Promise<void> {
+  const ctx = await contextoAdmin();
+  const { actual } = await perfilObjetivo(ctx, id);
+  if (esRolTotal(actual.rol)) {
+    throw new ErrorServicio('DATOS_INVALIDOS', 'El rol Desarrollador / Administrador ve todas las áreas siempre.');
+  }
+  const lista = normalizarAreasGuardar(areas);
+  const validas = await listarAreasAcceso();
+  if (lista[0] !== TODAS_LAS_AREAS && lista.some((a) => !validas.some((v) => mismaArea(v, a)))) {
+    throw new ErrorServicio('DATOS_INVALIDOS', 'Alguna de las áreas seleccionadas no existe.');
+  }
+
+  const r = await admin().from(TABLAS.perfiles).update({ areas_incidencias: lista }).eq('id', id);
+  if (faltaColumna(r.error, 'areas_incidencias')) throw new ErrorServicio('DATOS_INVALIDOS', MENSAJE_SQL_AREAS);
+  verificar(r, 'Guardar áreas visibles en Incidencias');
+
+  const previas = areasIncidenciasPermitidas(actual.rol, actual.areas_incidencias);
+  await registrarCambio('permisos',
+    `Áreas visibles en Incidencias de ${actual.nombre || actual.usuario || id}${actual.usuario ? ` (${actual.usuario})` : ''} — ${lista.join(', ')}`, {
+      tabla: TABLAS.perfiles, registroId: id, afectadoId: id,
+      antes: { areas_incidencias: previas ?? [TODAS_LAS_AREAS] }, datos: { usuario: actual.usuario, areas_incidencias: lista }
+    });
   invalidarCache(CACHE.operacion);
 }
 

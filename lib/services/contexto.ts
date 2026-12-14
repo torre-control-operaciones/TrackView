@@ -8,6 +8,7 @@ import type { FilaPerfil } from '@/lib/types/operacion';
 import { buscarPerfil } from '@/lib/auth/perfil';
 import { enModoSistema } from '@/lib/supabase/modo-sistema';
 import { esRolTotal, puedeAdministrar, type AccesoSecciones } from '@/lib/auth/modulos';
+import { areasIncidenciasPermitidas } from '@/lib/auth/areas';
 import { ErrorServicio } from './base';
 
 export type Permiso = 'editar' | 'respaldar' | 'administrar';
@@ -21,6 +22,8 @@ export interface Sesion {
   permisos: Record<Permiso, boolean>;
   /** Datos de "PERFILES" que deciden los módulos visibles (ver lib/auth/modulos.ts). */
   acceso: AccesoSecciones;
+  /** Áreas visibles en Incidencias ("PERFILES".areas_incidencias); null = todas. */
+  areasIncidencias: string[] | null;
 }
 
 /**
@@ -65,7 +68,8 @@ const SESION_SISTEMA: Sesion = {
   rol: 'sistema',
   secciones: null,
   permisos: { editar: false, respaldar: false, administrar: false },
-  acceso: { secciones: ['Análisis'], administrar: false, rol: 'sistema' }
+  acceso: { secciones: ['Análisis'], administrar: false, rol: 'sistema' },
+  areasIncidencias: null
 };
 
 /** Sesión del usuario actual (memorizada por petición). null si no hay sesión válida. */
@@ -107,7 +111,8 @@ const obtenerSesionUsuario = cache(async (): Promise<Sesion | null> => {
     rol: (perfil.rol as string | null) ?? null,
     secciones: Array.isArray(perfil.secciones) ? perfil.secciones : null,
     permisos: permisosDe(perfil),
-    acceso: accesoDe(perfil)
+    acceso: accesoDe(perfil),
+    areasIncidencias: areasIncidenciasPermitidas(perfil.rol, perfil.areas_incidencias)
   };
 });
 

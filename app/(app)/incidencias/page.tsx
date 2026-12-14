@@ -4,8 +4,10 @@ import { TriangleAlert } from 'lucide-react';
 import { ModuloIncidencias } from '@/components/incidencias/ModuloIncidencias';
 import { aIncidenciaCentro } from '@/components/centro-control/tipos';
 import {
-  ErrorServicio, catalogosNuevaIncidencia, listarIncidencias, obtenerSesion
+  ErrorServicio, catalogosNuevaIncidencia, listarIncidencias, listarOpciones, obtenerSesion
 } from '@/lib/services';
+import { AREA_SIN_ASIGNAR, areaPermitida } from '@/lib/auth/areas';
+import { unirAreas } from '@/lib/services/transferencia-reglas';
 
 export const metadata: Metadata = { title: 'Incidencias · Seguridad Patrimonial' };
 export const dynamic = 'force-dynamic';
@@ -15,17 +17,26 @@ const LIMITE_INCIDENCIAS = 5000;
 
 export default async function Incidencias() {
   try {
-    const [sesion, incidencias, catalogos] = await Promise.all([
+    const [sesion, incidencias, catalogos, catalogoAreas] = await Promise.all([
       obtenerSesion(),
       // supabaseOperacion · INCIDENCIAS (todas) cruzadas con OPERADORES y UNIDADES.
       listarIncidencias({ estatus: 'todas', limite: LIMITE_INCIDENCIAS }),
       // Catálogos del drawer "Nueva incidencia" (tipos, reporta, remolques, operadores).
-      catalogosNuevaIncidencia()
+      catalogosNuevaIncidencia(),
+      listarOpciones('areas_escalamiento').catch(() => [] as string[])
     ]);
+
+    // Áreas visibles del usuario ("PERFILES".areas_incidencias): el filtro se aplica aquí,
+    // en el servidor, para que las incidencias de otras áreas nunca lleguen al navegador.
+    const permitidas = sesion?.areasIncidencias ?? null;
+    const visibles = incidencias.filter((i) => areaPermitida(i.areaEscalamiento, permitidas));
+    const areas = permitidas
+      ?? [...unirAreas(catalogoAreas, incidencias.map((i) => i.areaEscalamiento)).sort((x, y) => x.localeCompare(y, 'es')), AREA_SIN_ASIGNAR];
 
     return (
       <ModuloIncidencias
-        incidencias={incidencias.map(aIncidenciaCentro)}
+        incidencias={visibles.map(aIncidenciaCentro)}
+        areas={areas}
         catalogos={catalogos}
         generadoEn={new Date().toISOString()}
         puedeEditar={sesion?.permisos.editar ?? false}

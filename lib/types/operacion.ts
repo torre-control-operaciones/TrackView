@@ -99,6 +99,8 @@ export interface FilaPerfil {
   puede_respaldar?: boolean | null;
   puede_administrar?: boolean | null;
   secciones?: string[] | null;
+  /** Áreas visibles en Incidencias (null o "Todas" = todas). */
+  areas_incidencias?: string[] | null;
   [columna: string]: unknown;
 }
 

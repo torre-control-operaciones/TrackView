@@ -13,6 +13,8 @@ import { normalizarBusqueda, type CatalogosNuevaIncidencia } from '@/lib/types/b
 import { ESTADOS_MODULO, estadoModulo, type IncidenciaModulo } from './estado';
 import { formatearNombreOperador } from '@/lib/utils/nombres';
 import { compararIncidenciasRecientes } from '@/lib/utils/fechas';
+import { AREA_SIN_ASIGNAR } from '@/lib/auth/areas';
+import { mismaArea } from '@/lib/services/transferencia-reglas';
 
 
 /* ------------------------------------------------------------------ */
@@ -40,11 +42,12 @@ function Kpi({ titulo, valor, tono, ayuda }: { titulo: string; valor: number; to
   );
 }
 
-function Selector({ etiqueta, valor, alCambiar, opciones }: {
+function Selector({ etiqueta, valor, alCambiar, opciones, textoTodos = 'Todos' }: {
   etiqueta: string;
   valor: string;
   alCambiar: (v: string) => void;
   opciones: string[];
+  textoTodos?: string;
 }) {
   return (
     <label className="flex items-center gap-1 text-[13.5px] text-tinta-suave">
@@ -55,7 +58,7 @@ function Selector({ etiqueta, valor, alCambiar, opciones }: {
           onChange={(e) => alCambiar(e.target.value)}
           className="h-10 w-[80px] appearance-none truncate rounded-lg border border-borde bg-superficie pl-2 pr-7 text-[13.5px] text-tinta outline-none focus:border-marca-500"
         >
-          <option value="">Todos</option>
+          <option value="">{textoTodos}</option>
           {opciones.map((o) => <option key={o} value={o}>{o}</option>)}
         </select>
         <ChevronDown className="pointer-events-none absolute right-1.5 top-1/2 size-4 -translate-y-1/2 text-tinta" aria-hidden />
@@ -71,6 +74,8 @@ function Selector({ etiqueta, valor, alCambiar, opciones }: {
 export interface PropsModuloIncidencias {
   incidencias: IncidenciaCentro[];
   catalogos: CatalogosNuevaIncidencia;
+  /** Opciones del filtro Área: solo las áreas que el usuario tiene permitidas (incluye "Sin asignar"). */
+  areas: string[];
   /** Hora del servidor al generar la página (evita diferencias de hidratación). */
   generadoEn: string;
   puedeEditar: boolean;
@@ -78,13 +83,14 @@ export interface PropsModuloIncidencias {
   truncado: boolean;
 }
 
-export function ModuloIncidencias({ incidencias, catalogos, generadoEn, puedeEditar, truncado }: PropsModuloIncidencias) {
+export function ModuloIncidencias({ incidencias, catalogos, areas, generadoEn, puedeEditar, truncado }: PropsModuloIncidencias) {
   const [ahora, setAhora] = useState(() => new Date(generadoEn));
   const [versionDatos, setVersionDatos] = useState(0);
   const conexion = useTiempoReal('incidencias', TABLAS_TIEMPO_REAL, () => setVersionDatos((v) => v + 1), RELECTURA_FLOTA_MS);
 
   const [busqueda, setBusqueda] = useState('');
   const [tipo, setTipo] = useState('');
+  const [area, setArea] = useState('');
   const [prioridad, setPrioridad] = useState('');
   const [estado, setEstado] = useState('');
   const [limite, setLimite] = useState(POR_PAGINA);
@@ -102,7 +108,7 @@ export function ModuloIncidencias({ incidencias, catalogos, generadoEn, puedeEdi
   useEffect(() => {
     setLimite(POR_PAGINA);
     setSeleccionId(null);
-  }, [q, tipo, prioridad, estado]);
+  }, [q, tipo, area, prioridad, estado]);
 
   // Orden cronológico estricto: de la más reciente a la más antigua (fecha/hora del evento).
   const ordenadas = useMemo(() => [...incidencias].sort(compararIncidenciasRecientes), [incidencias]);
@@ -130,13 +136,14 @@ export function ModuloIncidencias({ incidencias, catalogos, generadoEn, puedeEdi
 
   const visibles = useMemo(() => lista.filter((i) => {
     if (tipo && i.tipo !== tipo) return false;
+    if (area && (area === AREA_SIN_ASIGNAR ? !!i.areaEscalamiento?.trim() : !mismaArea(i.areaEscalamiento, area))) return false;
     if (prioridad && i.prioridad !== prioridad) return false;
     // Por defecto ("Todos") se ocultan las cerradas; solo se ven al elegir Estado = Cerrada.
     if (estado ? i.estado !== estado : i.estatus.toLowerCase() === 'cerrada') return false;
     if (q && ![i.folio, i.operador, i.unidad, i.remolque1, i.remolque2, i.noSiniestro, i.ajustador]
       .some((v) => normalizarBusqueda(v).includes(q))) return false;
     return true;
-  }), [lista, tipo, prioridad, estado, q]);
+  }), [lista, tipo, area, prioridad, estado, q]);
 
   // La selección puede venir de "Otra alerta" aunque no pase los filtros.
   const seleccion = (seleccionId && lista.find((i) => i.id === seleccionId)) || visibles[0] || null;
@@ -192,6 +199,7 @@ export function ModuloIncidencias({ incidencias, catalogos, generadoEn, puedeEdi
               />
             </label>
             <Selector etiqueta="Tipo" valor={tipo} alCambiar={setTipo} opciones={opcionesTipo} />
+            <Selector etiqueta="Área" valor={area} alCambiar={setArea} opciones={areas} textoTodos="Todas" />
             <Selector etiqueta="Prioridad" valor={prioridad} alCambiar={setPrioridad} opciones={[...PRIORIDADES]} />
             <Selector etiqueta="Estado" valor={estado} alCambiar={setEstado} opciones={ESTADOS_MODULO} />
           </div>

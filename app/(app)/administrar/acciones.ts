@@ -4,7 +4,7 @@ import { revalidatePath } from 'next/cache';
 import {
   ErrorServicio, cambiarEstatusUsuario, crearEstadoIncidencia, crearTipoIncidencia, crearUsuario,
   editarEstadoIncidencia, editarTipoIncidencia, editarUsuario, eliminarEstadoIncidencia, eliminarTipoIncidencia,
-  guardarReglaTransferencia, guardarSecciones, type DatosEstadoIncidencia, type DatosReglaTransferencia, type DatosTipoIncidencia, type DatosUsuario
+  guardarAreasIncidencias, guardarReglaTransferencia, guardarSecciones, type DatosEstadoIncidencia, type DatosReglaTransferencia, type DatosTipoIncidencia, type DatosUsuario
 } from '@/lib/services';
 
 /**
@@ -51,6 +51,15 @@ export async function accionEstatusUsuario(usuarioId: string, activo: boolean) {
 
 export async function accionGuardarSecciones(usuarioId: string, modulos: string[]) {
   return ejecutar(async () => guardarSecciones(id(usuarioId), modulos));
+}
+
+/** Guarda en una sola acción los módulos y/o las áreas visibles en Incidencias de un usuario. */
+export async function accionGuardarAcceso(usuarioId: string, modulos: string[] | null, areas: string[] | null) {
+  return ejecutar(async () => {
+    const u = id(usuarioId);
+    if (modulos) await guardarSecciones(u, modulos);
+    if (areas) await guardarAreasIncidencias(u, areas);
+  });
 }
 
 export async function accionCrearTipo(d: DatosTipoIncidencia) {

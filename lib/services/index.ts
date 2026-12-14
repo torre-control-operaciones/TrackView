@@ -62,7 +62,7 @@ export {
   calcularProximoSeguimiento, type TipoIncidencia, type EstadoIncidencia
 } from './catalogos.service';
 export {
-  listarUsuarios, crearUsuario, editarUsuario, cambiarEstatusUsuario, guardarSecciones,
+  listarUsuarios, crearUsuario, editarUsuario, cambiarEstatusUsuario, guardarSecciones, guardarAreasIncidencias, listarAreasAcceso,
   crearTipoIncidencia, editarTipoIncidencia, eliminarTipoIncidencia,
   crearEstadoIncidencia, editarEstadoIncidencia, eliminarEstadoIncidencia,
   listarAreasTransferencia, listarReglasTransferencia, guardarReglaTransferencia, type DatosReglaTransferencia,

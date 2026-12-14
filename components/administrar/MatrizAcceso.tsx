@@ -1,8 +1,9 @@
 'use client';
 
-import { useState } from 'react';
-import { LoaderCircle, RotateCcw, Save, ShieldCheck } from 'lucide-react';
-import { accionGuardarSecciones } from '@/app/(app)/administrar/acciones';
+import { Fragment, useState } from 'react';
+import { Check, LoaderCircle, RotateCcw, Save, ShieldCheck } from 'lucide-react';
+import { accionGuardarAcceso } from '@/app/(app)/administrar/acciones';
+import { TODAS_LAS_AREAS } from '@/lib/auth/areas';
 import { NOMBRE_ROL } from '@/lib/services/admin-reglas';
 import type { UsuarioAdmin } from '@/lib/services/admin.service';
 import {
@@ -12,15 +13,50 @@ import {
 interface ModuloMatriz { clave: string; nombre: string }
 
 const iguales = (a: string[], b: string[]) => a.length === b.length && a.every((x) => b.includes(x));
+const CLAVE_INCIDENCIAS = 'incidencias';
+const TODAS = [TODAS_LAS_AREAS];
+const clave = (v: string) => v.normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
+const contiene = (lista: string[], a: string) => lista.some((x) => clave(x) === clave(a));
+
+/** Píldora seleccionable de "Áreas visibles en Incidencias". */
+function PildoraArea({ texto, activa, deshabilitada, alPulsar }: {
+  texto: string; activa: boolean; deshabilitada?: boolean; alPulsar: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      aria-pressed={activa}
+      disabled={deshabilitada}
+      onClick={alPulsar}
+      className={`inline-flex h-8 items-center gap-1 rounded-full border px-3 text-[13px] font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-60 ${
+        activa ? 'border-marca-500 bg-marca-500 text-white' : 'border-borde bg-superficie text-tinta hover:bg-fondo'
+      }`}
+    >
+      {activa && <Check className="size-3.5" aria-hidden />}
+      {texto}
+    </button>
+  );
+}
 
 /**
  * Matriz usuario × módulo. Cada fila guarda sus módulos en "PERFILES".secciones;
  * el menú lateral oculta lo no autorizado. Desarrollador / Administrador: todo, fijo.
  */
-export function MatrizAcceso({ usuarios, modulos, miId }: { usuarios: UsuarioAdmin[]; modulos: ModuloMatriz[]; miId: string }) {
+export function MatrizAcceso({ usuarios, modulos, areas, miId }: {
+  usuarios: UsuarioAdmin[];
+  modulos: ModuloMatriz[];
+  /** Áreas que se pueden asignar en "Áreas visibles en Incidencias" (incluye "Sin asignar"). */
+  areas: string[];
+  miId: string;
+}) {
   const [borrador, setBorrador] = useState<Record<string, string[]>>({});
+  const [borradorAreas, setBorradorAreas] = useState<Record<string, string[]>>({});
   const [guardandoId, setGuardandoId] = useState<string | null>(null);
   const { error, pendiente, ejecutar } = useAccionAdmin();
+
+  /** Áreas guardadas, con el mismo nombre que las opciones (sin importar acentos ni mayúsculas). */
+  const areasDe = (u: UsuarioAdmin) =>
+    u.areasIncidencias ? u.areasIncidencias.map((a) => areas.find((o) => clave(o) === clave(a)) ?? a) : TODAS;
 
   const visibles = usuarios.filter((u) => u.activo);
 
@@ -32,22 +68,39 @@ export function MatrizAcceso({ usuarios, modulos, miId }: { usuarios: UsuarioAdm
     });
   }
 
+  /** "Todas las áreas" excluye a las demás; quitar la última área vuelve a "Todas". */
+  function alternarArea(u: UsuarioAdmin, area: string) {
+    setBorradorAreas((b) => {
+      const actual = b[u.id] ?? areasDe(u);
+      let siguiente: string[];
+      if (area === TODAS_LAS_AREAS) siguiente = TODAS;
+      else {
+        const base = actual.includes(TODAS_LAS_AREAS) ? [] : actual;
+        siguiente = contiene(base, area) ? base.filter((a) => clave(a) !== clave(area)) : [...base, area];
+        if (!siguiente.length) siguiente = TODAS;
+      }
+      return { ...b, [u.id]: siguiente };
+    });
+  }
+
   function descartar(id: string) {
     setBorrador(({ [id]: _, ...resto }) => resto);
+    setBorradorAreas(({ [id]: _, ...resto }) => resto);
   }
 
   function guardar(u: UsuarioAdmin) {
-    const lista = borrador[u.id];
-    if (!lista) return;
+    const lista = borrador[u.id] && !iguales(borrador[u.id], u.modulos) ? borrador[u.id] : null;
+    const listaAreas = borradorAreas[u.id] && !iguales(borradorAreas[u.id], areasDe(u)) ? borradorAreas[u.id] : null;
+    if (!lista && !listaAreas) return;
     setGuardandoId(u.id);
-    ejecutar(() => accionGuardarSecciones(u.id, lista), () => { descartar(u.id); setGuardandoId(null); });
+    ejecutar(() => accionGuardarAcceso(u.id, lista, listaAreas), () => { descartar(u.id); setGuardandoId(null); });
   }
 
   return (
     <Tarjeta>
       <EncabezadoTarjeta
         titulo="Matriz de acceso a paneles"
-        descripcion="Define qué módulos ve cada usuario en el menú lateral. Los cambios se aplican al guardar la fila."
+        descripcion="Define qué módulos ve cada usuario en el menú lateral y, si tiene Incidencias, qué áreas puede ver ahí. Los cambios se aplican al guardar la fila."
       />
       <div className="px-5 pt-3"><MensajeError error={error} /></div>
       {!visibles.length ? <Vacio>No hay usuarios activos.</Vacio> : (
@@ -63,9 +116,14 @@ export function MatrizAcceso({ usuarios, modulos, miId }: { usuarios: UsuarioAdm
             <tbody className="divide-y divide-borde">
               {visibles.map((u) => {
                 const seleccion = borrador[u.id] ?? u.modulos;
-                const cambiado = !!borrador[u.id] && !iguales(borrador[u.id], u.modulos);
+                const seleccionAreas = borradorAreas[u.id] ?? areasDe(u);
+                const cambiado = (!!borrador[u.id] && !iguales(borrador[u.id], u.modulos))
+                  || (!!borradorAreas[u.id] && !iguales(borradorAreas[u.id], areasDe(u)));
+                const verIncidencias = u.accesoTotal || seleccion.includes(CLAVE_INCIDENCIAS);
+                const todas = u.accesoTotal || seleccionAreas.includes(TODAS_LAS_AREAS);
                 return (
-                  <tr key={u.id} className={cambiado ? 'bg-marca-50/50' : ''}>
+                  <Fragment key={u.id}>
+                  <tr className={`${cambiado ? 'bg-marca-50/50' : ''} ${verIncidencias ? '!border-b-0' : ''}`}>
                     <td className={claseTd}>
                       <p className="flex items-center gap-1.5 font-semibold">
                         {u.nombre || u.usuario}
@@ -109,6 +167,22 @@ export function MatrizAcceso({ usuarios, modulos, miId }: { usuarios: UsuarioAdm
                       ) : null}
                     </td>
                   </tr>
+                  {verIncidencias && (
+                    <tr className={cambiado ? 'bg-marca-50/50' : ''}>
+                      <td colSpan={modulos.length + 2} className="px-4 pb-3 pt-0">
+                        <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label={`Áreas visibles en Incidencias · ${u.nombre || u.usuario}`}>
+                          <span className="mr-1 text-[12.5px] font-semibold text-tinta-suave">Áreas visibles en Incidencias:</span>
+                          <PildoraArea texto="Todas las áreas" activa={todas} deshabilitada={u.accesoTotal || pendiente}
+                            alPulsar={() => alternarArea(u, TODAS_LAS_AREAS)} />
+                          {!u.accesoTotal && areas.map((a) => (
+                            <PildoraArea key={a} texto={a} activa={!todas && contiene(seleccionAreas, a)} deshabilitada={pendiente}
+                              alPulsar={() => alternarArea(u, a)} />
+                          ))}
+                        </div>
+                      </td>
+                    </tr>
+                  )}
+                  </Fragment>
                 );
               })}
             </tbody>
@@ -116,7 +190,7 @@ export function MatrizAcceso({ usuarios, modulos, miId }: { usuarios: UsuarioAdm
         </div>
       )}
       <p className="border-t border-borde px-5 py-3 text-[13px] text-tinta-suave">
-        Los usuarios dados de baja no aparecen en la matriz. El rol Desarrollador / Administrador conserva siempre todos los módulos.
+        Los usuarios dados de baja no aparecen en la matriz. El rol Desarrollador / Administrador conserva siempre todos los módulos y todas las áreas.
       </p>
     </Tarjeta>
   );

@@ -1,6 +1,6 @@
 import { redirect } from 'next/navigation';
 import {
-  listarAreasTransferencia, listarEstadosConfigurados, listarHistorialCambios, listarReglasTransferencia,
+  listarAreasAcceso, listarAreasTransferencia, listarEstadosConfigurados, listarHistorialCambios, listarReglasTransferencia,
   listarTiposIncidencia, listarUsuarios, obtenerSesion
 } from '@/lib/services';
 import { MODULOS_APP, RUTA_INICIO, esDesarrollador, esRolTotal } from '@/lib/auth/modulos';
@@ -47,7 +47,7 @@ export default async function Administrar({ searchParams }: { searchParams: Busq
     pestana === 'estados' ? listarEstadosConfigurados() : Promise.resolve([]),
     pestana === 'historial' ? listarHistorialCambios() : Promise.resolve([]),
     transferencia ? listarReglasTransferencia() : Promise.resolve([]),
-    transferencia ? listarAreasTransferencia() : Promise.resolve([])
+    transferencia ? listarAreasTransferencia() : pestana === 'acceso' ? listarAreasAcceso() : Promise.resolve([])
   ]);
 
   return (
@@ -78,6 +78,7 @@ export default async function Administrar({ searchParams }: { searchParams: Busq
           <MatrizAcceso
             usuarios={usuarios}
             modulos={MODULOS_APP.map(({ clave, nombre }) => ({ clave, nombre }))}
+            areas={areas}
             miId={sesion.usuarioId}
           />
         )}
