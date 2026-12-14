@@ -98,7 +98,11 @@ export function ModuloIncidencias({ incidencias, catalogos, generadoEn, puedeEdi
     return () => clearInterval(t);
   }, [generadoEn]);
 
-  useEffect(() => setLimite(POR_PAGINA), [q, tipo, prioridad, estado]);
+  // Al cambiar cualquier filtro: vuelve a la primera página y selecciona la primera fila visible.
+  useEffect(() => {
+    setLimite(POR_PAGINA);
+    setSeleccionId(null);
+  }, [q, tipo, prioridad, estado]);
 
   // Orden cronológico estricto: de la más reciente a la más antigua (fecha/hora del evento).
   const ordenadas = useMemo(() => [...incidencias].sort(compararIncidenciasRecientes), [incidencias]);
@@ -127,7 +131,8 @@ export function ModuloIncidencias({ incidencias, catalogos, generadoEn, puedeEdi
   const visibles = useMemo(() => lista.filter((i) => {
     if (tipo && i.tipo !== tipo) return false;
     if (prioridad && i.prioridad !== prioridad) return false;
-    if (estado && i.estado !== estado) return false;
+    // Por defecto ("Todos") se ocultan las cerradas; solo se ven al elegir Estado = Cerrada.
+    if (estado ? i.estado !== estado : i.estatus.toLowerCase() === 'cerrada') return false;
     if (q && ![i.folio, i.operador, i.unidad, i.remolque1, i.remolque2, i.noSiniestro, i.ajustador]
       .some((v) => normalizarBusqueda(v).includes(q))) return false;
     return true;

@@ -5,17 +5,17 @@ import type { AlertaSeguimiento } from '@/lib/types/dominio';
 /* Estado mostrado en el módulo (referencia 11)                        */
 /* ------------------------------------------------------------------ */
 
-export type EstadoModulo = 'Sin asignar' | 'Por atender' | 'En seguimiento' | 'Atendido' | 'Cancelada';
+export type EstadoModulo = 'Sin asignar' | 'Por atender' | 'En seguimiento' | 'Cerrada' | 'Cancelada';
 
-export const ESTADOS_MODULO: EstadoModulo[] = ['Sin asignar', 'Por atender', 'En seguimiento', 'Atendido', 'Cancelada'];
+export const ESTADOS_MODULO: EstadoModulo[] = ['Sin asignar', 'Por atender', 'En seguimiento', 'Cerrada', 'Cancelada'];
 
 
 /**
- * cerrada -> Atendido · cancelada -> Cancelada · abierta sin área -> Sin asignar ·
+ * cerrada -> Cerrada · cancelada -> Cancelada · abierta sin área -> Sin asignar ·
  * abierta con seguimiento -> En seguimiento · resto -> Por atender.
  */
 export function estadoModulo(i: IncidenciaCentro): EstadoModulo {
-  if (i.estatus === 'cerrada') return 'Atendido';
+  if (i.estatus === 'cerrada') return 'Cerrada';
   if (i.estatus === 'cancelada') return 'Cancelada';
   if (!i.areaEscalamiento) return 'Sin asignar';
   return i.estadoVisual === 'En seguimiento' ? 'En seguimiento' : 'Por atender';
