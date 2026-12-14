@@ -335,8 +335,8 @@ function lineaDeTiempo(ficha: Ficha360): EventoLinea[] {
       titulo: `${i.folio ?? 'Sin folio'} · ${i.tipo ?? 'Incidencia'}`,
       fecha: fechaIncidencia(i.fecha, i.hora, i.creadoEn),
       texto: i.comentarios?.trim() || null,
-      extras: [`Incidencia registrada${i.reporta ? ` · reporta ${i.reporta}` : ''}`, i.ubicacion, i.viajeCodigo ? `Viaje ${i.viajeCodigo}` : null]
-        .filter(Boolean).join(' · '),
+      // Ubicación y coordenadas van dentro del recuadro de datos de la incidencia.
+      extras: i.viajeCodigo ? `Viaje ${i.viajeCodigo}` : null,
       datos: i
     });
   }
@@ -396,7 +396,7 @@ export function PestanaBitacora({ ficha }: { ficha: Ficha360 }) {
   );
 }
 
-/** Tracto · Remolque(s) · No. siniestro · Ajustador de la incidencia (— cuando no aplica). */
+/** Tracto · Remolque(s) · No. siniestro · Ajustador y, debajo, Ubicación y Coordenadas (— cuando no aplica). */
 function DatosUnidadSiniestro({ i }: { i: IncidenciaCruzada }) {
   const campos: [string, string | null][] = [
     ['Tracto', i.unidadFicha?.eco ?? i.unidad],
@@ -405,13 +405,24 @@ function DatosUnidadSiniestro({ i }: { i: IncidenciaCruzada }) {
     ['Ajustador', i.ajustador]
   ];
   return (
-    <dl className="mt-1.5 grid grid-cols-2 gap-x-4 gap-y-1 rounded-lg border border-borde bg-superficie-suave px-3 py-2 text-[13px] sm:grid-cols-4">
+    <dl className="mt-1.5 grid grid-cols-2 gap-x-4 gap-y-1.5 rounded-lg border border-borde bg-superficie-suave px-3 py-2 text-[13px] sm:grid-cols-4">
       {campos.map(([k, v]) => (
         <div key={k} className="min-w-0">
           <dt className="text-tinta-suave">{k}</dt>
           <dd className="truncate font-semibold" title={v ?? undefined}>{v?.trim() || '—'}</dd>
         </div>
       ))}
+      {/* Ubicación y coordenadas en la misma línea, debajo de tracto y remolques. */}
+      <div className="col-span-2 flex min-w-0 flex-wrap gap-x-6 gap-y-1 border-t border-borde pt-1.5 sm:col-span-4">
+        <div className="min-w-0 flex-[3_1_240px]">
+          <dt className="text-tinta-suave">Ubicación</dt>
+          <dd className="font-semibold">{i.ubicacion?.trim() || '—'}</dd>
+        </div>
+        <div className="min-w-0 flex-[1_1_160px]">
+          <dt className="text-tinta-suave">Coordenadas</dt>
+          <dd className="font-semibold tabular-nums">{i.coordenadas?.trim() || '—'}</dd>
+        </div>
+      </div>
     </dl>
   );
 }
