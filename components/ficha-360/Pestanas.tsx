@@ -9,7 +9,7 @@ import {
 import type { Ficha360, IncidenciaCruzada, Operador, PrestamoMaterial, Seguimiento, Viaje } from '@/lib/types/dominio';
 import { PRIORIDADES, type TipoEventoBitacora } from '@/lib/types/operacion';
 import { CAMPOS_CALIDAD_OPERADOR, calidadDatosOperador, type HallazgoCalidad } from '@/lib/services/reglas';
-import { compararIncidenciasRecientes } from '@/lib/utils/fechas';
+import { compararIncidenciasRecientes, marcaIncidencia } from '@/lib/utils/fechas';
 import { guardarDatosOperador } from '@/lib/acciones/ficha360';
 import { PildoraAlerta } from '@/components/centro-control/Pildoras';
 import { etiquetaEmpleado } from '@/lib/types/bitacoras';
@@ -276,13 +276,94 @@ const COLOR_EVENTO: Record<TipoEventoBitacora, string> = {
 };
 const POR_PAGINA = 30;
 
+/** Evento de la línea de tiempo: bitacora_eventos + INCIDENCIAS + SEGUIMIENTOS del operador. */
+interface EventoLinea {
+  id: string;
+  t: number;
+  tipo: TipoEventoBitacora;
+  titulo: string;
+  fecha: string;
+  /** Texto principal bajo la fecha (actualización del seguimiento / comentarios). */
+  texto: string | null;
+  /** Línea secundaria en gris (coordinador, duración, ubicación, viaje…). */
+  extras: string | null;
+  /** Tracto, remolques, siniestro y ajustador de la incidencia relacionada. */
+  datos: IncidenciaCruzada | null;
+}
+
+/**
+ * Arma la bitácora del operador. Las incidencias y los seguimientos se toman de
+ * INCIDENCIAS y SEGUIMIENTOS (fuente completa, incluye registros históricos);
+ * de bitacora_eventos se conservan los demás eventos (viajes, paradas, material, notas…)
+ * para no duplicar lo que ya viene de esas tablas.
+ */
+function lineaDeTiempo(ficha: Ficha360): EventoLinea[] {
+  const porId = new Map(ficha.incidencias.map((i) => [i.id, i]));
+  const salida: EventoLinea[] = [];
+
+  for (const e of ficha.bitacora) {
+    if ((e.tipo === 'incidencia' || e.tipo === 'seguimiento') && e.incidencia_id && porId.has(e.incidencia_id)) continue;
+    const inc = e.incidencia_id ? porId.get(e.incidencia_id) ?? null : null;
+    let titulo = e.titulo;
+    let texto: string | null = null;
+    let extrasBase: (string | null)[] = [e.detalle];
+    if (e.tipo === 'seguimiento') {
+      const m = (e.detalle ?? '').match(/^\s*\[([^\]]+)\]\s*([\s\S]*)$/);
+      const folio = e.titulo.replace(/^Seguimiento\s*/i, '').trim();
+      titulo = [m ? m[1].trim() : 'Seguimiento', folio].filter(Boolean).join(' · ');
+      texto = (m ? m[2] : e.detalle)?.trim() || null;
+      extrasBase = [];
+    }
+    salida.push({
+      id: `b-${e.id}`,
+      t: tiempo(e.fecha_hora) ?? 0,
+      tipo: e.tipo,
+      titulo,
+      fecha: formatoFecha(e.fecha_hora),
+      texto,
+      extras: [...extrasBase, e.duracion_min ? `${e.duracion_min} min` : null, e.ubicacion, e.viaje_codigo ? `Viaje ${e.viaje_codigo}` : null]
+        .filter(Boolean).join(' · ') || null,
+      datos: inc
+    });
+  }
+
+  for (const i of ficha.incidencias) {
+    salida.push({
+      id: `i-${i.id}`,
+      t: marcaIncidencia(i.fecha, i.hora, i.creadoEn) ?? 0,
+      tipo: 'incidencia',
+      titulo: `${i.folio ?? 'Sin folio'} · ${i.tipo ?? 'Incidencia'}`,
+      fecha: fechaIncidencia(i.fecha, i.hora, i.creadoEn),
+      texto: i.comentarios?.trim() || null,
+      extras: [`Incidencia registrada${i.reporta ? ` · reporta ${i.reporta}` : ''}`, i.ubicacion, i.viajeCodigo ? `Viaje ${i.viajeCodigo}` : null]
+        .filter(Boolean).join(' · '),
+      datos: i
+    });
+  }
+
+  for (const sg of ficha.seguimientos) {
+    const inc = porId.get(sg.idIncidencia) ?? null;
+    const m = (sg.siguientePaso ?? '').match(/^\s*\[([^\]]+)\]\s*([\s\S]*)$/);
+    salida.push({
+      id: `s-${sg.id}`,
+      t: tiempo(sg.fechaHora) ?? 0,
+      tipo: 'seguimiento',
+      titulo: [m ? m[1].trim() : 'Seguimiento', inc?.folio].filter(Boolean).join(' · '),
+      fecha: formatoFecha(sg.fechaHora),
+      texto: (m ? m[2] : sg.siguientePaso)?.trim() || null,
+      extras: [sg.coordinador ? `Registró ${sg.coordinador}` : null, sg.fechaLimite ? `Límite ${formatoFecha(sg.fechaLimite)}` : null]
+        .filter(Boolean).join(' · ') || null,
+      datos: inc
+    });
+  }
+
+  // Lo más reciente arriba.
+  return salida.sort((a, b) => b.t - a.t);
+}
+
 export function PestanaBitacora({ ficha }: { ficha: Ficha360 }) {
   const [visibles, setVisibles] = useState(POR_PAGINA);
-  // Orden cronológico: lo más reciente arriba.
-  const eventos = useMemo(
-    () => [...ficha.bitacora].sort((a, b) => (tiempo(b.fecha_hora) ?? 0) - (tiempo(a.fecha_hora) ?? 0)),
-    [ficha.bitacora]
-  );
+  const eventos = useMemo(() => lineaDeTiempo(ficha), [ficha]);
   const mostrados = eventos.slice(0, visibles);
 
   return (
@@ -299,7 +380,7 @@ export function PestanaBitacora({ ficha }: { ficha: Ficha360 }) {
               </li>
             ))}
           </ol>
-        ) : <Vacio>Sin eventos en bitacora_eventos para este operador.</Vacio>}
+        ) : <Vacio>Sin incidencias, seguimientos ni eventos registrados para este operador.</Vacio>}
         {eventos.length > mostrados.length && (
           <button type="button" onClick={() => setVisibles((v) => v + POR_PAGINA)} className="mt-4 text-sm font-semibold text-marca-500 hover:text-marca-700">
             Ver {Math.min(POR_PAGINA, eventos.length - mostrados.length)} eventos anteriores
@@ -315,35 +396,35 @@ export function PestanaBitacora({ ficha }: { ficha: Ficha360 }) {
   );
 }
 
-/**
- * Texto de un evento. En los seguimientos el estado registrado ("[Cerrada] …")
- * pasa a ser el título en negrita: "Cerrada · INC-0108", y debajo la actualización.
- */
-function EventoBitacoraTexto({ e }: { e: Ficha360['bitacora'][number] }) {
-  let titulo = e.titulo;
-  let detalle = e.detalle;
-  if (e.tipo === 'seguimiento') {
-    const m = (e.detalle ?? '').match(/^\s*\[([^\]]+)\]\s*([\s\S]*)$/);
-    const folio = e.titulo.replace(/^Seguimiento\s*/i, '').trim();
-    if (m) {
-      titulo = [m[1].trim(), folio].filter(Boolean).join(' · ');
-      detalle = m[2].trim() || null;
-    } else {
-      titulo = ['Seguimiento', folio].filter(Boolean).join(' · ');
-    }
-  }
-  const extras = [e.duracion_min ? `${e.duracion_min} min` : null, e.ubicacion, e.viaje_codigo ? `Viaje ${e.viaje_codigo}` : null]
-    .filter(Boolean).join(' · ');
+/** Tracto · Remolque(s) · No. siniestro · Ajustador de la incidencia (— cuando no aplica). */
+function DatosUnidadSiniestro({ i }: { i: IncidenciaCruzada }) {
+  const campos: [string, string | null][] = [
+    ['Tracto', i.unidadFicha?.eco ?? i.unidad],
+    ['Remolque(s)', [i.remolque1Ficha?.eco ?? i.remolque1, i.remolque2Ficha?.eco ?? i.remolque2].filter(Boolean).join(' / ') || null],
+    ['No. siniestro', i.noSiniestro],
+    ['Ajustador', i.ajustador]
+  ];
   return (
-    <div className="min-w-0">
-      <p className="text-[17px] font-bold leading-snug">{titulo}</p>
-      <p className="text-[15px]">{formatoFecha(e.fecha_hora)}</p>
-      {e.tipo === 'seguimiento' && detalle && <p className="whitespace-pre-line text-[15px] text-tinta">{detalle}</p>}
-      {(e.tipo !== 'seguimiento' ? [detalle, extras] : [extras]).filter(Boolean).length > 0 && (
-        <p className="text-sm text-tinta-suave">
-          {(e.tipo !== 'seguimiento' ? [detalle, extras] : [extras]).filter(Boolean).join(' · ')}
-        </p>
-      )}
+    <dl className="mt-1.5 grid grid-cols-2 gap-x-4 gap-y-1 rounded-lg border border-borde bg-superficie-suave px-3 py-2 text-[13px] sm:grid-cols-4">
+      {campos.map(([k, v]) => (
+        <div key={k} className="min-w-0">
+          <dt className="text-tinta-suave">{k}</dt>
+          <dd className="truncate font-semibold" title={v ?? undefined}>{v?.trim() || '—'}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+/** Evento: título en negrita (en seguimientos, el estado registrado: "Cerrada · INC-0108"), fecha, texto y datos de la unidad. */
+function EventoBitacoraTexto({ e }: { e: EventoLinea }) {
+  return (
+    <div className="min-w-0 flex-1">
+      <p className="text-[17px] font-bold leading-snug">{e.titulo}</p>
+      <p className="text-[15px]">{e.fecha}</p>
+      {e.texto && <p className="whitespace-pre-line text-[15px] text-tinta">{e.texto}</p>}
+      {e.extras && <p className="text-sm text-tinta-suave">{e.extras}</p>}
+      {e.datos && <DatosUnidadSiniestro i={e.datos} />}
     </div>
   );
 }

@@ -76,8 +76,6 @@ const construirFilas = cache(async (): Promise<DatosBase> => {
       remolque2: viaje?.remolque2 ?? ultima?.remolque2 ?? null,
       incidencias: propias.length,
       abiertas: propias.map(aIncidenciaCentro),
-      noSiniestro: propias.find((i) => i.noSiniestro?.trim())?.noSiniestro ?? null,
-      ajustador: propias.find((i) => i.ajustador?.trim())?.ajustador ?? null,
       ultimaIncidenciaEn: ultima ? marcaIncidencia(ultima.fecha, ultima.hora, ultima.creadoEn) : null,
       vencidos: propias.filter((i) => i.alerta?.tipo === 'vencido').length,
       estado: estadoDe(propias)
