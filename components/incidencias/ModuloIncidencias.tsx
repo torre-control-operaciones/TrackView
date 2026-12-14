@@ -189,16 +189,12 @@ export function ModuloIncidencias({ incidencias, catalogos, generadoEn, puedeEdi
           {/* Tabla */}
           <div className="mt-4 overflow-hidden rounded-[10px] border border-borde bg-superficie shadow-[0_1px_3px_rgba(6,18,36,0.05)]">
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[1060px] border-collapse text-left text-[14px]">
+              <table className="w-full min-w-[600px] border-collapse text-left text-[14px]">
                 <thead>
                   <tr className="h-[46px] border-b border-borde bg-superficie-suave text-[14px] text-tinta">
-                    <th scope="col" className="pl-3.5 pr-2 font-semibold">Folio</th>
-                    <th scope="col" className="px-2 font-semibold">Incidencia</th>
+                    <th scope="col" className="pl-3.5 pr-2 font-semibold">Folio / Tipo</th>
                     <th scope="col" className="px-2 font-semibold">Operador</th>
                     <th scope="col" className="px-2 font-semibold">Unidad</th>
-                    <th scope="col" className="px-2 font-semibold">Remolque(s)</th>
-                    <th scope="col" className="whitespace-nowrap px-2 font-semibold">No. Siniestro</th>
-                    <th scope="col" className="px-2 font-semibold">Ajustador</th>
                     <th scope="col" className="px-2 text-center font-semibold">Prioridad</th>
                     <th scope="col" className="pl-2 pr-3.5 text-center font-semibold">Estado</th>
                   </tr>
@@ -219,13 +215,12 @@ export function ModuloIncidencias({ incidencias, catalogos, generadoEn, puedeEdi
                           activa ? 'bg-marca-100' : 'hover:bg-superficie-suave'
                         }`}
                       >
-                        <td className="whitespace-nowrap py-1.5 pl-3.5 pr-2 font-bold">{i.folio ?? 'Sin folio'}</td>
-                        <td className="whitespace-nowrap px-2">{i.tipo ?? '—'}</td>
+                        <td className="whitespace-nowrap py-1.5 pl-3.5 pr-2">
+                          <span className="font-bold">{i.folio ?? 'Sin folio'}</span>
+                          {i.tipo && <span> · {i.tipo}</span>}
+                        </td>
                         <td className="whitespace-nowrap px-2">{formatearNombreOperador(i.operador) ?? '—'}</td>
                         <td className="whitespace-nowrap px-2">{i.unidad ?? '—'}</td>
-                        <td className="whitespace-nowrap px-2">{[i.remolque1, i.remolque2].filter(Boolean).join(' / ') || '—'}</td>
-                        <td className="whitespace-nowrap px-2">{i.noSiniestro ?? '—'}</td>
-                        <td className="max-w-[160px] truncate whitespace-nowrap px-2" title={i.ajustador ?? undefined}>{i.ajustador ?? '—'}</td>
                         <td className="px-2 text-center">
                           <Pildora tono={tonoPrioridad[i.prioridad]} className="rounded-full px-2.5 text-[13px]">{i.prioridad}</Pildora>
                         </td>
@@ -237,7 +232,7 @@ export function ModuloIncidencias({ incidencias, catalogos, generadoEn, puedeEdi
                   })}
                   {!visibles.length && (
                     <tr>
-                      <td colSpan={9} className="px-4 py-14 text-center text-tinta-suave">
+                      <td colSpan={5} className="px-4 py-14 text-center text-tinta-suave">
                         {incidencias.length ? 'Ninguna incidencia coincide con la búsqueda o los filtros.' : 'Aún no hay incidencias registradas.'}
                       </td>
                     </tr>
