@@ -32,9 +32,9 @@ const aBarras = (r: FilaRanking[]): DatoBarra[] =>
 
 function enlacePestana(clave: PestanaAnalisis, f: Filtros) {
   const q = new URLSearchParams({ tab: clave });
+  // Al cambiar de pestaña el período vuelve a su valor por defecto (Incidencias: Este mes;
+  // Cámaras, Velocidad y Estadías: Últimos 90 días). Zona, área, operador y tipo se conservan.
   if (clave !== 'seguimiento') {
-    q.set('desde', f.desde);
-    q.set('hasta', f.hasta);
     if (f.zona) q.set('zona', f.zona);
     if (f.area && clave === 'incidencias') q.set('area', f.area);
     if (f.operador) q.set('operador', f.operador);
@@ -48,7 +48,7 @@ export default async function PaginaAnalisis({ searchParams }: { searchParams: B
   const pestana = normalizarPestana(uno(sp.tab));
   const filtros = normalizarFiltrosOperativos({
     desde: uno(sp.desde), hasta: uno(sp.hasta), zona: uno(sp.zona), area: uno(sp.area), operador: uno(sp.operador), tipo: uno(sp.tipo)
-  });
+  }, pestana);
 
   let contenido: React.ReactNode;
   let areas: string[] | null = null;

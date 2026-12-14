@@ -109,13 +109,19 @@ export function normalizarPestana(v: unknown): PestanaAnalisis {
   return PESTANAS_ANALISIS.find((p) => p.clave === v)?.clave ?? 'incidencias';
 }
 
-/** Por defecto: mes en curso (día 1 del mes actual a hoy, hora de México). */
-const inicioMesMx = () => `${hoyMx().slice(0, 8)}01`;
+/**
+ * Inicio del rango por defecto (hora de México):
+ * Incidencias = mes en curso (día 1 del mes a hoy); Cámaras, Velocidad y Estadías = últimos 90 días.
+ */
+const desdePorDefecto = (pestana: PestanaAnalisis) =>
+  pestana === 'incidencias' ? `${hoyMx().slice(0, 8)}01` : hoyMx(-89);
 
-export function normalizarFiltrosOperativos(sp: Record<string, string | undefined>): FiltrosOperativos {
-  let desde = RE_FECHA.test(sp.desde ?? '') ? sp.desde! : inicioMesMx();
+export function normalizarFiltrosOperativos(
+  sp: Record<string, string | undefined>, pestana: PestanaAnalisis = 'incidencias'
+): FiltrosOperativos {
+  let desde = RE_FECHA.test(sp.desde ?? '') ? sp.desde! : desdePorDefecto(pestana);
   let hasta = RE_FECHA.test(sp.hasta ?? '') ? sp.hasta! : hoyMx();
-  if (Number.isNaN(inicioDia(desde))) desde = inicioMesMx();
+  if (Number.isNaN(inicioDia(desde))) desde = desdePorDefecto(pestana);
   if (Number.isNaN(inicioDia(hasta))) hasta = hoyMx();
   if (desde > hasta) [desde, hasta] = [hasta, desde];
   const zona = ZONAS.find((z) => z === sp.zona) ?? null;
