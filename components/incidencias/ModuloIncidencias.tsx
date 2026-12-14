@@ -3,7 +3,7 @@
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronDown, Search } from 'lucide-react';
 import { IndicadorVivo, useTiempoReal } from '@/components/tiempo-real/TiempoReal';
-import { Pildora, PildoraAlerta, tonoPrioridad } from '@/components/centro-control/Pildoras';
+import { Pildora, tonoPrioridad } from '@/components/centro-control/Pildoras';
 import type { IncidenciaCentro } from '@/components/centro-control/tipos';
 import { alertaSeguimiento } from '@/lib/services/reglas';
 import { PRIORIDADES } from '@/lib/types/operacion';
@@ -177,7 +177,7 @@ export function ModuloIncidencias({ incidencias, catalogos, generadoEn, puedeEdi
                 type="search"
                 value={busqueda}
                 onChange={(e) => setBusqueda(e.target.value)}
-                placeholder="Buscar folio, operador, unidad o siniestro"
+                placeholder="Buscar folio, operador o unidad"
                 className="h-10 w-full rounded-lg border border-borde bg-superficie pl-9 pr-2 text-[13px] outline-none placeholder:text-tinta-suave focus:border-marca-500 focus:ring-2 focus:ring-marca-100"
               />
             </label>
@@ -189,16 +189,18 @@ export function ModuloIncidencias({ incidencias, catalogos, generadoEn, puedeEdi
           {/* Tabla */}
           <div className="mt-4 overflow-hidden rounded-[10px] border border-borde bg-superficie shadow-[0_1px_3px_rgba(6,18,36,0.05)]">
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[820px] border-collapse text-left text-[14px]">
+              <table className="w-full min-w-[1060px] border-collapse text-left text-[14px]">
                 <thead>
                   <tr className="h-[46px] border-b border-borde bg-superficie-suave text-[14px] text-tinta">
                     <th scope="col" className="pl-3.5 pr-2 font-semibold">Folio</th>
                     <th scope="col" className="px-2 font-semibold">Incidencia</th>
                     <th scope="col" className="px-2 font-semibold">Operador</th>
                     <th scope="col" className="px-2 font-semibold">Unidad</th>
+                    <th scope="col" className="px-2 font-semibold">Remolque(s)</th>
+                    <th scope="col" className="whitespace-nowrap px-2 font-semibold">No. Siniestro</th>
+                    <th scope="col" className="px-2 font-semibold">Ajustador</th>
                     <th scope="col" className="px-2 text-center font-semibold">Prioridad</th>
-                    <th scope="col" className="px-2 text-center font-semibold">Estado</th>
-                    <th scope="col" className="pl-2 pr-3.5 text-center font-semibold">Alerta de seguimiento</th>
+                    <th scope="col" className="pl-2 pr-3.5 text-center font-semibold">Estado</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -221,21 +223,21 @@ export function ModuloIncidencias({ incidencias, catalogos, generadoEn, puedeEdi
                         <td className="whitespace-nowrap px-2">{i.tipo ?? '—'}</td>
                         <td className="whitespace-nowrap px-2">{formatearNombreOperador(i.operador) ?? '—'}</td>
                         <td className="whitespace-nowrap px-2">{i.unidad ?? '—'}</td>
+                        <td className="whitespace-nowrap px-2">{[i.remolque1, i.remolque2].filter(Boolean).join(' / ') || '—'}</td>
+                        <td className="whitespace-nowrap px-2">{i.noSiniestro ?? '—'}</td>
+                        <td className="max-w-[160px] truncate whitespace-nowrap px-2" title={i.ajustador ?? undefined}>{i.ajustador ?? '—'}</td>
                         <td className="px-2 text-center">
                           <Pildora tono={tonoPrioridad[i.prioridad]} className="rounded-full px-2.5 text-[13px]">{i.prioridad}</Pildora>
                         </td>
-                        <td className="px-2 text-center">
+                        <td className="pl-2 pr-3.5 text-center">
                           <Pildora tono={tonoEstadoModulo[i.estado]} className="rounded-full px-2.5 text-[13px]">{i.estado}</Pildora>
-                        </td>
-                        <td className="whitespace-nowrap pl-2 pr-3.5 text-center">
-                          <PildoraAlerta estatus={i.estatus} alerta={i.alerta} className="rounded-full px-2.5 text-[13px]" />
                         </td>
                       </tr>
                     );
                   })}
                   {!visibles.length && (
                     <tr>
-                      <td colSpan={7} className="px-4 py-14 text-center text-tinta-suave">
+                      <td colSpan={9} className="px-4 py-14 text-center text-tinta-suave">
                         {incidencias.length ? 'Ninguna incidencia coincide con la búsqueda o los filtros.' : 'Aún no hay incidencias registradas.'}
                       </td>
                     </tr>
