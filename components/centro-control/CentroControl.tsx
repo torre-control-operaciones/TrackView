@@ -6,7 +6,7 @@ import { IndicadorVivo, useTiempoReal } from '@/components/tiempo-real/TiempoRea
 import { alertaSeguimiento } from '@/lib/services/reglas';
 import { PRIORIDADES } from '@/lib/types/operacion';
 import type { AlertaSeguimiento } from '@/lib/types/dominio';
-import { Pildora, PildoraAlerta, tonoEstado, tonoPrioridad } from './Pildoras';
+import { Pildora, tonoEstado, tonoPrioridad } from './Pildoras';
 import { DetalleIncidencia } from './DetalleIncidencia';
 import { TiempoAreaCompacto } from './TiempoArea';
 import type { FiltroRapido, IncidenciaCentro } from './tipos';
@@ -244,7 +244,7 @@ export function CentroControl({ incidencias, areas, generadoEn, puedeEditar }: P
           {/* Tabla */}
           <div className="mt-4 min-h-[320px] flex-1 overflow-hidden rounded-[10px] border border-borde bg-superficie shadow-[0_1px_3px_rgba(6,18,36,0.05)]">
             <div className="h-full overflow-x-auto">
-              <table className="w-full min-w-[760px] border-collapse text-left text-[13px] tracking-[-0.01em]">
+              <table className="w-full min-w-[660px] border-collapse text-left text-[13px] tracking-[-0.01em]">
                 <thead>
                   <tr className="h-[47px] border-b border-borde bg-superficie-suave text-[13px] font-medium text-tinta">
                     <th scope="col" className="pl-3 pr-1.5 font-medium">Folio</th>
@@ -253,8 +253,7 @@ export function CentroControl({ incidencias, areas, generadoEn, puedeEditar }: P
                     <th scope="col" className="px-1 font-medium">Unidad</th>
                     <th scope="col" className="px-1 font-medium">Área</th>
                     <th scope="col" className="px-1 text-center font-medium">Prioridad</th>
-                    <th scope="col" className="px-1 text-center font-medium">Estado</th>
-                    <th scope="col" className="pl-1.5 pr-3 text-center font-medium">Alerta de seguimiento</th>
+                    <th scope="col" className="pl-1 pr-3 text-center font-medium">Estado</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -282,16 +281,13 @@ export function CentroControl({ incidencias, areas, generadoEn, puedeEditar }: P
                           <TiempoAreaCompacto incidencia={i} ahora={ahora} />
                         </td>
                         <td className="px-1 text-center"><Pildora tono={tonoPrioridad[i.prioridad]}>{i.prioridad}</Pildora></td>
-                        <td className="px-1 text-center"><Pildora tono={tonoEstado[i.estadoVisual]}>{i.estadoVisual}</Pildora></td>
-                        <td className="pl-1.5 pr-3 text-center">
-                          <PildoraAlerta estatus={i.estatus} alerta={i.alerta} />
-                        </td>
+                        <td className="pl-1 pr-3 text-center"><Pildora tono={tonoEstado[i.estadoVisual]}>{i.estadoVisual}</Pildora></td>
                       </tr>
                     );
                   })}
                   {!visibles.length && (
                     <tr>
-                      <td colSpan={8} className="px-4 py-14 text-center text-tinta-suave">
+                      <td colSpan={7} className="px-4 py-14 text-center text-tinta-suave">
                         {incidencias.length ? 'Ninguna incidencia coincide con los filtros.' : 'No hay incidencias abiertas.'}
                       </td>
                     </tr>
