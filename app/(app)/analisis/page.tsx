@@ -38,6 +38,7 @@ function enlacePestana(clave: PestanaAnalisis, f: Filtros) {
     if (f.zona) q.set('zona', f.zona);
     if (f.area && clave === 'incidencias') q.set('area', f.area);
     if (f.operador) q.set('operador', f.operador);
+    if (f.tipo && clave === 'incidencias') q.set('tipo', f.tipo);
   }
   return `/analisis?${q}`;
 }
@@ -46,11 +47,12 @@ export default async function PaginaAnalisis({ searchParams }: { searchParams: B
   const sp = await searchParams;
   const pestana = normalizarPestana(uno(sp.tab));
   const filtros = normalizarFiltrosOperativos({
-    desde: uno(sp.desde), hasta: uno(sp.hasta), zona: uno(sp.zona), area: uno(sp.area), operador: uno(sp.operador)
+    desde: uno(sp.desde), hasta: uno(sp.hasta), zona: uno(sp.zona), area: uno(sp.area), operador: uno(sp.operador), tipo: uno(sp.tipo)
   });
 
   let contenido: React.ReactNode;
   let areas: string[] | null = null;
+  let tipos: string[] | null = null;
   try {
     if (pestana === 'seguimiento') {
       contenido = <SeguimientoEnVivo inicial={await analisisSeguimiento()} />;
@@ -61,6 +63,8 @@ export default async function PaginaAnalisis({ searchParams }: { searchParams: B
         const d = await analisisIncidencias(filtros);
         areas = [...d.areas, SIN_AREA_ANALISIS];
         if (filtros.area && !areas.some((a) => a.toLowerCase() === filtros.area!.toLowerCase())) areas.push(filtros.area);
+        tipos = d.tipos;
+        if (filtros.tipo && !tipos.some((t) => t.toLowerCase() === filtros.tipo!.toLowerCase())) tipos = [...tipos, filtros.tipo];
         cuerpo = <VistaIncidencias d={d} />;
       } else if (pestana === 'camaras') cuerpo = <VistaCamaras d={await analisisCamaras(filtros)} />;
       else if (pestana === 'velocidad') cuerpo = <VistaVelocidad d={await analisisVelocidad(filtros)} />;
@@ -74,6 +78,7 @@ export default async function PaginaAnalisis({ searchParams }: { searchParams: B
             zonas={ZONAS}
             areas={areas}
             operadores={operadores}
+            tipos={tipos}
           />
           <div className="mt-4 space-y-4">{cuerpo}</div>
         </>

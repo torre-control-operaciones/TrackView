@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState, useTransition } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
-import { CalendarDays, ChevronDown, LoaderCircle, MapPinned, UserRound, Users } from 'lucide-react';
+import { CalendarDays, ChevronDown, ListFilter, LoaderCircle, MapPinned, UserRound, Users } from 'lucide-react';
 import { marcarInicioNavegacion } from '@/components/layout/NavegacionRapida';
 import { Combobox, type OpcionCombobox } from '@/components/comunes/Combobox';
 
@@ -12,6 +12,7 @@ export interface ValoresFiltros {
   zona: string | null;
   area: string | null;
   operador: string | null;
+  tipo: string | null;
 }
 
 /** Fecha AAAA-MM-DD en hora de México, desplazada `dias`. */
@@ -27,7 +28,12 @@ function inicioCiclo(): number {
   return m > 6 || (m === 6 && d >= 30) ? a : a - 1;
 }
 
+/** Día 1 del mes en curso (hora de México). */
+const inicioMes = () => `${fechaMx().slice(0, 8)}01`;
+
 const PRESETS = [
+  { clave: 'mes', nombre: 'Este mes', rango: () => [inicioMes(), fechaMx()] },
+  { clave: '7', nombre: 'Últimos 7 días', rango: () => [fechaMx(-6), fechaMx()] },
   { clave: '30', nombre: 'Últimos 30 días', rango: () => [fechaMx(-29), fechaMx()] },
   { clave: '90', nombre: 'Últimos 90 días', rango: () => [fechaMx(-89), fechaMx()] },
   { clave: '180', nombre: 'Últimos 6 meses', rango: () => [fechaMx(-179), fechaMx()] },
@@ -39,7 +45,7 @@ const PRESETS = [
 const caja = 'flex h-10 items-center gap-2 rounded-xl border border-borde bg-superficie px-3 text-sm shadow-sm';
 
 export function FiltrosOperativos({
-  pestana, valores, zonas, areas, operadores
+  pestana, valores, zonas, areas, operadores, tipos = null
 }: {
   pestana: string;
   valores: ValoresFiltros;
@@ -47,6 +53,8 @@ export function FiltrosOperativos({
   /** null oculta el selector (solo aplica a Incidencias). */
   areas: string[] | null;
   operadores: string[];
+  /** Tipos de incidencia; null oculta el selector (solo aplica a Incidencias). */
+  tipos?: string[] | null;
 }) {
   const router = useRouter();
   const ruta = usePathname();
@@ -67,6 +75,7 @@ export function FiltrosOperativos({
     if (v.zona) q.set('zona', v.zona);
     if (v.area) q.set('area', v.area);
     if (v.operador) q.set('operador', v.operador);
+    if (v.tipo && tipos) q.set('tipo', v.tipo);
     marcarInicioNavegacion(`${ruta}?${q}`);
     iniciar(() => router.push(`${ruta}?${q}`, { scroll: false }));
   }
@@ -129,6 +138,22 @@ export function FiltrosOperativos({
         </select>
         <ChevronDown className="pointer-events-none absolute right-2.5 size-4 text-tinta-suave" aria-hidden />
       </label>
+
+      {tipos && (
+        <label className={`${caja} relative pr-8`}>
+          <ListFilter className="size-4 text-tinta-suave" aria-hidden />
+          <span className="text-tinta-suave">Incidencia:</span>
+          <select
+            value={valores.tipo ?? ''}
+            onChange={(e) => ir({ tipo: e.target.value || null })}
+            className="max-w-[12rem] appearance-none truncate bg-transparent pr-2 font-medium outline-none"
+          >
+            <option value="">Todas</option>
+            {tipos.map((t) => <option key={t} value={t}>{t}</option>)}
+          </select>
+          <ChevronDown className="pointer-events-none absolute right-2.5 size-4 text-tinta-suave" aria-hidden />
+        </label>
+      )}
 
       {opcionesArea && (
         <div className={`${caja} pr-1`}>

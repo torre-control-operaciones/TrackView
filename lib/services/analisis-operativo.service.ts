@@ -62,6 +62,8 @@ export interface FiltrosOperativos {
   area: string | null;
   /** Nombre del operador ya limpio de comas. */
   operador: string | null;
+  /** Tipo de incidencia (solo INCIDENCIAS; no afecta las gráficas anuales). */
+  tipo: string | null;
 }
 
 export interface PuntoMapa {
@@ -107,16 +109,23 @@ export function normalizarPestana(v: unknown): PestanaAnalisis {
   return PESTANAS_ANALISIS.find((p) => p.clave === v)?.clave ?? 'incidencias';
 }
 
+/** Por defecto: mes en curso (día 1 del mes actual a hoy, hora de México). */
+const inicioMesMx = () => `${hoyMx().slice(0, 8)}01`;
+
 export function normalizarFiltrosOperativos(sp: Record<string, string | undefined>): FiltrosOperativos {
-  let desde = RE_FECHA.test(sp.desde ?? '') ? sp.desde! : hoyMx(-89);
+  let desde = RE_FECHA.test(sp.desde ?? '') ? sp.desde! : inicioMesMx();
   let hasta = RE_FECHA.test(sp.hasta ?? '') ? sp.hasta! : hoyMx();
-  if (Number.isNaN(inicioDia(desde))) desde = hoyMx(-89);
+  if (Number.isNaN(inicioDia(desde))) desde = inicioMesMx();
   if (Number.isNaN(inicioDia(hasta))) hasta = hoyMx();
   if (desde > hasta) [desde, hasta] = [hasta, desde];
   const zona = ZONAS.find((z) => z === sp.zona) ?? null;
   const area = (sp.area ?? '').trim().slice(0, 80);
   const operador = formatearNombreOperador((sp.operador ?? '').slice(0, 120));
-  return { desde, hasta, zona, area: area && area !== 'todas' ? area : null, operador };
+  const tipo = (sp.tipo ?? '').trim().slice(0, 80);
+  return {
+    desde, hasta, zona, area: area && area !== 'todas' ? area : null, operador,
+    tipo: tipo && tipo.toLowerCase() !== 'todas' ? tipo : null
+  };
 }
 
 function rango(f: FiltrosOperativos) {
@@ -217,7 +226,8 @@ async function leerSeguro(tabla: TablaAnalisis) {
  */
 async function resultadoEnCache<T>(pestana: string, f: FiltrosOperativos, calcular: () => Promise<T>): Promise<T> {
   const { sesion } = await requerirContexto();
-  const filtros = [f.desde, f.hasta, f.zona ?? '', pestana === 'incidencias' ? f.area ?? '' : '', f.operador ?? ''].join('|');
+  const soloInc = pestana === 'incidencias';
+  const filtros = [f.desde, f.hasta, f.zona ?? '', soloInc ? f.area ?? '' : '', f.operador ?? '', soloInc ? f.tipo ?? '' : ''].join('|');
   return medir(`analisis ${pestana} [${filtros}]`, () =>
     enCache(`${CACHE.operacion}${sesion.usuarioId}:analisis:${pestana}:${filtros}`, calcular, TTL_CORTO_MS));
 }
@@ -287,6 +297,8 @@ export interface DatosIncidencias {
   topOperadores: FilaRanking[];
   sinFecha: number;
   areas: string[];
+  /** Tipos de incidencia existentes (opciones del filtro "Incidencia"). */
+  tipos: string[];
 }
 
 /** Ciclo operativo del 30 de junio al 29 de junio: año de inicio y mes (0 = julio). */
@@ -311,6 +323,11 @@ function diaHora(f: FilaInc): { dia: number; hora: number } | null {
   if (t === null) return null;
   const d = new Date(t - DESFASE_MX);
   return { dia: (d.getUTCDay() + 6) % 7, hora: d.getUTCHours() };
+}
+
+/** Tipo de incidencia legible ("Sin tipo" si viene vacío). */
+function tipoDe(x: FilaInc): string {
+  return VACIOS.has(claveTexto(x['INCIDENCIA'])) ? 'Sin tipo' : legible(String(x['INCIDENCIA']));
 }
 
 /** Pestaña Incidencias: resultado en caché por usuario y filtros (ver resultadoEnCache). */
@@ -350,7 +367,12 @@ async function calcularIncidencias(f: FiltrosOperativos): Promise<DatosIncidenci
     return { ...r, p, aproximada: !r.coord && !!aprox, zona: zonaDeEstado(estado) };
   });
   const enZona = ubicados.filter((r) => !f.zona || r.zona === f.zona);
-  const periodo = enZona.filter((r) => dentro(r.t));
+  // El filtro de tipo aplica al período (KPIs, siniestralidad, mapas y Top 10), no a las gráficas anuales.
+  const claveTipo = f.tipo ? claveTexto(f.tipo) : null;
+  const periodo = enZona.filter((r) => dentro(r.t) && (!claveTipo || claveTexto(tipoDe(r.x)) === claveTipo));
+  const porClave = new Map<string, string>();
+  for (const x of filas) { const t = tipoDe(x); if (t !== 'Sin tipo' && !porClave.has(claveTexto(t))) porClave.set(claveTexto(t), t); }
+  const tipos = [...porClave.values()].sort((a, b) => a.localeCompare(b, 'es'));
   const sinFecha = enZona.filter((r) => r.t === null).length;
 
   // KPIs
@@ -454,16 +476,14 @@ async function calcularIncidencias(f: FiltrosOperativos): Promise<DatosIncidenci
       meses: MESES_CORTOS.map((m, i) => ({ mes: m.charAt(0).toUpperCase() + m.slice(1), valor: tendencia[i] })),
       total: totalTendencia
     },
-    porTipo: contar(periodo.map(({ x }) => {
-      const k = claveTexto(x['INCIDENCIA']);
-      return VACIOS.has(k) ? 'Sin tipo' : legible(String(x['INCIDENCIA']));
-    }), 15),
+    porTipo: contar(periodo.map(({ x }) => tipoDe(x)), 15),
     percances: { meses: meses.map(nombreMes), conCosto: perc.con, sinCosto: perc.sin, sinDato: perc.nd, total: percTotal },
     mapa: { puntos: calor.lista(), exactas, aproximadas: aprox, sinUbicar },
     matriz: { celdas, max: Math.max(1, ...celdas.map((c) => c[2])), sinHora },
     topOperadores: topOps.top(10),
     sinFecha,
-    areas
+    areas,
+    tipos
   };
 }
 
