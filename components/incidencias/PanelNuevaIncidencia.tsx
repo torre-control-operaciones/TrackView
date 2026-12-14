@@ -448,6 +448,33 @@ function Formulario({
           {err('fecha') && <ErrorCampo id={`${ids}-fecha-error`}>Indica la fecha y la hora.</ErrorCampo>}
         </fieldset>
 
+        {/* Unidad y remolques a la vista cuando el operador no los tiene asignados */}
+        {operador && faltanDatosUnidad && (
+          <div>
+            {camposUnidadRemolques()}
+            <p className="mt-1.5 text-xs text-tinta-suave">
+              El operador no tiene unidad o remolque asignado; selecciónalos para esta incidencia.
+            </p>
+          </div>
+        )}
+
+        {/* Más datos: unidad y remolques (ya asignados; se pueden modificar) */}
+        {operador && !faltanDatosUnidad && (
+          <details
+            open={masDatos}
+            onToggle={(e) => setMasDatos(e.currentTarget.open)}
+            className={`group rounded-lg border bg-superficie-suave ${err('unidad') ? 'border-critico-texto' : 'border-borde'}`}
+          >
+            <summary className="flex cursor-pointer list-none items-center justify-between px-4 py-3 text-[15px] font-medium [&::-webkit-details-marker]:hidden">
+              Más datos: unidad y remolques{unidad ? ` · ${unidad}` : ''}
+              <ChevronDown className="size-5 text-tinta-suave transition-transform group-open:rotate-180" aria-hidden />
+            </summary>
+            <div className="border-t border-borde bg-superficie px-4 py-4">
+              {camposUnidadRemolques()}
+            </div>
+          </details>
+        )}
+
         {/* Ubicación + Coordenadas */}
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-[1.4fr_1fr]">
           <div>
@@ -477,16 +504,6 @@ function Formulario({
             />
           </div>
         </div>
-
-        {/* Unidad y remolques a la vista cuando el operador no los tiene asignados */}
-        {operador && faltanDatosUnidad && (
-          <div>
-            {camposUnidadRemolques()}
-            <p className="mt-1.5 text-xs text-tinta-suave">
-              El operador no tiene unidad o remolque asignado; selecciónalos para esta incidencia.
-            </p>
-          </div>
-        )}
 
         {/* ¿Contestó? + Reportado por */}
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-[1.25fr_1fr]">
@@ -560,23 +577,6 @@ function Formulario({
           />
           {err('comentarios') && <ErrorCampo id={`${ids}-coment-error`}>Describe lo ocurrido.</ErrorCampo>}
         </div>
-
-        {/* Más datos: unidad y remolques (ya asignados; se pueden modificar) */}
-        {operador && !faltanDatosUnidad && (
-          <details
-            open={masDatos}
-            onToggle={(e) => setMasDatos(e.currentTarget.open)}
-            className={`group rounded-lg border bg-superficie-suave ${err('unidad') ? 'border-critico-texto' : 'border-borde'}`}
-          >
-            <summary className="flex cursor-pointer list-none items-center justify-between px-4 py-3 text-[15px] font-medium [&::-webkit-details-marker]:hidden">
-              Más datos: unidad y remolques{unidad ? ` · ${unidad}` : ''}
-              <ChevronDown className="size-5 text-tinta-suave transition-transform group-open:rotate-180" aria-hidden />
-            </summary>
-            <div className="border-t border-borde bg-superficie px-4 py-4">
-              {camposUnidadRemolques()}
-            </div>
-          </details>
-        )}
 
         {error && (
           <p role="alert" className="rounded-lg border border-critico-borde bg-critico-fondo px-3 py-2 text-sm text-critico-texto">
