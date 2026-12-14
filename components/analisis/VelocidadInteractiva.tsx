@@ -47,9 +47,9 @@ export function VelocidadInteractiva({ puntos, marcadores, sinCoordenadas, topRe
   const elegido = (tipo: 'operador' | 'sitio') => (filtro?.tipo === tipo ? filtro.etiqueta : null);
 
   const mapa = useMemo(() => {
-    if (!filtro) return { puntos, marcadores, sinCoordenadas, criticos: marcadores.length };
+    if (!filtro) return { puntos, marcadores, sinCoordenadas, criticos: 0, conCoordenadas: 0 };
     const sel = (filtro.tipo === 'operador' ? porOperador : porSitio)[filtro.etiqueta];
-    return sel ?? { puntos: [], marcadores: [], sinCoordenadas: 0, criticos: 0 };
+    return sel ?? { puntos: [], marcadores: [], sinCoordenadas: 0, criticos: 0, conCoordenadas: 0 };
   }, [filtro, puntos, marcadores, sinCoordenadas, porOperador, porSitio]);
 
   const sitios = useMemo(() => topSitios.map((s) => ({ etiqueta: s.etiqueta, valor: s.valor, extra: s.criticos })), [topSitios]);
@@ -90,7 +90,7 @@ export function VelocidadInteractiva({ puntos, marcadores, sinCoordenadas, topRe
               {filtro.tipo === 'operador' ? 'Operador' : 'Tramo'}: {filtro.etiqueta}
             </span>
             <span className="text-sm text-tinta-suave">
-              {formatear(mapa.marcadores.length)} eventos con coordenadas · {formatear(mapa.criticos)} &gt; {UMBRAL_VELOCIDAD} km/h
+              {formatear(mapa.conCoordenadas)} eventos con coordenadas · {formatear(mapa.criticos)} &gt; {UMBRAL_VELOCIDAD} km/h
             </span>
             <button type="button" onClick={() => setFiltro(null)}
               className="inline-flex items-center gap-1 rounded-full border border-borde px-3 py-0.5 text-sm text-tinta-suave hover:bg-superficie-suave hover:text-tinta">

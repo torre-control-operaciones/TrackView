@@ -662,6 +662,8 @@ export interface SeleccionMapa {
   puntos: PuntoMapa[];
   /** Todos sus eventos con coordenadas: rojos > umbral, azules el resto. */
   marcadores: MarcadorMapa[];
+  /** Eventos con coordenadas (los marcadores agrupan los del mismo punto). */
+  conCoordenadas: number;
   sinCoordenadas: number;
   criticos: number;
 }
@@ -673,11 +675,31 @@ const COLOR_EXCESO_CRITICO = '#DC2626';
 const COLOR_OTRO_EXCESO = '#2563EB';
 
 /**
- * Los más rápidos primero para el recorte (así los > umbral nunca se pierden) y
- * luego al revés, para que los rojos se dibujen al final, encima de los azules.
+ * Marcadores del mapa de Velocidad:
+ *  1. Los eventos en el mismo punto (~100 m) y del mismo color se agrupan en uno
+ *     (el de mayor velocidad, con el número de eventos en el detalle).
+ *  2. Cada color tiene su propio cupo (MAX_MARCADORES), para que los rojos
+ *     (> umbral) no dejen fuera a los azules (≤ umbral).
+ *  3. Azules primero y rojos al final, para que los rojos queden encima.
  */
-const ordenarMarcadores = (m: (MarcadorMapa & { kmh: number })[]): MarcadorMapa[] =>
-  m.sort((x, y) => y.kmh - x.kmh).slice(0, MAX_MARCADORES).reverse().map(({ kmh: _k, ...r }) => r);
+function ordenarMarcadores(m: (MarcadorMapa & { kmh: number })[]): MarcadorMapa[] {
+  const grupos = new Map<string, { m: MarcadorMapa & { kmh: number }; n: number }>();
+  for (const x of m) {
+    const k = `${x.critico ? 1 : 0}|${x.lat.toFixed(3)}|${x.lng.toFixed(3)}`;
+    const g = grupos.get(k);
+    if (!g) grupos.set(k, { m: x, n: 1 });
+    else { g.n += 1; if (x.kmh > g.m.kmh) g.m = x; }
+  }
+  const lista = [...grupos.values()].map(({ m: x, n }) =>
+    n > 1 ? { ...x, lineas: [...x.lineas, `Eventos en este punto: ${n}`] } : x);
+  const recorte = (critico: boolean) => lista
+    .filter((x) => !!x.critico === critico)
+    .sort((x, y) => y.kmh - x.kmh)
+    .slice(0, MAX_MARCADORES)
+    .reverse()
+    .map(({ kmh: _k, ...r }) => r);
+  return [...recorte(false), ...recorte(true)];
+}
 
 /** Estado y zona de un registro de Flota: columna "Estado" (si es un estado) o coordenadas. */
 function ubicacionFlota(x: FilaAnalisis, p: { lat: number; lng: number } | null) {
@@ -775,6 +797,7 @@ async function calcularVelocidad(f: FiltrosOperativos): Promise<DatosVelocidad> 
       r[etiqueta] = {
         puntos: a.calor.lista(),
         marcadores: ordenarMarcadores(a.marcadores),
+        conCoordenadas: a.marcadores.length,
         sinCoordenadas: a.sinCoordenadas,
         criticos: a.criticos
       };
