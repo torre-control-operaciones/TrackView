@@ -442,16 +442,6 @@ function EventoBitacoraTexto({ e }: { e: EventoLinea }) {
 
 /* ═════════════ Incidencias ═════════════ */
 
-/** Texto de una celda o "—" si no hay dato. */
-function valorCelda(v: string | null | undefined): string {
-  return v?.trim() || '—';
-}
-
-/** "REMOLQUE 1" / "REMOLQUE 2" de la incidencia; null si no tiene ninguno. */
-function remolquesDe(i: IncidenciaCruzada): string | null {
-  return [i.remolque1, i.remolque2].map((r) => r?.trim()).filter(Boolean).join(' / ') || null;
-}
-
 type FiltroIncidencias = 'todas' | 'abierta' | 'cerrada' | 'cancelada';
 
 export function PestanaIncidencias({
@@ -491,69 +481,59 @@ export function PestanaIncidencias({
         )}
       </div>
 
-      <div className="overflow-x-auto overscroll-x-contain scroll-smooth px-5 pb-5">
-        <table className="w-full min-w-[1480px] border-separate border-spacing-0 overflow-hidden rounded-lg text-left text-[14px]">
-          <thead className="bg-superficie-suave text-[13px] font-semibold text-tinta-suave">
-            <tr className="[&>th]:whitespace-nowrap [&>th]:px-3 [&>th]:py-3">
-              <th>Folio</th>
-              <th>Incidencia</th>
-              <th>Fecha</th>
-              <th>Tracto</th>
-              <th>Remolques</th>
-              <th>No. Siniestro</th>
-              <th>Ajustador</th>
-              <th>Ubicación</th>
-              <th>Coordenadas</th>
-              <th>Prioridad</th>
-              <th>Estado</th>
-              <th>Alerta de seguimiento</th>
-              <th className="sticky right-0 bg-superficie-suave"><span className="sr-only">Acciones</span></th>
+      <div className="overflow-x-auto px-5 pb-5">
+        <table className="w-full min-w-[800px] border-separate border-spacing-0 overflow-hidden rounded-lg text-left text-[15px]">
+          <thead className="bg-superficie-suave text-sm font-semibold text-tinta-suave">
+            <tr>
+              <th className="px-4 py-3">Folio</th>
+              <th className="px-4 py-3">Incidencia</th>
+              <th className="px-4 py-3">Fecha</th>
+              <th className="px-4 py-3">Prioridad</th>
+              <th className="px-4 py-3">Estado</th>
+              <th className="px-4 py-3">Alerta de seguimiento</th>
+              <th className="px-4 py-3"><span className="sr-only">Acciones</span></th>
             </tr>
           </thead>
-          <tbody>
-            {lista.map((i) => {
-              const marcada = i.id === resaltada;
-              const abierta = i.estatus === 'abierta';
-              // Fondo opaco de la columna fija (equivale al tono de la fila).
-              const fondoFijo = marcada ? 'bg-marca-50' : abierta ? 'bg-[#f0f4fe]' : 'bg-superficie';
-              return (
-                <tr
-                  key={i.id}
-                  id={`incidencia-${i.id}`}
-                  className={`[&>td]:border-b [&>td]:border-borde [&>td]:px-3 [&>td]:py-3 [&>td]:align-middle ${
-                    marcada ? 'bg-marca-50 outline outline-2 -outline-offset-2 outline-marca-500' : abierta ? 'bg-marca-50/60' : ''
-                  }`}
-                >
-                  <td className="whitespace-nowrap font-bold">{i.folio ?? 'Sin folio'}</td>
-                  <td className="min-w-[170px]">
+          {/* Un <tbody> por incidencia: fila principal + datos de unidad y siniestro (estilo Bitácora). */}
+          {lista.map((i) => {
+            const marcada = i.id === resaltada;
+            const abierta = i.estatus === 'abierta';
+            return (
+              <tbody
+                key={i.id}
+                id={`incidencia-${i.id}`}
+                className={`[&_td]:border-borde ${
+                  marcada ? 'bg-marca-50 outline outline-2 -outline-offset-2 outline-marca-500' : abierta ? 'bg-marca-50/60' : ''
+                }`}
+              >
+                <tr>
+                  <td className="whitespace-nowrap px-4 pb-1.5 pt-3 font-bold">{i.folio ?? 'Sin folio'}</td>
+                  <td className="px-4 pb-1.5 pt-3">
                     {i.tipo ?? 'Incidencia'}
                     {i.ultimoSeguimientoTexto && (
-                      <span className="block max-w-[240px] truncate text-[13px] text-tinta-suave" title={i.ultimoSeguimientoTexto}>
+                      <span className="block max-w-[360px] truncate text-sm text-tinta-suave" title={i.ultimoSeguimientoTexto}>
                         {i.ultimoSeguimientoTexto}
                       </span>
                     )}
                   </td>
-                  <td className="whitespace-nowrap">{fechaIncidencia(i.fecha, i.hora, i.creadoEn)}</td>
-                  <td className="whitespace-nowrap font-semibold">{valorCelda(i.unidad)}</td>
-                  <td className="whitespace-nowrap">{valorCelda(remolquesDe(i))}</td>
-                  <td className="whitespace-nowrap">{valorCelda(i.noSiniestro)}</td>
-                  <td className="max-w-[160px] truncate" title={i.ajustador?.trim() || undefined}>{valorCelda(i.ajustador)}</td>
-                  <td className="min-w-[180px] max-w-[260px]">
-                    <span className="line-clamp-2" title={i.ubicacion?.trim() || undefined}>{valorCelda(i.ubicacion)}</span>
-                  </td>
-                  <td className="whitespace-nowrap font-mono text-[12.5px] tabular-nums text-tinta">{valorCelda(i.coordenadas)}</td>
-                  <td><Pildora tono={tonoPrioridad(i.prioridad)}>{i.prioridad}</Pildora></td>
-                  <td className="whitespace-nowrap"><Pildora tono={tonoEstadoIncidencia(i.estadoVisual)}>{i.estadoVisual}</Pildora></td>
-                  <td className="whitespace-nowrap"><PildoraAlerta estatus={i.estatus} alerta={i.alerta} /></td>
-                  <td className={`sticky right-0 whitespace-nowrap text-right shadow-[-10px_0_10px_-10px_rgba(0,0,0,0.18)] ${fondoFijo}`}>
+                  <td className="whitespace-nowrap px-4 pb-1.5 pt-3">{fechaIncidencia(i.fecha, i.hora, i.creadoEn)}</td>
+                  <td className="px-4 pb-1.5 pt-3"><Pildora tono={tonoPrioridad(i.prioridad)}>{i.prioridad}</Pildora></td>
+                  <td className="px-4 pb-1.5 pt-3"><Pildora tono={tonoEstadoIncidencia(i.estadoVisual)}>{i.estadoVisual}</Pildora></td>
+                  <td className="whitespace-nowrap px-4 pb-1.5 pt-3"><PildoraAlerta estatus={i.estatus} alerta={i.alerta} /></td>
+                  <td className="whitespace-nowrap px-4 pb-1.5 pt-3 text-right">
                     {abierta && puedeEditar && (
                       <button type="button" onClick={() => onSeguimiento(i)} className={claseBotonFila}>Registrar seguimiento</button>
                     )}
                   </td>
                 </tr>
-              );
-            })}
-          </tbody>
+                <tr>
+                  <td colSpan={7} className="border-b px-4 pb-3">
+                    <DatosUnidadSiniestro i={i} />
+                  </td>
+                </tr>
+              </tbody>
+            );
+          })}
         </table>
         {!lista.length && <Vacio>Sin incidencias {filtro === 'todas' ? 'registradas' : 'con este filtro'}.</Vacio>}
       </div>
