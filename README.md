@@ -49,6 +49,8 @@ Las llaves se normalizan (`lib/utils/claves.ts`): `"024"`, `"24"`, `"24.0"` → 
    (publica `INCIDENCIAS`, `SEGUIMIENTOS` y `entregas_turno` en tiempo real).
 5. Supabase → proyecto **Operación** → SQL Editor → ejecuta `supabase/entregas_turno_proteccion_p1.sql`
    (conserva intacto el registro original de cada entrega de turno).
+   Después ejecuta `supabase/entregas_turno_dos_turnos.sql` (turnos Diurno/Nocturno; sin él, registrar
+   una entrega falla con `violates check constraint "entregas_turno_entrante_check"`).
 6. Supabase → proyecto **Operación** → SQL Editor → ejecuta `supabase/administrar_y_reglas_tiempo.sql`
    (regla de tiempo por tipo de incidencia, `"PERFILES".secciones` y estados por tipo para el módulo Administrar).
 7. `npm install && npm run dev`
