@@ -20,6 +20,7 @@ import { listarOpciones, listarTiposIncidencia } from './catalogos.service';
 import { leerTablaAnalisis, type TablaAnalisis } from './flota.service';
 import { ubicarVarios } from './geocodificacion.service';
 import { cargarIndiceOperadores, type IndiceOperadores } from './operadores.service';
+import { FECHA_CORTE_OPERACION } from '@/lib/config/operacion';
 
 /**
  * Análisis operativo: cinco pestañas con datos reales de ambos proyectos.
@@ -1066,11 +1067,12 @@ function contesto(v: unknown): string {
 export async function analisisSeguimiento(): Promise<DatosSeguimiento> {
   const ctx = await requerirContexto();
   const leerIncs = (columnas: readonly string[]) => leerTodo<FilaIncSeg>(
-    (a, b) => ctx.op.from(TABLAS.incidencias).select(columnas.map(col).join(',')).order('id').range(a, b).returns<FilaIncSeg[]>(),
+    (a, b) => ctx.op.from(TABLAS.incidencias).select(columnas.map(col).join(',')).gte('creado_en', FECHA_CORTE_OPERACION).order('id').range(a, b).returns<FilaIncSeg[]>(),
     'Leer INCIDENCIAS'
   );
   let cronometroDisponible = true;
-  const [incs, segs, tipos] = await Promise.all([
+  // Corte operativo fijo: esta pestaña arranca en cero; las demás de Análisis leen el histórico.
+  const [incs, segsTodos, tipos] = await Promise.all([
     leerIncs([...COLUMNAS_SEG_INC, ...COLUMNAS_SEG_AREA]).catch((e: unknown) => {
       // Sin supabase/reglas_transferencia.sql todavía: se omite la comparativa por área.
       if ((e as { detalle?: { code?: string } })?.detalle?.code !== '42703') throw e;
@@ -1078,7 +1080,7 @@ export async function analisisSeguimiento(): Promise<DatosSeguimiento> {
       return leerIncs(COLUMNAS_SEG_INC);
     }),
     leerTodo<Pick<FilaSeguimiento, 'id_incidencia' | 'fecha_hora' | 'coordinador' | 'fecha_limite'>>(
-      (a, b) => ctx.op.from(TABLAS.seguimientos).select('id_incidencia,fecha_hora,coordinador,fecha_limite').order('fecha_hora').range(a, b),
+      (a, b) => ctx.op.from(TABLAS.seguimientos).select('id_incidencia,fecha_hora,coordinador,fecha_limite').gte('fecha_hora', FECHA_CORTE_OPERACION).order('fecha_hora').range(a, b),
       'Leer SEGUIMIENTOS'
     ),
     listarTiposIncidencia().catch(() => [])
@@ -1087,6 +1089,8 @@ export async function analisisSeguimiento(): Promise<DatosSeguimiento> {
   const estadoDe = (x: FilaIncSeg) =>
     esCerrada(x.estatus) ? 'cerrada' : claveTexto(x.estatus).startsWith('CANCELAD') ? 'cancelada' : 'abierta';
   const incPorId = new Map(incs.map((x) => [String(x.id), x]));
+  // Seguimientos nuevos de incidencias previas al corte tampoco cuentan.
+  const segs = segsTodos.filter((s) => incPorId.has(String(s.id_incidencia)));
 
   // Seguimientos por incidencia (ordenados por fecha).
   const porInc = new Map<string, { t: number; limite: number | null }[]>();
