@@ -315,7 +315,7 @@ export function PanelSeguimiento({ incidencia, puedeEditar, versionDatos, alCerr
  * - No. de siniestro y Ajustador: si falta alguno y se puede capturar, el dato vacío
  *   se vuelve campo editable y se guarda con la actualización (una sola vez).
  * - Responsabilidad (Responsable / Afectado) y Generó costo (Con costo / Sin costo):
- *   selectores mientras la incidencia esté abierta. Los cuatro son obligatorios para cerrar.
+ *   selectores mientras la incidencia esté abierta; ambos son obligatorios para cerrar.
  */
 function SiniestroAseguradora({
   noSiniestro, ajustador, capturar, captura, alCapturar, editarClasificacion, responsabilidad, generoCosto,
@@ -388,7 +388,7 @@ function SiniestroAseguradora({
       {(capturar || editarClasificacion) && (
         <p className="mt-2 text-[12px] text-tinta-suave">
           Se guardan al registrar la actualización{capturar ? '; el No. de siniestro y el ajustador ya no podrán modificarse' : ''}.
-          Los cuatro datos son obligatorios para cerrar la incidencia.
+          Responsabilidad y Generó costo son obligatorios para cerrar la incidencia.
         </p>
       )}
     </section>

@@ -134,7 +134,10 @@ export async function POST(request: NextRequest) {
   }
 
   porUsuario.limpiar(claveUsuario);
-  const acceso = { secciones: perfil.secciones ?? null, administrar: perfil.puede_administrar === true, rol: perfil.rol ?? null };
+  const acceso = {
+    secciones: perfil.secciones ?? null, administrar: perfil.puede_administrar === true, rol: perfil.rol ?? null,
+    usuario: perfil.usuario ?? null, email: perfil.email ?? null
+  };
   const pedida = rutaInternaSegura(siguiente);
   const destino = pedida && pedida !== '/' && puedeVerRuta(pedida, acceso) ? pedida : rutaInicial(acceso);
   return respuesta({ ok: true, destino }, 200);

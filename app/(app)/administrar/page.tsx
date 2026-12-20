@@ -3,7 +3,7 @@ import {
   listarAreasAcceso, listarAreasTransferencia, listarEstadosConfigurados, listarHistorialCambios, listarReglasTransferencia,
   listarTiposIncidencia, listarUsuarios, obtenerSesion
 } from '@/lib/services';
-import { MODULOS_APP, RUTA_INICIO, esDesarrollador, esRolTotal } from '@/lib/auth/modulos';
+import { MODULOS_APP, RUTA_INICIO, esCuentaPanelesPropios, esDesarrollador, esRolTotal } from '@/lib/auth/modulos';
 import { PestanaEnlace } from '@/components/analisis/PestanaEnlace';
 import { UsuariosAdmin } from '@/components/administrar/UsuariosAdmin';
 import { MatrizAcceso } from '@/components/administrar/MatrizAcceso';
@@ -80,6 +80,7 @@ export default async function Administrar({ searchParams }: { searchParams: Busq
             modulos={MODULOS_APP.map(({ clave, nombre }) => ({ clave, nombre }))}
             areas={areas}
             miId={sesion.usuarioId}
+            soyPanelesPropios={esCuentaPanelesPropios(sesion)}
           />
         )}
         {pestana === 'tipos' && <TiposIncidenciaAdmin tipos={tipos} />}

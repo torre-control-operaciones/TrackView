@@ -65,12 +65,10 @@ export function opcionDe<T extends string>(opciones: readonly T[], valor: string
   return opciones.find((o) => normalizar(o) === v) ?? null;
 }
 
-/** Datos que faltan para poder cerrar una incidencia de aseguradora/siniestro. */
+/** Datos que faltan para poder cerrar una incidencia de aseguradora/siniestro (No. de siniestro y Ajustador son opcionales). */
 export function faltantesCierreAseguradora(i: Pick<IncidenciaCentro, 'tipo' | 'noSiniestro' | 'ajustador' | 'responsabilidad' | 'generoCosto'>): string[] {
   if (!involucraAseguradora(i)) return [];
   const faltan: string[] = [];
-  if (!lleno(i.noSiniestro)) faltan.push('No. de siniestro');
-  if (!lleno(i.ajustador)) faltan.push('Ajustador');
   if (!opcionDe(OPCIONES_RESPONSABILIDAD, i.responsabilidad)) faltan.push('Responsabilidad');
   if (!opcionDe(OPCIONES_GENERO_COSTO, i.generoCosto)) faltan.push('Generó costo');
   return faltan;

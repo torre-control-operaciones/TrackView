@@ -3,7 +3,7 @@ import 'server-only';
 import type { PostgrestError } from '@supabase/supabase-js';
 import { crearAdminOperacion } from '@/lib/supabase/operacion';
 import { normalizarPerfil } from '@/lib/auth/perfil';
-import { CLAVE_ADMINISTRAR, MODULOS_APP, esDesarrollador, esRolTotal, modulosPermitidos } from '@/lib/auth/modulos';
+import { CLAVE_ADMINISTRAR, MODULOS_APP, esCuentaPanelesPropios, esDesarrollador, esRolTotal, modulosPermitidos } from '@/lib/auth/modulos';
 import { AREA_SIN_ASIGNAR, TODAS_LAS_AREAS, areasIncidenciasPermitidas, normalizarAreasGuardar } from '@/lib/auth/areas';
 import { ErrorServicio, TABLAS, verificar } from './base';
 import { requerirContexto, type Contexto } from './contexto';
@@ -45,6 +45,8 @@ export interface UsuarioAdmin {
   modulos: string[];
   /** rol desarrollador/admin: acceso permanente a todo (no se puede restringir ni dar de baja). */
   accesoTotal: boolean;
+  /** Cuenta MELORTEGA: elige sus paneles (solo ella misma puede cambiarlos). */
+  panelesPropios: boolean;
   /** Áreas visibles en Incidencias ("PERFILES".areas_incidencias); null = todas. */
   areasIncidencias: string[] | null;
 }
@@ -113,7 +115,10 @@ async function leerPerfiles() {
 }
 
 function aUsuarioAdmin(p: ReturnType<typeof normalizarPerfil>): UsuarioAdmin {
-  const acceso = { secciones: Array.isArray(p.secciones) ? p.secciones : null, administrar: p.puede_administrar === true, rol: p.rol };
+  const acceso = {
+    secciones: Array.isArray(p.secciones) ? p.secciones : null, administrar: p.puede_administrar === true, rol: p.rol,
+    usuario: p.usuario, email: p.email
+  };
   return {
     id: p.id,
     nombre: p.nombre ?? '',
@@ -126,6 +131,7 @@ function aUsuarioAdmin(p: ReturnType<typeof normalizarPerfil>): UsuarioAdmin {
     secciones: acceso.secciones,
     modulos: modulosPermitidos(acceso).map((m) => m.clave),
     accesoTotal: esRolTotal(p.rol),
+    panelesPropios: esCuentaPanelesPropios(p),
     areasIncidencias: areasIncidenciasPermitidas(p.rol, p.areas_incidencias)
   };
 }
@@ -334,10 +340,16 @@ export async function cambiarEstatusUsuario(id: string, activo: boolean): Promis
 export async function guardarSecciones(id: string, modulos: string[]): Promise<void> {
   const ctx = await contextoAdmin();
   const { actual } = await perfilObjetivo(ctx, id);
-  if (esRolTotal(actual.rol)) {
+  const propios = esCuentaPanelesPropios(actual);
+  // Los paneles de MELORTEGA solo los cambia su propia sesión (403 para cualquier otro, admin incluido).
+  if (propios && (id !== ctx.sesion.usuarioId || !esCuentaPanelesPropios(ctx.sesion))) {
+    throw new ErrorServicio('SIN_PERMISO', 'Solo la propia cuenta puede cambiar sus paneles visibles.');
+  }
+  if (esRolTotal(actual.rol) && !propios) {
     throw new ErrorServicio('DATOS_INVALIDOS', 'El rol Desarrollador / Administrador ve todos los módulos siempre.');
   }
-  const { secciones, administrar } = seccionesDe(modulos);
+  // Administrar queda siempre encendido para la cuenta de paneles propios.
+  const { secciones, administrar } = seccionesDe(propios ? [...modulos, CLAVE_ADMINISTRAR] : modulos);
   if (id === ctx.sesion.usuarioId && !administrar) {
     throw new ErrorServicio('DATOS_INVALIDOS', 'No puedes quitarte a ti mismo el acceso a Administrar.');
   }

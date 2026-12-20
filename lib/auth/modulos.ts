@@ -44,12 +44,24 @@ export function esDesarrollador(rol: string | null | undefined): boolean {
   return !!rol && llave(rol) === 'desarrollador';
 }
 
+/** Única cuenta que elige sus propios paneles aunque tenga rol de acceso total. */
+const CUENTA_PANELES_PROPIOS = { usuario: 'MELORTEGA', email: 'desarrollador@melanyortega.com' } as const;
+
+/** usuario = 'MELORTEGA' y email = 'desarrollador@melanyortega.com' (ambos deben coincidir). */
+export function esCuentaPanelesPropios(c: { usuario?: string | null; email?: string | null }): boolean {
+  return c.usuario?.trim().toUpperCase() === CUENTA_PANELES_PROPIOS.usuario
+    && c.email?.trim().toLowerCase() === CUENTA_PANELES_PROPIOS.email;
+}
+
 export interface AccesoSecciones {
   /** null = sin configurar (todos los módulos operativos); [] = ninguno. */
   secciones: string[] | null;
   /** "PERFILES".puede_administrar. */
   administrar: boolean;
   rol?: string | null;
+  /** Identidad, solo para reconocer la cuenta de esCuentaPanelesPropios(). */
+  usuario?: string | null;
+  email?: string | null;
 }
 
 /** La lista de secciones incluye el módulo (por clave, nombre o ruta). */
@@ -76,6 +88,11 @@ export function puedeAdministrar({ secciones, administrar, rol }: AccesoSeccione
  *  - Administrar: solo con puedeAdministrar().
  */
 export function modulosPermitidos(acceso: AccesoSecciones): Modulo[] {
+  // Paneles propios: respeta sus secciones, pero Administrar siempre queda visible.
+  if (esCuentaPanelesPropios(acceso)) {
+    const lista = acceso.secciones;
+    return MODULOS_APP.filter((m) => m.clave === CLAVE_ADMINISTRAR || !lista || incluye(lista, m));
+  }
   if (esRolTotal(acceso.rol)) return [...MODULOS_APP];
   const admin = puedeAdministrar(acceso);
   const lista = acceso.secciones;

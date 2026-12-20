@@ -44,7 +44,9 @@ function accesoDe(perfil: FilaPerfil): AccesoSecciones {
   return {
     secciones: Array.isArray(perfil.secciones) ? perfil.secciones : null,
     administrar: perfil.puede_administrar === true,
-    rol: perfil.rol ?? null
+    rol: perfil.rol ?? null,
+    usuario: perfil.usuario ?? null,
+    email: perfil.email ?? null
   };
 }
 

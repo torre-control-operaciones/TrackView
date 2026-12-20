@@ -42,12 +42,14 @@ function PildoraArea({ texto, activa, deshabilitada, alPulsar }: {
  * Matriz usuario × módulo. Cada fila guarda sus módulos en "PERFILES".secciones;
  * el menú lateral oculta lo no autorizado. Desarrollador / Administrador: todo, fijo.
  */
-export function MatrizAcceso({ usuarios, modulos, areas, miId }: {
+export function MatrizAcceso({ usuarios, modulos, areas, miId, soyPanelesPropios }: {
   usuarios: UsuarioAdmin[];
   modulos: ModuloMatriz[];
   /** Áreas que se pueden asignar en "Áreas visibles en Incidencias" (incluye "Sin asignar"). */
   areas: string[];
   miId: string;
+  /** La sesión es MELORTEGA (única que puede cambiar sus propios paneles). */
+  soyPanelesPropios: boolean;
 }) {
   const [borrador, setBorrador] = useState<Record<string, string[]>>({});
   const [borradorAreas, setBorradorAreas] = useState<Record<string, string[]>>({});
@@ -119,6 +121,9 @@ export function MatrizAcceso({ usuarios, modulos, areas, miId }: {
                 const seleccionAreas = borradorAreas[u.id] ?? areasDe(u);
                 const cambiado = (!!borrador[u.id] && !iguales(borrador[u.id], u.modulos))
                   || (!!borradorAreas[u.id] && !iguales(borradorAreas[u.id], areasDe(u)));
+                // MELORTEGA: sus paneles solo los cambia su propia sesión; el resto lo sigue el acceso total.
+                const propiosEditables = u.panelesPropios && soyPanelesPropios && u.id === miId;
+                const fijoTotal = u.accesoTotal && !propiosEditables;
                 const verIncidencias = u.accesoTotal || seleccion.includes(CLAVE_INCIDENCIAS);
                 const todas = u.accesoTotal || seleccionAreas.includes(TODAS_LAS_AREAS);
                 return (
@@ -135,11 +140,11 @@ export function MatrizAcceso({ usuarios, modulos, areas, miId }: {
                       </p>
                     </td>
                     {modulos.map((m) => {
-                      const fijo = u.accesoTotal || (u.id === miId && m.clave === 'administrar');
+                      const fijo = fijoTotal || (u.id === miId && m.clave === 'administrar');
                       return (
                         <td key={m.clave} className={`${claseTd} text-center`}>
                           <Interruptor
-                            activo={u.accesoTotal || seleccion.includes(m.clave)}
+                            activo={fijoTotal || seleccion.includes(m.clave)}
                             deshabilitado={fijo || pendiente}
                             alCambiar={(v) => alternar(u, m.clave, v)}
                             etiqueta={`${m.nombre} · ${u.nombre || u.usuario}${fijo ? ' (fijo)' : ''}`}
@@ -148,7 +153,7 @@ export function MatrizAcceso({ usuarios, modulos, areas, miId }: {
                       );
                     })}
                     <td className={`${claseTd} text-right`}>
-                      {u.accesoTotal ? (
+                      {fijoTotal ? (
                         <Pildora tono="marca">Acceso permanente</Pildora>
                       ) : cambiado ? (
                         <div className="inline-flex gap-1.5">
