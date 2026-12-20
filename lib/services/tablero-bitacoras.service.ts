@@ -7,6 +7,7 @@ import {
   type OperadorIncidencia, type TableroBitacoras
 } from '@/lib/types/bitacoras';
 import { claveEmpleado, indexarPor } from '@/lib/utils/claves';
+import { esHistorico } from '@/lib/config/operacion';
 import { compararIncidenciasRecientes, marcaIncidencia } from '@/lib/utils/fechas';
 import { aIncidenciaCentro } from '@/components/centro-control/tipos';
 import { requerirContexto } from './contexto';
@@ -22,6 +23,7 @@ import { listarViajes } from './viajes.service';
  * Cruce por NO. EMPLEADO de:
  *   OPERADORES            -> filas (operadores activos)
  *   INCIDENCIAS abiertas  -> nº de incidencias, estado y seguimientos vencidos
+ *                            (solo las creadas desde FECHA_CORTE_OPERACION)
  *   viajes en curso       -> Viaje, unidad y remolques del viaje
  *   UNIDADES (Flota)      -> unidad asignada (operador_no_empleado)
  */
@@ -43,7 +45,7 @@ interface DatosBase {
 
 /** Memorizado por petición: la pantalla pide tablero y catálogos a la vez. */
 const construirFilas = cache(async (): Promise<DatosBase> => {
-  const [indiceOps, flota, abiertas, enCurso, detenidos] = await Promise.all([
+  const [indiceOps, flota, todasAbiertas, enCurso, detenidos] = await Promise.all([
     cargarIndiceOperadores(),
     cargarIndiceFlota(),
     listarIncidencias({ estatus: 'abierta', limite: 5000 }),
@@ -51,7 +53,11 @@ const construirFilas = cache(async (): Promise<DatosBase> => {
     listarViajes({ estatus: 'Detenido', limite: 2000 })
   ]);
 
+  // Contadores y "Ver seguimiento" solo con incidencias posteriores al corte operativo; las previas
+  // solo deciden qué operadores inactivos se listan, para no ocultar a nadie del catálogo.
+  const abiertas = todasAbiertas.filter((i) => !esHistorico(i.creadoEn));
   const incidenciasPor = indexarPor(abiertas, (i) => claveEmpleado(i.noEmpleado));
+  const conAlgunaAbierta = new Set(todasAbiertas.map((i) => claveEmpleado(i.noEmpleado)));
   // listarViajes ya viene ordenado por fecha_salida descendente: el primero es el más reciente.
   const viajesPor = indexarPor<Viaje>([...enCurso, ...detenidos]
     .sort((a, b) => (b.fechaSalida ?? '').localeCompare(a.fechaSalida ?? '')), (v) => claveEmpleado(v.noEmpleado));
@@ -61,7 +67,7 @@ const construirFilas = cache(async (): Promise<DatosBase> => {
     // De la más reciente a la más antigua (fecha/hora del evento).
     const propias = [...(incidenciasPor.get(o.clave) ?? [])].sort(compararIncidenciasRecientes);
     // Se listan los operadores activos y, aunque no lo estén, los que tienen incidencias abiertas.
-    if (!esActivo(o.estatus) && !propias.length) continue;
+    if (!esActivo(o.estatus) && !conAlgunaAbierta.has(o.clave)) continue;
 
     const viaje = viajesPor.get(o.clave)?.[0] ?? null;
     const ultima = propias[0];

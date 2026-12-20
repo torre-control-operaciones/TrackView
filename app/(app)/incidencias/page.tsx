@@ -6,6 +6,7 @@ import { aIncidenciaCentro } from '@/components/centro-control/tipos';
 import {
   ErrorServicio, catalogosNuevaIncidencia, listarIncidencias, listarOpciones, obtenerSesion
 } from '@/lib/services';
+import { FECHA_CORTE_OPERACION } from '@/lib/config/operacion';
 import { AREA_SIN_ASIGNAR, areaPermitida } from '@/lib/auth/areas';
 import { unirAreas } from '@/lib/services/transferencia-reglas';
 
@@ -20,7 +21,7 @@ export default async function Incidencias() {
     const [sesion, incidencias, catalogos, catalogoAreas] = await Promise.all([
       obtenerSesion(),
       // supabaseOperacion · INCIDENCIAS (todas) cruzadas con OPERADORES y UNIDADES.
-      listarIncidencias({ estatus: 'todas', limite: LIMITE_INCIDENCIAS }),
+      listarIncidencias({ estatus: 'todas', desde: FECHA_CORTE_OPERACION, limite: LIMITE_INCIDENCIAS }),
       // Catálogos del drawer "Nueva incidencia" (tipos, reporta, remolques, operadores).
       catalogosNuevaIncidencia(),
       listarOpciones('areas_escalamiento').catch(() => [] as string[])

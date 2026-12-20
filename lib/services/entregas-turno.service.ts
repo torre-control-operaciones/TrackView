@@ -3,6 +3,7 @@ import 'server-only';
 import type { FilaEntregaTurno, PendienteArea, Turno } from '@/lib/types/operacion';
 import type { EntregaTurno, IncidenciaCruzada } from '@/lib/types/dominio';
 import { turnoDe } from '@/lib/utils/turnos';
+import { FECHA_CORTE_OPERACION } from '@/lib/config/operacion';
 import { ErrorServicio, TABLAS, texto, verificar } from './base';
 import { requerirContexto } from './contexto';
 import { listarIncidencias } from './incidencias.service';
@@ -48,7 +49,7 @@ export function armarBorradorEntrega(abiertas: IncidenciaCruzada[], ahora = new 
 
 /** Calcula el resumen desde las incidencias abiertas (pantalla "Entrega de turno"). */
 export async function prepararEntregaTurno(ahora = new Date()): Promise<BorradorEntrega> {
-  return armarBorradorEntrega(await listarIncidencias({ estatus: 'abierta', limite: 5000 }), ahora);
+  return armarBorradorEntrega(await listarIncidencias({ estatus: 'abierta', desde: FECHA_CORTE_OPERACION, limite: 5000 }), ahora);
 }
 
 export async function registrarEntregaTurno(

@@ -11,6 +11,7 @@ import { PRIORIDADES, type TipoEventoBitacora } from '@/lib/types/operacion';
 import { CAMPOS_CALIDAD_OPERADOR, calidadDatosOperador, type HallazgoCalidad } from '@/lib/services/reglas';
 import { compararIncidenciasRecientes, marcaIncidencia } from '@/lib/utils/fechas';
 import { guardarDatosOperador } from '@/lib/acciones/ficha360';
+import { esHistorico } from '@/lib/config/operacion';
 import { PildoraAlerta } from '@/components/centro-control/Pildoras';
 import { etiquetaEmpleado } from '@/lib/types/bitacoras';
 import {
@@ -19,6 +20,15 @@ import {
   tonoMaterial, tonoPrioridad, tonoViaje
 } from './comunes';
 import { GraficaTendencia } from '@/components/graficas/GraficaTendencia';
+
+/** Marca discreta para registros anteriores al corte operativo (FECHA_CORTE_OPERACION). */
+function EtiquetaHistorico() {
+  return (
+    <span className="ml-2 inline-flex items-center rounded border border-borde px-1.5 align-middle text-xs font-medium text-tinta-suave" title="Registro anterior al corte operativo">
+      Histórico
+    </span>
+  );
+}
 
 const pendiente = (m: PrestamoMaterial) => m.estado === 'Por devolver' || m.estado === 'Vencido';
 
@@ -185,6 +195,7 @@ export function PestanaResumen({
                       >
                         {i.folio ?? 'Sin folio'} · {i.tipo ?? 'Incidencia'}
                       </button>
+                      {esHistorico(i.creadoEn) && <span className="mr-auto -ml-1"><EtiquetaHistorico /></span>}
                       <Pildora tono={tonoEstadoIncidencia(i.estadoVisual)}>{i.estadoVisual}</Pildora>
                     </li>
                   ))}
@@ -289,6 +300,8 @@ interface EventoLinea {
   extras: string | null;
   /** Tracto, remolques, siniestro y ajustador de la incidencia relacionada. */
   datos: IncidenciaCruzada | null;
+  /** Creado antes del corte operativo. */
+  historico: boolean;
 }
 
 /**
@@ -323,7 +336,8 @@ function lineaDeTiempo(ficha: Ficha360): EventoLinea[] {
       texto,
       extras: [...extrasBase, e.duracion_min ? `${e.duracion_min} min` : null, e.ubicacion, e.viaje_codigo ? `Viaje ${e.viaje_codigo}` : null]
         .filter(Boolean).join(' · ') || null,
-      datos: inc
+      datos: inc,
+      historico: esHistorico(e.fecha_hora)
     });
   }
 
@@ -337,7 +351,8 @@ function lineaDeTiempo(ficha: Ficha360): EventoLinea[] {
       texto: i.comentarios?.trim() || null,
       // Ubicación y coordenadas van dentro del recuadro de datos de la incidencia.
       extras: i.viajeCodigo ? `Viaje ${i.viajeCodigo}` : null,
-      datos: i
+      datos: i,
+      historico: esHistorico(i.creadoEn)
     });
   }
 
@@ -353,7 +368,8 @@ function lineaDeTiempo(ficha: Ficha360): EventoLinea[] {
       texto: (m ? m[2] : sg.siguientePaso)?.trim() || null,
       extras: [sg.coordinador ? `Registró ${sg.coordinador}` : null, sg.fechaLimite ? `Límite ${formatoFecha(sg.fechaLimite)}` : null]
         .filter(Boolean).join(' · ') || null,
-      datos: inc
+      datos: inc,
+      historico: esHistorico(sg.fechaHora)
     });
   }
 
@@ -431,7 +447,7 @@ function DatosUnidadSiniestro({ i }: { i: IncidenciaCruzada }) {
 function EventoBitacoraTexto({ e }: { e: EventoLinea }) {
   return (
     <div className="min-w-0 flex-1">
-      <p className="text-[17px] font-bold leading-snug">{e.titulo}</p>
+      <p className="text-[17px] font-bold leading-snug">{e.titulo}{e.historico && <EtiquetaHistorico />}</p>
       <p className="text-[15px]">{e.fecha}</p>
       {e.texto && <p className="whitespace-pre-line text-[15px] text-tinta">{e.texto}</p>}
       {e.extras && <p className="text-sm text-tinta-suave">{e.extras}</p>}
@@ -507,7 +523,9 @@ export function PestanaIncidencias({
                 }`}
               >
                 <tr>
-                  <td className="whitespace-nowrap px-4 pb-1.5 pt-3 font-bold">{i.folio ?? 'Sin folio'}</td>
+                  <td className="whitespace-nowrap px-4 pb-1.5 pt-3 font-bold">
+                    {i.folio ?? 'Sin folio'}{esHistorico(i.creadoEn) && <EtiquetaHistorico />}
+                  </td>
                   <td className="px-4 pb-1.5 pt-3">
                     {i.tipo ?? 'Incidencia'}
                     {i.ultimoSeguimientoTexto && (

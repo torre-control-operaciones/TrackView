@@ -4,6 +4,7 @@ import { aIncidenciaCentro } from '@/components/centro-control/tipos';
 import {
   ErrorServicio, listarIncidencias, listarOpciones, obtenerSesion
 } from '@/lib/services';
+import { FECHA_CORTE_OPERACION } from '@/lib/config/operacion';
 
 export const dynamic = 'force-dynamic';
 
@@ -12,7 +13,7 @@ export default async function CentroDeControl() {
     const [sesion, incidencias, areas] = await Promise.all([
       obtenerSesion(),
       // supabaseOperacion · INCIDENCIAS abiertas cruzadas con OPERADORES y UNIDADES.
-      listarIncidencias({ estatus: 'abierta', limite: 2000 }),
+      listarIncidencias({ estatus: 'abierta', desde: FECHA_CORTE_OPERACION, limite: 2000 }),
       listarOpciones('areas_escalamiento')
     ]);
 

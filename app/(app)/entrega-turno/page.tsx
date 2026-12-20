@@ -4,6 +4,7 @@ import { aIncidenciaCentro } from '@/components/centro-control/tipos';
 import {
   ErrorServicio, armarBorradorEntrega, listarEntregasTurno, listarIncidencias, obtenerSesion
 } from '@/lib/services';
+import { FECHA_CORTE_OPERACION } from '@/lib/config/operacion';
 
 export const dynamic = 'force-dynamic';
 
@@ -12,7 +13,7 @@ export default async function EntregaDeTurno() {
     const [sesion, abiertas, entregas] = await Promise.all([
       obtenerSesion(),
       // supabaseOperacion · INCIDENCIAS abiertas (con cruces para el detalle de cada folio).
-      listarIncidencias({ estatus: 'abierta', limite: 5000 }),
+      listarIncidencias({ estatus: 'abierta', desde: FECHA_CORTE_OPERACION, limite: 5000 }),
       listarEntregasTurno(10)
     ]);
     const ahora = new Date();
