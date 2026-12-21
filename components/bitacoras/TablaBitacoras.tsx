@@ -14,6 +14,7 @@ import { IndicadorVivo, useTiempoReal } from '@/components/tiempo-real/TiempoRea
 import { usePermisos } from '@/components/layout/SesionCliente';
 import { formatearNombreOperador } from '@/lib/utils/nombres';
 import { ModalOperadores, type PestanaOperadores } from './ModalOperadores';
+import { PanelAlertasLateral } from './PanelAlertasLateral';
 
 /** Cambios que alteran KPIs, estados, unidades o viajes de la tabla. */
 const TABLAS_TIEMPO_REAL = ['INCIDENCIAS', 'SEGUIMIENTOS', 'bitacora_eventos', 'viajes'] as const;
@@ -75,6 +76,7 @@ export function TablaBitacoras({ tablero, catalogos }: { tablero: TableroBitacor
     else if (!seguimiento) ultimaSeguimiento.current = null;
   }, [elegida, seguimiento]);
   const cerrarSeguimiento = useCallback(() => setSeguimiento(null), []);
+  const incidenciasActivas = useMemo(() => tablero.filas.flatMap((f) => f.abiertas), [tablero.filas]);
 
   return (
     <main className="px-4 py-5 lg:px-5">
@@ -292,6 +294,13 @@ export function TablaBitacoras({ tablero, catalogos }: { tablero: TableroBitacor
           )}
         />
       )}
+
+      <PanelAlertasLateral
+        incidencias={incidenciasActivas}
+        generadoEn={tablero.generadoEn}
+        puedeEditar={puedeEditar}
+        versionDatos={versionDatos}
+      />
 
       <ModalOperadores
         pestana={modalOperadores}
