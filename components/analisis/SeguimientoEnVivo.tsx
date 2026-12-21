@@ -36,18 +36,30 @@ export function SeguimientoEnVivo({ inicial }: { inicial: DatosSeguimiento }) {
   const [error, setError] = useState<string | null>(null);
   const [actualizando, setActualizando] = useState(false);
   const enCurso = useRef(false);
+  const fallos = useRef(0);
+  const pausaHasta = useRef(0);
 
   const actualizar = useCallback(async () => {
-    if (enCurso.current || document.visibilityState === 'hidden') return;
+    if (enCurso.current || document.visibilityState === 'hidden' || Date.now() < pausaHasta.current) return;
     enCurso.current = true;
     setActualizando(true);
     try {
       const r = await fetch('/api/analisis/seguimiento', { cache: 'no-store' });
       const j = await r.json().catch(() => null);
-      if (!r.ok) throw new Error((j as { error?: string } | null)?.error ?? 'No se pudo actualizar');
+      if (!r.ok) {
+        // Sin sesión o sin permiso: no tiene caso seguir consultando.
+        if (r.status === 401 || r.status === 403) pausaHasta.current = Infinity;
+        throw new Error((j as { error?: string } | null)?.error ?? 'No se pudo actualizar');
+      }
       setDatos(j as DatosSeguimiento);
       setError(null);
+      fallos.current = 0;
     } catch (e) {
+      // Espera creciente tras fallos seguidos (40 s, 80 s, … hasta 5 min) en lugar de reintentar cada 20 s.
+      fallos.current += 1;
+      if (pausaHasta.current !== Infinity) {
+        pausaHasta.current = Date.now() + Math.min(INTERVALO_MS * 2 ** fallos.current, 5 * 60_000);
+      }
       setError(e instanceof Error ? e.message : 'No se pudo actualizar');
     } finally {
       enCurso.current = false;

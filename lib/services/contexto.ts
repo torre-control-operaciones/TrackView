@@ -89,22 +89,19 @@ const obtenerSesionUsuario = cache(async (): Promise<Sesion | null> => {
   if (error || !data.user) return null;
   const usuario = data.user;
 
-  // 1º con la sesión (RLS). Si "PERFILES" no permite leer el propio registro,
-  // se consulta con service_role. Se busca por id y, si no coincide, por el
-  // correo YA verificado por Auth (ver lib/auth/perfil.ts).
+  // El usuario ya quedó verificado por Auth (getUser). Su perfil se lee con
+  // service_role en el servidor: así una política RLS defectuosa de "PERFILES"
+  // no produce un error de Postgres en cada petición. Sin la llave se usa la
+  // sesión (RLS). Se busca por id y, si no coincide, por el correo YA
+  // verificado por Auth (ver lib/auth/perfil.ts).
   const criterio = { id: usuario.id, email: usuario.email ?? null };
+  const conLlave = Boolean(process.env.SUPABASE_SERVICE_ROLE_KEY);
   let perfil: FilaPerfil | null = null;
   try {
-    perfil = (await buscarPerfil(op, criterio)).perfil;
-  } catch {
-    perfil = null;
-  }
-  if (!perfil && process.env.SUPABASE_SERVICE_ROLE_KEY) {
-    try {
-      perfil = (await buscarPerfil(crearAdminOperacion(), criterio)).perfil;
-    } catch (e) {
-      console.error('[sesion] No se pudo leer "PERFILES":', e);
-    }
+    perfil = (await buscarPerfil(conLlave ? crearAdminOperacion() : op, criterio)).perfil;
+  } catch (e) {
+    const { code, message } = (e ?? {}) as { code?: string; message?: string };
+    console.error('[sesion] No se pudo leer "PERFILES":', code ?? '', message ?? e);
   }
 
   if (!perfil || perfil.activo !== true) return null;

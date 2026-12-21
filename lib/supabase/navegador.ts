@@ -7,6 +7,9 @@ import { tokenTiempoReal } from '@/app/(app)/acciones';
 let cliente: SupabaseClient | null = null;
 let vigente: { token: string; expira: number } | null = null;
 let pendiente: Promise<string | null> | null = null;
+/** Tras un fallo, no se vuelve a pedir token antes de este instante (evita bucles al reconectar). */
+let pausaHasta = 0;
+const PAUSA_FALLO_MS = 60_000;
 
 /** Margen para pedir un token nuevo antes de que venza el actual. */
 const MARGEN_MS = 2 * 60_000;
@@ -14,12 +17,17 @@ const MARGEN_MS = 2 * 60_000;
 /** Access token vigente obtenido del servidor (las cookies de sesión son HttpOnly). */
 async function tokenActual(): Promise<string | null> {
   if (vigente && vigente.expira - Date.now() > MARGEN_MS) return vigente.token;
+  if (Date.now() < pausaHasta) return null;
   pendiente ??= tokenTiempoReal()
     .then((t) => {
       vigente = t;
+      if (!t) pausaHasta = Date.now() + PAUSA_FALLO_MS;
       return t?.token ?? null;
     })
-    .catch(() => null)
+    .catch(() => {
+      pausaHasta = Date.now() + PAUSA_FALLO_MS;
+      return null;
+    })
     .finally(() => {
       pendiente = null;
     });

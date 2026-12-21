@@ -69,9 +69,12 @@ export async function proxy(request: NextRequest) {
       }
     });
 
-    // No colocar lógica entre createServerClient y getUser (recomendación de @supabase/ssr).
-    const { data } = await supabase.auth.getUser();
-    autenticado = Boolean(data.user);
+    // No colocar lógica entre createServerClient y getClaims (recomendación de @supabase/ssr).
+    // getClaims renueva la sesión y verifica la firma del JWT sin llamar a Auth
+    // en cada navegación (con llaves asimétricas); el layout y las APIs siguen
+    // validando con getUser + perfil activo.
+    const { data } = await supabase.auth.getClaims();
+    autenticado = Boolean(data?.claims?.sub);
   }
 
   /** Redirección que conserva las cookies de sesión renovadas. */
