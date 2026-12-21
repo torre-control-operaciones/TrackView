@@ -1,0 +1,1136 @@
+{
+  "app/(app)/acciones.ts": {
+    "mtime": 1797739420.809359,
+    "seen": 1797831677.7124448,
+    "ast_hash": "1a68d4379971c55444f8c1b0fc39aa01",
+    "semantic_hash": "1a68d4379971c55444f8c1b0fc39aa01"
+  },
+  "app/(app)/administrar/acciones.ts": {
+    "mtime": 1797739420.8094301,
+    "seen": 1797831677.7124505,
+    "ast_hash": "b7bc95173f815ff66b41140443ff3664",
+    "semantic_hash": "b7bc95173f815ff66b41140443ff3664"
+  },
+  "app/(app)/administrar/loading.tsx": {
+    "mtime": 1797739420.809473,
+    "seen": 1797831677.7124527,
+    "ast_hash": "16b8fe33fbdd3c2019cc39d9a38dbd69",
+    "semantic_hash": "16b8fe33fbdd3c2019cc39d9a38dbd69"
+  },
+  "app/(app)/administrar/page.tsx": {
+    "mtime": 1797831457.589662,
+    "seen": 1797831677.7124538,
+    "ast_hash": "eb34a2d983fe461a9c215709be90da60",
+    "semantic_hash": "eb34a2d983fe461a9c215709be90da60"
+  },
+  "app/(app)/analisis/loading.tsx": {
+    "mtime": 1797739420.809473,
+    "seen": 1797831677.7124548,
+    "ast_hash": "33083c60f9200fbd3684b0676539f5b1",
+    "semantic_hash": "33083c60f9200fbd3684b0676539f5b1"
+  },
+  "app/(app)/analisis/page.tsx": {
+    "mtime": 1797739420.8095388,
+    "seen": 1797831677.7124557,
+    "ast_hash": "4ab8de6dfb9b4b6e7935dbbdca6312c0",
+    "semantic_hash": "4ab8de6dfb9b4b6e7935dbbdca6312c0"
+  },
+  "app/(app)/bitacoras/loading.tsx": {
+    "mtime": 1797739420.8095388,
+    "seen": 1797831677.7124567,
+    "ast_hash": "fd8c3df0c38327a461af5254924b5d1c",
+    "semantic_hash": "fd8c3df0c38327a461af5254924b5d1c"
+  },
+  "app/(app)/bitacoras/page.tsx": {
+    "mtime": 1797739420.8097053,
+    "seen": 1797831677.7124574,
+    "ast_hash": "6ec46f8cfda14ea918273377ef087357",
+    "semantic_hash": "6ec46f8cfda14ea918273377ef087357"
+  },
+  "app/(app)/centro-control/loading.tsx": {
+    "mtime": 1797739420.8097053,
+    "seen": 1797831677.7124581,
+    "ast_hash": "f901d5fe668103acbdc015fa15fd51b1",
+    "semantic_hash": "f901d5fe668103acbdc015fa15fd51b1"
+  },
+  "app/(app)/centro-control/page.tsx": {
+    "mtime": 1797831457.589662,
+    "seen": 1797831677.712459,
+    "ast_hash": "207c19d0b76ecbb342785f90727bdb8b",
+    "semantic_hash": "207c19d0b76ecbb342785f90727bdb8b"
+  },
+  "app/(app)/entrega-turno/acciones.ts": {
+    "mtime": 1797739420.809735,
+    "seen": 1797831677.7124598,
+    "ast_hash": "75baae0ef77f9763c94f16ae16dd6330",
+    "semantic_hash": "75baae0ef77f9763c94f16ae16dd6330"
+  },
+  "app/(app)/entrega-turno/loading.tsx": {
+    "mtime": 1797739420.809817,
+    "seen": 1797831677.7124608,
+    "ast_hash": "0816cc9e141abf7c96054add6bded8fb",
+    "semantic_hash": "0816cc9e141abf7c96054add6bded8fb"
+  },
+  "app/(app)/entrega-turno/page.tsx": {
+    "mtime": 1797831457.589662,
+    "seen": 1797831677.7124615,
+    "ast_hash": "41125b9030599c9bb1133a01ee9920f4",
+    "semantic_hash": "41125b9030599c9bb1133a01ee9920f4"
+  },
+  "app/(app)/ficha-360/[noEmpleado]/page.tsx": {
+    "mtime": 1797739420.8098395,
+    "seen": 1797831677.7124622,
+    "ast_hash": "4e3611b2aef02c5d4a28d5addef303e0",
+    "semantic_hash": "4e3611b2aef02c5d4a28d5addef303e0"
+  },
+  "app/(app)/incidencias/loading.tsx": {
+    "mtime": 1797739420.8098395,
+    "seen": 1797831677.712463,
+    "ast_hash": "d8fccc43a87f97845aab9f2b9ba4a616",
+    "semantic_hash": "d8fccc43a87f97845aab9f2b9ba4a616"
+  },
+  "app/(app)/incidencias/page.tsx": {
+    "mtime": 1797831457.589662,
+    "seen": 1797831677.7124636,
+    "ast_hash": "26e89ef757b035c0f3143a09105e48ea",
+    "semantic_hash": "26e89ef757b035c0f3143a09105e48ea"
+  },
+  "app/(app)/layout.tsx": {
+    "mtime": 1797739420.8098788,
+    "seen": 1797831677.7124646,
+    "ast_hash": "771742d10b79ed6cab61d31561cdfca7",
+    "semantic_hash": "771742d10b79ed6cab61d31561cdfca7"
+  },
+  "app/(app)/unidades/_componentes/EstatusBadge.tsx": {
+    "mtime": 1797739420.8099582,
+    "seen": 1797831677.7124655,
+    "ast_hash": "cc2af3b1b4cb36fc001f0e12775bb183",
+    "semantic_hash": "cc2af3b1b4cb36fc001f0e12775bb183"
+  },
+  "app/(app)/unidades/_componentes/FormUnidad.tsx": {
+    "mtime": 1797739420.8099763,
+    "seen": 1797831677.7124662,
+    "ast_hash": "cea6913deb048125663a4961754d8696",
+    "semantic_hash": "cea6913deb048125663a4961754d8696"
+  },
+  "app/(app)/unidades/_componentes/ListadoUnidades.tsx": {
+    "mtime": 1797739420.8099763,
+    "seen": 1797831677.712467,
+    "ast_hash": "6c8616b8fbda8ed0079c326bc451e4fc",
+    "semantic_hash": "6c8616b8fbda8ed0079c326bc451e4fc"
+  },
+  "app/(app)/unidades/_componentes/SubirArchivo.tsx": {
+    "mtime": 1797739420.8099763,
+    "seen": 1797831677.712468,
+    "ast_hash": "9e572ef8115c155154558845deba1c7b",
+    "semantic_hash": "9e572ef8115c155154558845deba1c7b"
+  },
+  "app/(app)/unidades/acciones.ts": {
+    "mtime": 1797739420.8099763,
+    "seen": 1797831677.7124686,
+    "ast_hash": "a930abe654e5400fd9c4f8c230724e3d",
+    "semantic_hash": "a930abe654e5400fd9c4f8c230724e3d"
+  },
+  "app/(app)/unidades/loading.tsx": {
+    "mtime": 1797739420.8099763,
+    "seen": 1797831677.7124698,
+    "ast_hash": "008dc8282c4a1a0e8cf6a9cd34987684",
+    "semantic_hash": "008dc8282c4a1a0e8cf6a9cd34987684"
+  },
+  "app/(app)/unidades/nueva/page.tsx": {
+    "mtime": 1797739420.8099763,
+    "seen": 1797831677.7124705,
+    "ast_hash": "80db5e3fb311d994c992fa862ba9eb7f",
+    "semantic_hash": "80db5e3fb311d994c992fa862ba9eb7f"
+  },
+  "app/(app)/unidades/page.tsx": {
+    "mtime": 1797739420.8099763,
+    "seen": 1797831677.7124712,
+    "ast_hash": "d0878865bdbbe79b429184a1d1c0c79d",
+    "semantic_hash": "d0878865bdbbe79b429184a1d1c0c79d"
+  },
+  "app/api/admin/respuesta.ts": {
+    "mtime": 1797739420.8102605,
+    "seen": 1797831677.7124717,
+    "ast_hash": "ccaad7b9ce60e9694d268303dc18bb5d",
+    "semantic_hash": "ccaad7b9ce60e9694d268303dc18bb5d"
+  },
+  "app/api/admin/usuarios/[id]/route.ts": {
+    "mtime": 1797739420.8103104,
+    "seen": 1797831677.7124727,
+    "ast_hash": "346e7fcab1c229c50e2612e4bdd44f59",
+    "semantic_hash": "346e7fcab1c229c50e2612e4bdd44f59"
+  },
+  "app/api/admin/usuarios/route.ts": {
+    "mtime": 1797739420.8103104,
+    "seen": 1797831677.7124734,
+    "ast_hash": "9a33ec7fe0ef96e92db33e86f98fee75",
+    "semantic_hash": "9a33ec7fe0ef96e92db33e86f98fee75"
+  },
+  "app/api/analisis/seguimiento/route.ts": {
+    "mtime": 1797739420.8103719,
+    "seen": 1797831677.712474,
+    "ast_hash": "16c1910150508788399b03edad4b3d3a",
+    "semantic_hash": "16c1910150508788399b03edad4b3d3a"
+  },
+  "app/api/asistente-global/interprete.ts": {
+    "mtime": 1797739420.8103719,
+    "seen": 1797831677.7124748,
+    "ast_hash": "2f436eb60760586ecb30c3f1969810cd",
+    "semantic_hash": "2f436eb60760586ecb30c3f1969810cd"
+  },
+  "app/api/asistente-global/route.ts": {
+    "mtime": 1797739420.81045,
+    "seen": 1797831677.7124753,
+    "ast_hash": "e842fc8cfd0492d3a7fec0bfe3dbb9c4",
+    "semantic_hash": "e842fc8cfd0492d3a7fec0bfe3dbb9c4"
+  },
+  "app/api/auth/login/route.ts": {
+    "mtime": 1797831457.589662,
+    "seen": 1797831677.7124763,
+    "ast_hash": "7d2d4ec753a12bacb7ddb81ae243553e",
+    "semantic_hash": "7d2d4ec753a12bacb7ddb81ae243553e"
+  },
+  "app/api/auth/logout/route.ts": {
+    "mtime": 1797739420.8104978,
+    "seen": 1797831677.712477,
+    "ast_hash": "a8be82029295857d7b72506eb7f86fca",
+    "semantic_hash": "a8be82029295857d7b72506eb7f86fca"
+  },
+  "app/api/cron/patrones/route.ts": {
+    "mtime": 1797739420.810683,
+    "seen": 1797831677.7124774,
+    "ast_hash": "ec78e50e854ba6293ea6fa2bd67c172d",
+    "semantic_hash": "ec78e50e854ba6293ea6fa2bd67c172d"
+  },
+  "app/api/ia/patrones/route.ts": {
+    "mtime": 1797739420.810725,
+    "seen": 1797831677.7124782,
+    "ast_hash": "af5b60157cb82454ec6ad2f22b79b0a9",
+    "semantic_hash": "af5b60157cb82454ec6ad2f22b79b0a9"
+  },
+  "app/api/unidades/[eco]/archivos/route.ts": {
+    "mtime": 1797739420.8107858,
+    "seen": 1797831677.7124789,
+    "ast_hash": "3e146997d11ee66b537449a8f40548ad",
+    "semantic_hash": "3e146997d11ee66b537449a8f40548ad"
+  },
+  "app/api/unidades/exportar/route.ts": {
+    "mtime": 1797739420.8107858,
+    "seen": 1797831677.7124798,
+    "ast_hash": "14da349fe9737f47c368b4e264a002ab",
+    "semantic_hash": "14da349fe9737f47c368b4e264a002ab"
+  },
+  "app/globals.css": {
+    "mtime": 1797739420.8107858,
+    "seen": 1797831677.7124805,
+    "ast_hash": "e038267519172e5037da01de9962db80",
+    "semantic_hash": "e038267519172e5037da01de9962db80"
+  },
+  "app/layout.tsx": {
+    "mtime": 1797739420.8107858,
+    "seen": 1797831677.7124813,
+    "ast_hash": "6656c23ebcc70e779eb4e2e5b3e13240",
+    "semantic_hash": "6656c23ebcc70e779eb4e2e5b3e13240"
+  },
+  "app/login/page.tsx": {
+    "mtime": 1797739420.8107858,
+    "seen": 1797831677.712482,
+    "ast_hash": "38989502e26e9baccb0debb4c2f8366d",
+    "semantic_hash": "38989502e26e9baccb0debb4c2f8366d"
+  },
+  "app/page.tsx": {
+    "mtime": 1797739420.8107858,
+    "seen": 1797831677.7124825,
+    "ast_hash": "c07aaba5131662decde8b4765acb7b7d",
+    "semantic_hash": "c07aaba5131662decde8b4765acb7b7d"
+  },
+  "components/administrar/EstadosIncidenciaAdmin.tsx": {
+    "mtime": 1797739420.8109813,
+    "seen": 1797831677.7124834,
+    "ast_hash": "5e60b5e8e6c26673ef6ad461186dbab2",
+    "semantic_hash": "5e60b5e8e6c26673ef6ad461186dbab2"
+  },
+  "components/administrar/HistorialCambios.tsx": {
+    "mtime": 1797739420.811129,
+    "seen": 1797831677.7124841,
+    "ast_hash": "080d53adfd6db39188a5c2703fc72534",
+    "semantic_hash": "080d53adfd6db39188a5c2703fc72534"
+  },
+  "components/administrar/MatrizAcceso.tsx": {
+    "mtime": 1797831457.589662,
+    "seen": 1797831677.7124853,
+    "ast_hash": "288b4f5a5e036309d3473018bf09f91e",
+    "semantic_hash": "288b4f5a5e036309d3473018bf09f91e"
+  },
+  "components/administrar/ReglasTransferenciaAdmin.tsx": {
+    "mtime": 1797739420.811129,
+    "seen": 1797831677.712486,
+    "ast_hash": "5b4e9bc5648e1d4210a71c9741d5c8f3",
+    "semantic_hash": "5b4e9bc5648e1d4210a71c9741d5c8f3"
+  },
+  "components/administrar/TiposIncidenciaAdmin.tsx": {
+    "mtime": 1797739420.811129,
+    "seen": 1797831677.7124867,
+    "ast_hash": "6a4a6dc89a20bb61cd42d11541fe57aa",
+    "semantic_hash": "6a4a6dc89a20bb61cd42d11541fe57aa"
+  },
+  "components/administrar/UsuariosAdmin.tsx": {
+    "mtime": 1797739420.811129,
+    "seen": 1797831677.7124875,
+    "ast_hash": "f5a1dcd104e9f9f9ea0946af0e892124",
+    "semantic_hash": "f5a1dcd104e9f9f9ea0946af0e892124"
+  },
+  "components/administrar/comunes.tsx": {
+    "mtime": 1797739420.811129,
+    "seen": 1797831677.7124882,
+    "ast_hash": "59d70dabed904cd4aa80fedb73492601",
+    "semantic_hash": "59d70dabed904cd4aa80fedb73492601"
+  },
+  "components/analisis/Desglose.tsx": {
+    "mtime": 1797739420.811129,
+    "seen": 1797831677.712489,
+    "ast_hash": "4cb521bc0795c9fc894071c9982d730e",
+    "semantic_hash": "4cb521bc0795c9fc894071c9982d730e"
+  },
+  "components/analisis/EstadiasInteractivas.tsx": {
+    "mtime": 1797739420.811397,
+    "seen": 1797831677.7124894,
+    "ast_hash": "58da515d788ceaf537e17e44bf10cafb",
+    "semantic_hash": "58da515d788ceaf537e17e44bf10cafb"
+  },
+  "components/analisis/FiltrosOperativos.tsx": {
+    "mtime": 1797739420.811397,
+    "seen": 1797831677.7124903,
+    "ast_hash": "79644f09058dc2d89bd37f448f4c69a5",
+    "semantic_hash": "79644f09058dc2d89bd37f448f4c69a5"
+  },
+  "components/analisis/Graficas.tsx": {
+    "mtime": 1797739420.811397,
+    "seen": 1797831677.712491,
+    "ast_hash": "f719e06d9e672337892052e402388d69",
+    "semantic_hash": "f719e06d9e672337892052e402388d69"
+  },
+  "components/analisis/HallazgosPatrones.tsx": {
+    "mtime": 1797739420.811397,
+    "seen": 1797831677.7124918,
+    "ast_hash": "444a1b3fc7c24847929e555b8f74193b",
+    "semantic_hash": "444a1b3fc7c24847929e555b8f74193b"
+  },
+  "components/analisis/MapaAnalisis.tsx": {
+    "mtime": 1797739420.811397,
+    "seen": 1797831677.7124925,
+    "ast_hash": "93e92c8c2116ecf4c66ff3d35a383189",
+    "semantic_hash": "93e92c8c2116ecf4c66ff3d35a383189"
+  },
+  "components/analisis/MapaCalor.tsx": {
+    "mtime": 1797739420.811397,
+    "seen": 1797831677.712493,
+    "ast_hash": "bc4da83c41f6d363581291cb01f5728a",
+    "semantic_hash": "bc4da83c41f6d363581291cb01f5728a"
+  },
+  "components/analisis/MotorGrafica.tsx": {
+    "mtime": 1797739420.811397,
+    "seen": 1797831677.712494,
+    "ast_hash": "cf37ceacf7466ca89ea3e93f497cb167",
+    "semantic_hash": "cf37ceacf7466ca89ea3e93f497cb167"
+  },
+  "components/analisis/PestanaEnlace.tsx": {
+    "mtime": 1797739420.811397,
+    "seen": 1797831677.7124946,
+    "ast_hash": "f2a2962f9993c04597e7470e4833d9ab",
+    "semantic_hash": "f2a2962f9993c04597e7470e4833d9ab"
+  },
+  "components/analisis/SeguimientoEnVivo.tsx": {
+    "mtime": 1797739420.811397,
+    "seen": 1797831677.7124953,
+    "ast_hash": "b2f8eb4ca3ae50dc41738ca7a1bc4bd1",
+    "semantic_hash": "b2f8eb4ca3ae50dc41738ca7a1bc4bd1"
+  },
+  "components/analisis/VelocidadInteractiva.tsx": {
+    "mtime": 1797739420.811397,
+    "seen": 1797831677.712496,
+    "ast_hash": "aa086e401239c1ea358d4d0a498a0e01",
+    "semantic_hash": "aa086e401239c1ea358d4d0a498a0e01"
+  },
+  "components/analisis/formato.ts": {
+    "mtime": 1797739420.811397,
+    "seen": 1797831677.712497,
+    "ast_hash": "4920bfe6376d6192b44d5471ac172317",
+    "semantic_hash": "4920bfe6376d6192b44d5471ac172317"
+  },
+  "components/asistente/AsistenteGlobal.tsx": {
+    "mtime": 1797739420.811397,
+    "seen": 1797831677.7124977,
+    "ast_hash": "58501255e93420c824b443276ec9dc30",
+    "semantic_hash": "58501255e93420c824b443276ec9dc30"
+  },
+  "components/asistente/TextoIA.tsx": {
+    "mtime": 1797739420.8120224,
+    "seen": 1797831677.7124984,
+    "ast_hash": "6db9ddfd37f3a6dc874716be2582cdd6",
+    "semantic_hash": "6db9ddfd37f3a6dc874716be2582cdd6"
+  },
+  "components/bitacoras/TablaBitacoras.tsx": {
+    "mtime": 1797739420.8120224,
+    "seen": 1797831677.712499,
+    "ast_hash": "a51769a74ad2b39c021019e015b1c96e",
+    "semantic_hash": "a51769a74ad2b39c021019e015b1c96e"
+  },
+  "components/centro-control/CentroControl.tsx": {
+    "mtime": 1797739420.8120224,
+    "seen": 1797831677.7124996,
+    "ast_hash": "693a88befa9d57cde2e717d213bfba4e",
+    "semantic_hash": "693a88befa9d57cde2e717d213bfba4e"
+  },
+  "components/centro-control/DetalleIncidencia.tsx": {
+    "mtime": 1797739420.8122668,
+    "seen": 1797831677.7125006,
+    "ast_hash": "fbdd9e4ead16437956e718bd5538bb72",
+    "semantic_hash": "fbdd9e4ead16437956e718bd5538bb72"
+  },
+  "components/centro-control/OtrasAlertas.tsx": {
+    "mtime": 1797739420.8122668,
+    "seen": 1797831677.712501,
+    "ast_hash": "35e1c72c377f9d96ed596406d1eb9c11",
+    "semantic_hash": "35e1c72c377f9d96ed596406d1eb9c11"
+  },
+  "components/centro-control/PanelSeguimiento.tsx": {
+    "mtime": 1797831457.589662,
+    "seen": 1797831677.7125018,
+    "ast_hash": "7d0484cb4f56822f6f1554f3fb81bfb0",
+    "semantic_hash": "7d0484cb4f56822f6f1554f3fb81bfb0"
+  },
+  "components/centro-control/Pildoras.tsx": {
+    "mtime": 1797739420.8122668,
+    "seen": 1797831677.7125027,
+    "ast_hash": "8f70b1ac6a8ba179b087fdaa443686b6",
+    "semantic_hash": "8f70b1ac6a8ba179b087fdaa443686b6"
+  },
+  "components/centro-control/TiempoArea.tsx": {
+    "mtime": 1797739420.8122668,
+    "seen": 1797831677.7125032,
+    "ast_hash": "b86be78f6af81b9c23b710af04c62ee6",
+    "semantic_hash": "b86be78f6af81b9c23b710af04c62ee6"
+  },
+  "components/centro-control/tipos.ts": {
+    "mtime": 1797831457.589662,
+    "seen": 1797831677.7125041,
+    "ast_hash": "6b49d3a92f4f392ac1c0bc1a94e97c7d",
+    "semantic_hash": "6b49d3a92f4f392ac1c0bc1a94e97c7d"
+  },
+  "components/comunes/Combobox.tsx": {
+    "mtime": 1797739420.8122668,
+    "seen": 1797831677.7125049,
+    "ast_hash": "b5f97bf35ccc31fe8694d79cfa144654",
+    "semantic_hash": "b5f97bf35ccc31fe8694d79cfa144654"
+  },
+  "components/entrega-turno/EntregaTurno.tsx": {
+    "mtime": 1797739420.8122668,
+    "seen": 1797831677.7125053,
+    "ast_hash": "b3f0bd267f22ced00da159b9aa98cb4f",
+    "semantic_hash": "b3f0bd267f22ced00da159b9aa98cb4f"
+  },
+  "components/ficha-360/Ficha360Operador.tsx": {
+    "mtime": 1797739420.8122668,
+    "seen": 1797831677.712506,
+    "ast_hash": "82ddb066095ea975f78772b4ac56a884",
+    "semantic_hash": "82ddb066095ea975f78772b4ac56a884"
+  },
+  "components/ficha-360/Modales.tsx": {
+    "mtime": 1797739420.8128579,
+    "seen": 1797831677.7125068,
+    "ast_hash": "b047a2f709b087c040fbbc2248832e6c",
+    "semantic_hash": "b047a2f709b087c040fbbc2248832e6c"
+  },
+  "components/ficha-360/Pestanas.tsx": {
+    "mtime": 1797831457.593662,
+    "seen": 1797831677.7125075,
+    "ast_hash": "3682d9197c19168c7c32aaa4279b61f0",
+    "semantic_hash": "3682d9197c19168c7c32aaa4279b61f0"
+  },
+  "components/ficha-360/comunes.tsx": {
+    "mtime": 1797739420.8128579,
+    "seen": 1797831677.7125082,
+    "ast_hash": "a1311af35d28757371ec872a62a7a569",
+    "semantic_hash": "a1311af35d28757371ec872a62a7a569"
+  },
+  "components/graficas/GraficaTendencia.tsx": {
+    "mtime": 1797739420.8128579,
+    "seen": 1797831677.712509,
+    "ast_hash": "c430f6ea3b65696e4ce9a293f24c9259",
+    "semantic_hash": "c430f6ea3b65696e4ce9a293f24c9259"
+  },
+  "components/incidencias/ModuloIncidencias.tsx": {
+    "mtime": 1797739420.8128579,
+    "seen": 1797831677.7125094,
+    "ast_hash": "de714741ec47a5b0abddcc09ea6ddf2a",
+    "semantic_hash": "de714741ec47a5b0abddcc09ea6ddf2a"
+  },
+  "components/incidencias/PanelNuevaIncidencia.tsx": {
+    "mtime": 1797739420.8133326,
+    "seen": 1797831677.71251,
+    "ast_hash": "806000cda1d29c838955525d06280a02",
+    "semantic_hash": "806000cda1d29c838955525d06280a02"
+  },
+  "components/incidencias/estado.ts": {
+    "mtime": 1797739420.8133326,
+    "seen": 1797831677.712511,
+    "ast_hash": "2abba1339e57dc6cf78b80d02dc2250a",
+    "semantic_hash": "2abba1339e57dc6cf78b80d02dc2250a"
+  },
+  "components/layout/EsqueletoModulo.tsx": {
+    "mtime": 1797739420.8133326,
+    "seen": 1797831677.7125118,
+    "ast_hash": "e2016fbe755bc4ab149e1776d0969de6",
+    "semantic_hash": "e2016fbe755bc4ab149e1776d0969de6"
+  },
+  "components/layout/MenuLateral.tsx": {
+    "mtime": 1797739420.813487,
+    "seen": 1797831677.7125125,
+    "ast_hash": "e7e476632c7eda62363255173488397d",
+    "semantic_hash": "e7e476632c7eda62363255173488397d"
+  },
+  "components/layout/ModuloPendiente.tsx": {
+    "mtime": 1797739420.813487,
+    "seen": 1797831677.7125132,
+    "ast_hash": "3766015649a7db411d242eea7fc06352",
+    "semantic_hash": "3766015649a7db411d242eea7fc06352"
+  },
+  "components/layout/MonitorInactividad.tsx": {
+    "mtime": 1797739420.813487,
+    "seen": 1797831677.7125137,
+    "ast_hash": "7895518870c44bff56c389a4be302f51",
+    "semantic_hash": "7895518870c44bff56c389a4be302f51"
+  },
+  "components/layout/NavegacionRapida.tsx": {
+    "mtime": 1797739420.813487,
+    "seen": 1797831677.7125146,
+    "ast_hash": "dab68781766efcc4b066e71a6327ab57",
+    "semantic_hash": "dab68781766efcc4b066e71a6327ab57"
+  },
+  "components/layout/SesionCliente.tsx": {
+    "mtime": 1797739420.813487,
+    "seen": 1797831677.712515,
+    "ast_hash": "261159ebe3e97a3661c0655d21981379",
+    "semantic_hash": "261159ebe3e97a3661c0655d21981379"
+  },
+  "components/login/FormularioLogin.tsx": {
+    "mtime": 1797739420.813487,
+    "seen": 1797831677.7125168,
+    "ast_hash": "8db397523d85a033e0eb8098f2a13819",
+    "semantic_hash": "8db397523d85a033e0eb8098f2a13819"
+  },
+  "components/tiempo-real/TiempoReal.tsx": {
+    "mtime": 1797739420.813487,
+    "seen": 1797831677.7125177,
+    "ast_hash": "de60c7fceb9f599fd09acceecd94d149",
+    "semantic_hash": "de60c7fceb9f599fd09acceecd94d149"
+  },
+  "lib/acciones/ficha360.ts": {
+    "mtime": 1797739420.813726,
+    "seen": 1797831677.7125182,
+    "ast_hash": "d8e378b264c973bbe39d3b4904be68fe",
+    "semantic_hash": "d8e378b264c973bbe39d3b4904be68fe"
+  },
+  "lib/acciones/incidencias.ts": {
+    "mtime": 1797739420.813795,
+    "seen": 1797831677.712519,
+    "ast_hash": "0d4ac6728dcff4443bbf2b7a143c6e77",
+    "semantic_hash": "0d4ac6728dcff4443bbf2b7a143c6e77"
+  },
+  "lib/auth/areas.ts": {
+    "mtime": 1797739420.813795,
+    "seen": 1797831677.7125196,
+    "ast_hash": "2977b14bc4de878349fff20cee2ffa55",
+    "semantic_hash": "2977b14bc4de878349fff20cee2ffa55"
+  },
+  "lib/auth/cookies.ts": {
+    "mtime": 1797739420.81387,
+    "seen": 1797831677.7125204,
+    "ast_hash": "2da9470f6865217d9151e929a59b14a7",
+    "semantic_hash": "2da9470f6865217d9151e929a59b14a7"
+  },
+  "lib/auth/limite.ts": {
+    "mtime": 1797739420.81387,
+    "seen": 1797831677.7125213,
+    "ast_hash": "7ede54fab965ece0f6d28197a7c8cfc6",
+    "semantic_hash": "7ede54fab965ece0f6d28197a7c8cfc6"
+  },
+  "lib/auth/modulos.ts": {
+    "mtime": 1797831457.593662,
+    "seen": 1797831677.712522,
+    "ast_hash": "4c36a04d00f2abaeea4e223bbaf64f8d",
+    "semantic_hash": "4c36a04d00f2abaeea4e223bbaf64f8d"
+  },
+  "lib/auth/perfil.ts": {
+    "mtime": 1797739420.81387,
+    "seen": 1797831677.7125227,
+    "ast_hash": "6f5347ace119157cc9d387f2ebe8b640",
+    "semantic_hash": "6f5347ace119157cc9d387f2ebe8b640"
+  },
+  "lib/config/operacion.ts": {
+    "mtime": 1797831457.593662,
+    "seen": 1797831677.7125235,
+    "ast_hash": "14d4c8ad07f814e22133bdb5cd77ea17",
+    "semantic_hash": "14d4c8ad07f814e22133bdb5cd77ea17"
+  },
+  "lib/services/admin-reglas.ts": {
+    "mtime": 1797739420.81387,
+    "seen": 1797831677.712524,
+    "ast_hash": "857030cf6a70ae8807080a2c04664c74",
+    "semantic_hash": "857030cf6a70ae8807080a2c04664c74"
+  },
+  "lib/services/admin.service.ts": {
+    "mtime": 1797831457.593662,
+    "seen": 1797831677.712525,
+    "ast_hash": "14eb26ea55658aedcecf70d1c42acd4b",
+    "semantic_hash": "14eb26ea55658aedcecf70d1c42acd4b"
+  },
+  "lib/services/analisis-operativo.service.ts": {
+    "mtime": 1797831457.593662,
+    "seen": 1797831677.7125256,
+    "ast_hash": "bb6442cc94a9813abd6c26133c6f4dae",
+    "semantic_hash": "bb6442cc94a9813abd6c26133c6f4dae"
+  },
+  "lib/services/analisis.service.ts": {
+    "mtime": 1797739420.8140173,
+    "seen": 1797831677.7125263,
+    "ast_hash": "e7f6520efebd7f9e2ea2e4f92a8216a2",
+    "semantic_hash": "e7f6520efebd7f9e2ea2e4f92a8216a2"
+  },
+  "lib/services/auditoria-formato.ts": {
+    "mtime": 1797739420.8140173,
+    "seen": 1797831677.712527,
+    "ast_hash": "c2db12b713cd8828e9736e77c357a448",
+    "semantic_hash": "c2db12b713cd8828e9736e77c357a448"
+  },
+  "lib/services/auditoria.service.ts": {
+    "mtime": 1797739420.8140173,
+    "seen": 1797831677.7125275,
+    "ast_hash": "b60d62e7cc83128eaece6662da4634f4",
+    "semantic_hash": "b60d62e7cc83128eaece6662da4634f4"
+  },
+  "lib/services/base.ts": {
+    "mtime": 1797739420.8140173,
+    "seen": 1797831677.7125287,
+    "ast_hash": "93b4fc8a8f01f1c16dfc34ce487316d1",
+    "semantic_hash": "93b4fc8a8f01f1c16dfc34ce487316d1"
+  },
+  "lib/services/bitacora.service.ts": {
+    "mtime": 1797739420.8140173,
+    "seen": 1797831677.7125292,
+    "ast_hash": "fdecc91ce243a291148069a3f36fc6d2",
+    "semantic_hash": "fdecc91ce243a291148069a3f36fc6d2"
+  },
+  "lib/services/cache.ts": {
+    "mtime": 1797739420.8140173,
+    "seen": 1797831677.71253,
+    "ast_hash": "d59dffa6ddb880eb4a03a1e0c650dd35",
+    "semantic_hash": "d59dffa6ddb880eb4a03a1e0c650dd35"
+  },
+  "lib/services/catalogos-reglas.ts": {
+    "mtime": 1797739420.8140173,
+    "seen": 1797831677.7125306,
+    "ast_hash": "6acc8e8a428f113658556dea623f98e2",
+    "semantic_hash": "6acc8e8a428f113658556dea623f98e2"
+  },
+  "lib/services/catalogos.service.ts": {
+    "mtime": 1797739420.8140173,
+    "seen": 1797831677.7125316,
+    "ast_hash": "a5e4f325675cdd607eaa778ca004a4aa",
+    "semantic_hash": "a5e4f325675cdd607eaa778ca004a4aa"
+  },
+  "lib/services/contexto.ts": {
+    "mtime": 1797831457.593662,
+    "seen": 1797831677.712532,
+    "ast_hash": "a0373d6135bf1b755a02ffc8150ecbe3",
+    "semantic_hash": "a0373d6135bf1b755a02ffc8150ecbe3"
+  },
+  "lib/services/entregas-turno.service.ts": {
+    "mtime": 1797831457.593662,
+    "seen": 1797831677.7125328,
+    "ast_hash": "445ea3eae416cd45509acff01d6e3ecf",
+    "semantic_hash": "445ea3eae416cd45509acff01d6e3ecf"
+  },
+  "lib/services/ficha360.service.ts": {
+    "mtime": 1797739420.8140173,
+    "seen": 1797831677.7125335,
+    "ast_hash": "22b17ae60fe76dfad1fc16e91a5f07d1",
+    "semantic_hash": "22b17ae60fe76dfad1fc16e91a5f07d1"
+  },
+  "lib/services/fichas-flota.service.ts": {
+    "mtime": 1797739420.8140173,
+    "seen": 1797831677.7125342,
+    "ast_hash": "40415c6e5b76e751e718468bbe92c92d",
+    "semantic_hash": "40415c6e5b76e751e718468bbe92c92d"
+  },
+  "lib/services/flota.service.ts": {
+    "mtime": 1797739420.8140173,
+    "seen": 1797831677.7125347,
+    "ast_hash": "bedfddd190f0ecd0c6b6a59cb376d4a3",
+    "semantic_hash": "bedfddd190f0ecd0c6b6a59cb376d4a3"
+  },
+  "lib/services/geocodificacion.service.ts": {
+    "mtime": 1797739420.8140173,
+    "seen": 1797831677.7125356,
+    "ast_hash": "4cda9d1d52ca935956ce379be22d0cde",
+    "semantic_hash": "4cda9d1d52ca935956ce379be22d0cde"
+  },
+  "lib/services/ia/asistente.service.ts": {
+    "mtime": 1797739420.8140173,
+    "seen": 1797831677.7125363,
+    "ast_hash": "fc1b26085d36463d53f5fb7e70833dee",
+    "semantic_hash": "fc1b26085d36463d53f5fb7e70833dee"
+  },
+  "lib/services/ia/contexto-modelo.ts": {
+    "mtime": 1797739420.815627,
+    "seen": 1797831677.712537,
+    "ast_hash": "bd71071cb3a451e57222c9f414c7dde8",
+    "semantic_hash": "bd71071cb3a451e57222c9f414c7dde8"
+  },
+  "lib/services/ia/http.ts": {
+    "mtime": 1797739420.815627,
+    "seen": 1797831677.7125375,
+    "ast_hash": "d7cf97aab40d3dce1e3e5f796ad33e10",
+    "semantic_hash": "d7cf97aab40d3dce1e3e5f796ad33e10"
+  },
+  "lib/services/ia/modelo-ia.ts": {
+    "mtime": 1797739420.815627,
+    "seen": 1797831677.7125385,
+    "ast_hash": "8a7443a7b1fc00a1d022dfa18672db1c",
+    "semantic_hash": "8a7443a7b1fc00a1d022dfa18672db1c"
+  },
+  "lib/services/ia/patrones.service.ts": {
+    "mtime": 1797739420.815627,
+    "seen": 1797831677.7125392,
+    "ast_hash": "f68ba843052896f18c3ae47de689584c",
+    "semantic_hash": "f68ba843052896f18c3ae47de689584c"
+  },
+  "lib/services/incidencias.service.ts": {
+    "mtime": 1797739420.815627,
+    "seen": 1797831677.7125397,
+    "ast_hash": "65d4084fa2560c8dc5e965f227c43e59",
+    "semantic_hash": "65d4084fa2560c8dc5e965f227c43e59"
+  },
+  "lib/services/index.ts": {
+    "mtime": 1797739420.815627,
+    "seen": 1797831677.7125404,
+    "ast_hash": "7010c529f5bbd303e5aa4b3b5684f7f4",
+    "semantic_hash": "7010c529f5bbd303e5aa4b3b5684f7f4"
+  },
+  "lib/services/mapeos.ts": {
+    "mtime": 1797739420.815627,
+    "seen": 1797831677.712541,
+    "ast_hash": "355116cce5ac4351b8d7b959a1cc46bf",
+    "semantic_hash": "355116cce5ac4351b8d7b959a1cc46bf"
+  },
+  "lib/services/material.service.ts": {
+    "mtime": 1797739420.815627,
+    "seen": 1797831677.712542,
+    "ast_hash": "2fa41f35eedf392d27f4cb8a9d16754f",
+    "semantic_hash": "2fa41f35eedf392d27f4cb8a9d16754f"
+  },
+  "lib/services/operadores.service.ts": {
+    "mtime": 1797739420.815627,
+    "seen": 1797831677.7125428,
+    "ast_hash": "7d0661485627c5242c02a5527c98331f",
+    "semantic_hash": "7d0661485627c5242c02a5527c98331f"
+  },
+  "lib/services/reglas.ts": {
+    "mtime": 1797739420.815627,
+    "seen": 1797831677.7125435,
+    "ast_hash": "03263742d2a7a6d2c68bb6e769fc0bd9",
+    "semantic_hash": "03263742d2a7a6d2c68bb6e769fc0bd9"
+  },
+  "lib/services/seguimientos.service.ts": {
+    "mtime": 1797739420.815627,
+    "seen": 1797831677.712544,
+    "ast_hash": "44688a01c70bc686da38f7c7a2014af2",
+    "semantic_hash": "44688a01c70bc686da38f7c7a2014af2"
+  },
+  "lib/services/tablero-bitacoras.service.ts": {
+    "mtime": 1797831457.593662,
+    "seen": 1797831677.7125447,
+    "ast_hash": "3230f85fef4405179607c5558707ce6b",
+    "semantic_hash": "3230f85fef4405179607c5558707ce6b"
+  },
+  "lib/services/telemetria-operador.service.ts": {
+    "mtime": 1797739420.815627,
+    "seen": 1797831677.7125456,
+    "ast_hash": "f961da16647934ea3e79d01255c26e23",
+    "semantic_hash": "f961da16647934ea3e79d01255c26e23"
+  },
+  "lib/services/transferencia-reglas.ts": {
+    "mtime": 1797739420.815627,
+    "seen": 1797831677.7125463,
+    "ast_hash": "7c34efdcf0131b675b7afe00b4e4052b",
+    "semantic_hash": "7c34efdcf0131b675b7afe00b4e4052b"
+  },
+  "lib/services/unidades.service.ts": {
+    "mtime": 1797739420.815627,
+    "seen": 1797831677.712547,
+    "ast_hash": "b62482c9a711e171a5558058d5fb7ce0",
+    "semantic_hash": "b62482c9a711e171a5558058d5fb7ce0"
+  },
+  "lib/services/viajes.service.ts": {
+    "mtime": 1797739420.815627,
+    "seen": 1797831677.7125478,
+    "ast_hash": "f983a5e832f84d4bd9167277c2310d7d",
+    "semantic_hash": "f983a5e832f84d4bd9167277c2310d7d"
+  },
+  "lib/supabase/config.ts": {
+    "mtime": 1797739420.815627,
+    "seen": 1797831677.7125485,
+    "ast_hash": "db2fb0751c8161c23270a39d45828362",
+    "semantic_hash": "db2fb0751c8161c23270a39d45828362"
+  },
+  "lib/supabase/flota.ts": {
+    "mtime": 1797739420.8169878,
+    "seen": 1797831677.7125494,
+    "ast_hash": "11c456c87f600c13dcca51333644d332",
+    "semantic_hash": "11c456c87f600c13dcca51333644d332"
+  },
+  "lib/supabase/modo-sistema.ts": {
+    "mtime": 1797739420.8169878,
+    "seen": 1797831677.71255,
+    "ast_hash": "021595e04eac7617ec9a6d4b78df9dfc",
+    "semantic_hash": "021595e04eac7617ec9a6d4b78df9dfc"
+  },
+  "lib/supabase/navegador.ts": {
+    "mtime": 1797739420.8169878,
+    "seen": 1797831677.7125506,
+    "ast_hash": "76cfd5af7f79e9c0cd57722637363f2f",
+    "semantic_hash": "76cfd5af7f79e9c0cd57722637363f2f"
+  },
+  "lib/supabase/operacion.ts": {
+    "mtime": 1797739420.8169878,
+    "seen": 1797831677.7125514,
+    "ast_hash": "b34764b295f0211605a2d7ff7326d7ad",
+    "semantic_hash": "b34764b295f0211605a2d7ff7326d7ad"
+  },
+  "lib/types/bitacoras.ts": {
+    "mtime": 1797739420.8169878,
+    "seen": 1797831677.7125523,
+    "ast_hash": "f359e497d7711c2dbe0d08b205f2cf30",
+    "semantic_hash": "f359e497d7711c2dbe0d08b205f2cf30"
+  },
+  "lib/types/dominio.ts": {
+    "mtime": 1797739420.8171093,
+    "seen": 1797831677.712553,
+    "ast_hash": "1cd444613921ef1af3288cbd6d1322bb",
+    "semantic_hash": "1cd444613921ef1af3288cbd6d1322bb"
+  },
+  "lib/types/flota.ts": {
+    "mtime": 1797739420.8171093,
+    "seen": 1797831677.7125537,
+    "ast_hash": "1f7affa26625a6c06aee68e2f0c784eb",
+    "semantic_hash": "1f7affa26625a6c06aee68e2f0c784eb"
+  },
+  "lib/types/operacion.ts": {
+    "mtime": 1797739420.8171093,
+    "seen": 1797831677.7125545,
+    "ast_hash": "6963227fad9ec3b2cd168fe44435772b",
+    "semantic_hash": "6963227fad9ec3b2cd168fe44435772b"
+  },
+  "lib/utils/claves.ts": {
+    "mtime": 1797739420.8171093,
+    "seen": 1797831677.7125552,
+    "ast_hash": "c9210a8394f6de99af74838b9d4d74e3",
+    "semantic_hash": "c9210a8394f6de99af74838b9d4d74e3"
+  },
+  "lib/utils/estatus-unidad.ts": {
+    "mtime": 1797739420.8172436,
+    "seen": 1797831677.712556,
+    "ast_hash": "a360916d166272e1b3b3d90d1c950e6a",
+    "semantic_hash": "a360916d166272e1b3b3d90d1c950e6a"
+  },
+  "lib/utils/fechas.ts": {
+    "mtime": 1797739420.8172436,
+    "seen": 1797831677.7125568,
+    "ast_hash": "153e1b4391db9419cee25ea5fc2c0ba3",
+    "semantic_hash": "153e1b4391db9419cee25ea5fc2c0ba3"
+  },
+  "lib/utils/formato.ts": {
+    "mtime": 1797739420.8172436,
+    "seen": 1797831677.7125573,
+    "ast_hash": "e11ce3006d53062083ed5dfab0da4d51",
+    "semantic_hash": "e11ce3006d53062083ed5dfab0da4d51"
+  },
+  "lib/utils/geo-mexico.ts": {
+    "mtime": 1797739420.8172436,
+    "seen": 1797831677.712558,
+    "ast_hash": "726b93284d6ca6408931bc1766b8c525",
+    "semantic_hash": "726b93284d6ca6408931bc1766b8c525"
+  },
+  "lib/utils/geo.ts": {
+    "mtime": 1797739420.8172436,
+    "seen": 1797831677.7125587,
+    "ast_hash": "4fa51e29af96ea210043628b4f5329d6",
+    "semantic_hash": "4fa51e29af96ea210043628b4f5329d6"
+  },
+  "lib/utils/nombres.ts": {
+    "mtime": 1797739420.8172436,
+    "seen": 1797831677.7125597,
+    "ast_hash": "8c97502399166028b887aad0c52fd5ff",
+    "semantic_hash": "8c97502399166028b887aad0c52fd5ff"
+  },
+  "lib/utils/turnos.ts": {
+    "mtime": 1797739420.8172436,
+    "seen": 1797831677.7125602,
+    "ast_hash": "660d8fda05941e78ef8a7c655d03f638",
+    "semantic_hash": "660d8fda05941e78ef8a7c655d03f638"
+  },
+  "next.config.ts": {
+    "mtime": 1797739420.8172436,
+    "seen": 1797831677.712561,
+    "ast_hash": "9ef0956655cee26e6af8e12d53ddd46e",
+    "semantic_hash": "9ef0956655cee26e6af8e12d53ddd46e"
+  },
+  "package.json": {
+    "mtime": 1797739420.8172436,
+    "seen": 1797831677.7125614,
+    "ast_hash": "9574fb8d3e187a0e7a08366b30b3eadb",
+    "semantic_hash": "9574fb8d3e187a0e7a08366b30b3eadb"
+  },
+  "postcss.config.mjs": {
+    "mtime": 1797739420.8172436,
+    "seen": 1797831677.712562,
+    "ast_hash": "ee752f101e41991bf47b5a1f76ffaba0",
+    "semantic_hash": "ee752f101e41991bf47b5a1f76ffaba0"
+  },
+  "proxy.ts": {
+    "mtime": 1797739420.8172436,
+    "seen": 1797831677.712563,
+    "ast_hash": "e326fc466779a0cb5c1917df505082c6",
+    "semantic_hash": "e326fc466779a0cb5c1917df505082c6"
+  },
+  "supabase/administrar_y_reglas_tiempo.sql": {
+    "mtime": 1797739420.8519092,
+    "seen": 1797831677.7125638,
+    "ast_hash": "8e86a6158145c815848ce934c6300e05",
+    "semantic_hash": "8e86a6158145c815848ce934c6300e05"
+  },
+  "supabase/cerrar_seguimiento_incidencias.sql": {
+    "mtime": 1797739420.8553061,
+    "seen": 1797831677.7125642,
+    "ast_hash": "fb20d90f8ccc741bc05e4fcf908950d5",
+    "semantic_hash": "fb20d90f8ccc741bc05e4fcf908950d5"
+  },
+  "supabase/corregir_funciones_perfiles.sql": {
+    "mtime": 1797739420.8553061,
+    "seen": 1797831677.712565,
+    "ast_hash": "f82ed1428ec2c90675fabd2110223d2b",
+    "semantic_hash": "f82ed1428ec2c90675fabd2110223d2b"
+  },
+  "supabase/crear_tabla_viajes.sql": {
+    "mtime": 1797739420.8553061,
+    "seen": 1797831677.7125657,
+    "ast_hash": "e7290a57518fa1c31d324d9f21b3a011",
+    "semantic_hash": "e7290a57518fa1c31d324d9f21b3a011"
+  },
+  "supabase/entregas_turno_dos_turnos.sql": {
+    "mtime": 1797739420.8553061,
+    "seen": 1797831677.7125664,
+    "ast_hash": "ae8e41759f28d44941e6893352f1d4ea",
+    "semantic_hash": "ae8e41759f28d44941e6893352f1d4ea"
+  },
+  "supabase/entregas_turno_proteccion_p1.sql": {
+    "mtime": 1797739420.8553061,
+    "seen": 1797831677.712567,
+    "ast_hash": "4ea34e8749d61f6ae698c110857176e2",
+    "semantic_hash": "4ea34e8749d61f6ae698c110857176e2"
+  },
+  "supabase/ia_analisis_diario.sql": {
+    "mtime": 1797739420.8553061,
+    "seen": 1797831677.7125678,
+    "ast_hash": "bde3ac7c5ff1aa80f6367a9e576a6966",
+    "semantic_hash": "bde3ac7c5ff1aa80f6367a9e576a6966"
+  },
+  "supabase/limpieza_y_migracion_p1.sql": {
+    "mtime": 1797739420.8553061,
+    "seen": 1797831677.7125685,
+    "ast_hash": "537e5609b2c71ecf7018679902be9d69",
+    "semantic_hash": "537e5609b2c71ecf7018679902be9d69"
+  },
+  "supabase/limpieza_y_migracion_p2.sql": {
+    "mtime": 1797739420.8553061,
+    "seen": 1797831677.7125692,
+    "ast_hash": "5731165e2f7d8dcdc4ebccc0c564f38e",
+    "semantic_hash": "5731165e2f7d8dcdc4ebccc0c564f38e"
+  },
+  "supabase/perfiles_areas_incidencias.sql": {
+    "mtime": 1797739420.8553061,
+    "seen": 1797831677.7125702,
+    "ast_hash": "202aa7bb125afd340b8f60e91e8b5bac",
+    "semantic_hash": "202aa7bb125afd340b8f60e91e8b5bac"
+  },
+  "supabase/permisos_service_role_p1.sql": {
+    "mtime": 1797739420.8553061,
+    "seen": 1797831677.712571,
+    "ast_hash": "6b199163c0a60c1996fd7cbe0e13e3a7",
+    "semantic_hash": "6b199163c0a60c1996fd7cbe0e13e3a7"
+  },
+  "supabase/realtime_bitacoras_p1.sql": {
+    "mtime": 1797739420.8553061,
+    "seen": 1797831677.7125716,
+    "ast_hash": "56483b60b148f26f5fe9e829b3160854",
+    "semantic_hash": "56483b60b148f26f5fe9e829b3160854"
+  },
+  "supabase/realtime_centro_control_p1.sql": {
+    "mtime": 1797739420.8553061,
+    "seen": 1797831677.7125723,
+    "ast_hash": "21d1698cbb42661fdd9df90652f93441",
+    "semantic_hash": "21d1698cbb42661fdd9df90652f93441"
+  },
+  "supabase/reglas_transferencia.sql": {
+    "mtime": 1797739420.8553061,
+    "seen": 1797831677.7125728,
+    "ast_hash": "8daa2bd9bab14a756edb6a2619f865f1",
+    "semantic_hash": "8daa2bd9bab14a756edb6a2619f865f1"
+  },
+  "supabase/seguridad_p1.sql": {
+    "mtime": 1797739420.8553061,
+    "seen": 1797831677.7125738,
+    "ast_hash": "d04bbb59b643deee3ca63291366796fd",
+    "semantic_hash": "d04bbb59b643deee3ca63291366796fd"
+  },
+  "supabase/seguridad_p2.sql": {
+    "mtime": 1797739420.8553061,
+    "seen": 1797831677.7125745,
+    "ast_hash": "4c4fc19c7e7aed3962e5cf94b8180b13",
+    "semantic_hash": "4c4fc19c7e7aed3962e5cf94b8180b13"
+  },
+  "supabase/tipos_sin_seguimiento.sql": {
+    "mtime": 1797739420.8553061,
+    "seen": 1797831677.7125752,
+    "ast_hash": "37d9fd2b9c0b977ce852413800ca7fb2",
+    "semantic_hash": "37d9fd2b9c0b977ce852413800ca7fb2"
+  },
+  "tsconfig.json": {
+    "mtime": 1797739420.8553061,
+    "seen": 1797831677.712576,
+    "ast_hash": "eb3353ce3695bb59a4901bd9e8971874",
+    "semantic_hash": "eb3353ce3695bb59a4901bd9e8971874"
+  },
+  "vercel.json": {
+    "mtime": 1797739420.8553061,
+    "seen": 1797831677.7125769,
+    "ast_hash": "b15acdaafca5c26901486c6922434bc5",
+    "semantic_hash": "b15acdaafca5c26901486c6922434bc5"
+  },
+  "AGENTS.md": {
+    "mtime": 1797739420.8087916,
+    "seen": 1797831677.7125773,
+    "ast_hash": "52c86b72e163b3f31eb1ecba5472250d",
+    "semantic_hash": "52c86b72e163b3f31eb1ecba5472250d"
+  },
+  "README.md": {
+    "mtime": 1797739420.8087916,
+    "seen": 1797831677.712579,
+    "ast_hash": "f8358dfc105c87e8350a813ffd4da818",
+    "semantic_hash": "f8358dfc105c87e8350a813ffd4da818"
+  },
+  "docs/PALETA.md": {
+    "mtime": 1797739420.813487,
+    "seen": 1797831677.7125797,
+    "ast_hash": "ceebf4642883059462d5f992f58880fd",
+    "semantic_hash": "ceebf4642883059462d5f992f58880fd"
+  },
+  "public/login/paisaje.svg": {
+    "mtime": 1797739420.8177412,
+    "seen": 1797831677.7125807,
+    "ast_hash": "0de9b53477c4a303ca8300f4d9d93027",
+    "semantic_hash": "0de9b53477c4a303ca8300f4d9d93027"
+  },
+  "referencias/01-centro-control.PNG": {
+    "mtime": 1797739420.819909,
+    "seen": 1797831677.7125812,
+    "ast_hash": "f1f050e80b526b78902c38a3a2d080b9",
+    "semantic_hash": "f1f050e80b526b78902c38a3a2d080b9"
+  },
+  "referencias/02-entrega-turno.png": {
+    "mtime": 1797739420.819909,
+    "seen": 1797831677.7125819,
+    "ast_hash": "21ea893a8f3433a890047cadff1897ff",
+    "semantic_hash": "21ea893a8f3433a890047cadff1897ff"
+  },
+  "referencias/03-bitacoras.png": {
+    "mtime": 1797739420.819909,
+    "seen": 1797831677.7125826,
+    "ast_hash": "432f2d5af256c1d52be9b897c5b75bb6",
+    "semantic_hash": "432f2d5af256c1d52be9b897c5b75bb6"
+  },
+  "referencias/04-ficha360-resumen-revisardatos.PNG": {
+    "mtime": 1797739420.8239093,
+    "seen": 1797831677.7125835,
+    "ast_hash": "e5ee08aff3a6632862673a2a25e2f7d4",
+    "semantic_hash": "e5ee08aff3a6632862673a2a25e2f7d4"
+  },
+  "referencias/04-ficha360-resumen.png": {
+    "mtime": 1797739420.8279092,
+    "seen": 1797831677.7125843,
+    "ast_hash": "158c27ec4b16e7cc0c4ef52230f7bb19",
+    "semantic_hash": "158c27ec4b16e7cc0c4ef52230f7bb19"
+  },
+  "referencias/05-ficha360-bitacora.png": {
+    "mtime": 1797739420.8279092,
+    "seen": 1797831677.7125847,
+    "ast_hash": "6af400e0c102ff44eec21d47bbb2f909",
+    "semantic_hash": "6af400e0c102ff44eec21d47bbb2f909"
+  },
+  "referencias/06-ficha360-incidencias.png": {
+    "mtime": 1797739420.8319092,
+    "seen": 1797831677.7125854,
+    "ast_hash": "70b31e83633f4ab05808879aa9f05680",
+    "semantic_hash": "70b31e83633f4ab05808879aa9f05680"
+  },
+  "referencias/07-ficha360-viajes.png": {
+    "mtime": 1797739420.8319092,
+    "seen": 1797831677.7125862,
+    "ast_hash": "11d833e9e5501c01602e092649686115",
+    "semantic_hash": "11d833e9e5501c01602e092649686115"
+  },
+  "referencias/08-ficha360-evaluacion.png": {
+    "mtime": 1797739420.8319092,
+    "seen": 1797831677.7125874,
+    "ast_hash": "48ef85e47e52f7868f5f103bacab1ead",
+    "semantic_hash": "48ef85e47e52f7868f5f103bacab1ead"
+  },
+  "referencias/09-ficha360-material.png": {
+    "mtime": 1797739420.8359091,
+    "seen": 1797831677.7125878,
+    "ast_hash": "2296fd789b28e8d48285833e00202f45",
+    "semantic_hash": "2296fd789b28e8d48285833e00202f45"
+  },
+  "referencias/10-nueva-incidencia.png": {
+    "mtime": 1797739420.8399093,
+    "seen": 1797831677.7125885,
+    "ast_hash": "98c1013bcf3db0517f8c2384c78e4c24",
+    "semantic_hash": "98c1013bcf3db0517f8c2384c78e4c24"
+  },
+  "referencias/11-incidencias.png": {
+    "mtime": 1797739420.8439093,
+    "seen": 1797831677.7125893,
+    "ast_hash": "9339133e337960f6fc4689a680d8c575",
+    "semantic_hash": "9339133e337960f6fc4689a680d8c575"
+  },
+  "referencias/12-unidades-lista.png": {
+    "mtime": 1797739420.8479092,
+    "seen": 1797831677.71259,
+    "ast_hash": "4a9363bee33a9645c4e7fa8538607a50",
+    "semantic_hash": "4a9363bee33a9645c4e7fa8538607a50"
+  },
+  "referencias/13-unidad-ficha.png": {
+    "mtime": 1797739420.8479092,
+    "seen": 1797831677.7125907,
+    "ast_hash": "5a03a134ecbd5ce21467e69877fc767a",
+    "semantic_hash": "5a03a134ecbd5ce21467e69877fc767a"
+  },
+  "referencias/14-analisis-operativo.png": {
+    "mtime": 1797739420.8519092,
+    "seen": 1797831677.7125914,
+    "ast_hash": "71801a0b53f271ba8c381c03bbaf3359",
+    "semantic_hash": "71801a0b53f271ba8c381c03bbaf3359"
+  }
+}

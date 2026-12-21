@@ -11,3 +11,7 @@ next-env.d.ts
 .DS_Store
 npm-debug.log*
 .vercel
+
+# graphify: caché local y rutas de esta máquina
+graphify-out/cache/
+graphify-out/.graphify_*
