@@ -34,11 +34,11 @@ interface Props {
   textoEnviar: string;
 }
 
-const campo = 'mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 shadow-sm focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20 disabled:bg-slate-100 disabled:text-slate-500';
+const campo = 'mt-1 w-full rounded-lg border border-borde bg-white px-3 py-2 text-sm text-tinta shadow-sm focus:border-marca-500 focus:outline-none focus:ring-2 focus:ring-marca-500/20 disabled:bg-neutro-pildora disabled:text-tinta-suave';
 
 function Campo({ nombre, etiqueta, valor, ...resto }: { nombre: keyof ValoresUnidad; etiqueta: string; valor?: string } & React.InputHTMLAttributes<HTMLInputElement>) {
   return (
-    <label className="block text-sm font-medium text-slate-700">
+    <label className="block text-sm font-medium text-neutro-texto">
       {etiqueta}
       <input name={nombre} defaultValue={valor ?? ''} maxLength={120} className={campo} {...resto} />
     </label>
@@ -63,8 +63,8 @@ export function FormUnidad({
         </p>
       )}
 
-      <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-        <h2 className="mb-4 text-base font-semibold text-slate-900">Datos técnicos</h2>
+      <section className="rounded-tarjeta border border-borde bg-white p-6 shadow-sm">
+        <h2 className="mb-4 text-base font-semibold text-tinta">Datos técnicos</h2>
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           <Campo
             nombre="eco" etiqueta="ECO" valor={valores.eco} required={!ecoBloqueado} disabled={ecoBloqueado}
@@ -77,7 +77,7 @@ export function FormUnidad({
           <Campo nombre="noMotor" etiqueta="No. motor" valor={valores.noMotor} />
           <Campo nombre="placas" etiqueta="Placas" valor={valores.placas} autoCapitalize="characters" />
           <Campo nombre="capacidad" etiqueta="Capacidad" valor={valores.capacidad} placeholder="Ej. 40,000 kg" />
-          <label className="block text-sm font-medium text-slate-700">
+          <label className="block text-sm font-medium text-neutro-texto">
             Estatus
             <select name="estatus" defaultValue={valores.estatus ?? 'Activa'} className={campo}>
               {opcionesEstatus.map((e) => (
@@ -88,9 +88,9 @@ export function FormUnidad({
         </div>
       </section>
 
-      <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-        <h2 className="text-base font-semibold text-slate-900">Documentos</h2>
-        <p className="mb-4 mt-1 text-sm text-slate-500">
+      <section className="rounded-tarjeta border border-borde bg-white p-6 shadow-sm">
+        <h2 className="text-base font-semibold text-tinta">Documentos</h2>
+        <p className="mb-4 mt-1 text-sm text-tinta-suave">
           Pega el enlace donde están los documentos de la unidad (póliza, tarjeta de circulación, etc.).
         </p>
         <div className="grid gap-4 sm:grid-cols-2">
@@ -107,18 +107,18 @@ export function FormUnidad({
 
       <div className="flex justify-end gap-3">
         {onCancelar ? (
-          <button type="button" onClick={onCancelar} className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">
+          <button type="button" onClick={onCancelar} className="rounded-lg border border-borde bg-white px-4 py-2 text-sm font-medium text-neutro-texto hover:bg-superficie-suave">
             Cancelar
           </button>
         ) : (
-          <Link href={cancelarHref ?? '/unidades'} className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">
+          <Link href={cancelarHref ?? '/unidades'} className="rounded-lg border border-borde bg-white px-4 py-2 text-sm font-medium text-neutro-texto hover:bg-superficie-suave">
             Cancelar
           </Link>
         )}
         <button
           type="submit"
           disabled={pendiente}
-          className="rounded-lg bg-blue-600 px-5 py-2 text-sm font-semibold text-white shadow-sm hover:bg-blue-700 disabled:opacity-60"
+          className="rounded-lg bg-marca-500 px-5 py-2 text-sm font-semibold text-white shadow-sm hover:bg-marca-600 disabled:opacity-60"
         >
           {pendiente ? 'Guardando…' : textoEnviar}
         </button>

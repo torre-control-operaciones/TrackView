@@ -44,13 +44,13 @@ export function Modal({
   if (!abierto) return null;
   return (
     <div className="fixed inset-0 z-50 grid place-items-center p-4">
-      <div className="absolute inset-0 bg-tinta/25" onClick={onCerrar} />
+      <div className="absolute inset-0 animate-aparecer bg-tinta/25" onClick={onCerrar} />
       <div
         ref={caja}
         role="dialog"
         aria-modal="true"
         aria-labelledby={idTitulo}
-        className={`relative flex max-h-[calc(100vh-2rem)] w-full ${ancho} flex-col rounded-tarjeta bg-superficie shadow-2xl`}
+        className={`relative flex max-h-[calc(100vh-2rem)] w-full ${ancho} flex-col animate-entrada rounded-tarjeta border border-borde bg-superficie shadow-2xl`}
       >
         <header className="flex items-center justify-between gap-4 px-6 pb-3 pt-5">
           <h2 id={idTitulo} className="text-[22px] font-bold leading-tight">{titulo}</h2>

@@ -82,7 +82,7 @@ export function AsistenteGlobal({ nombre }: { nombre: string }) {
         <section
           role="dialog"
           aria-label="Asistente IA"
-          className="fixed bottom-[5.5rem] right-4 z-50 flex h-[min(620px,calc(100dvh-7.5rem))] w-[min(400px,calc(100vw-2rem))] flex-col overflow-hidden rounded-tarjeta border border-borde bg-superficie shadow-[0_18px_48px_rgba(4,16,32,0.28)] sm:right-5"
+          className="fixed bottom-[5.5rem] right-4 z-50 flex h-[min(620px,calc(100dvh-7.5rem))] w-[min(400px,calc(100vw-2rem))] flex-col animate-entrada overflow-hidden rounded-tarjeta border border-borde bg-superficie shadow-[0_18px_48px_rgba(4,16,32,0.28)] sm:right-5"
         >
           <header className="flex items-center gap-3 bg-gradient-to-r from-lateral-950 to-lateral-activo px-4 py-3 text-white">
             <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-marca-500 shadow-[0_2px_10px_rgba(0,72,240,0.45)]">

@@ -50,7 +50,7 @@ export default async function Incidencias() {
     return (
       <main className="px-4 py-5 lg:px-5">
         <h1 className="text-[30px] font-bold leading-tight tracking-tight">Incidencias</h1>
-        <p className="mt-0.5 text-[16px] text-tinta-suave">Registro, atención y cierre</p>
+        <p className="mt-0.5 text-[15px] text-tinta-suave">Registro, atención y cierre</p>
         <div role="alert" className="mt-6 flex max-w-xl items-start gap-3 rounded-tarjeta border border-critico-borde bg-critico-fondo p-5 text-critico-texto">
           <TriangleAlert className="mt-0.5 size-5 shrink-0" aria-hidden />
           <p>

@@ -53,6 +53,21 @@
   --animate-halo: halo 3.2s ease-in-out infinite;
   --animate-escaneo: escaneo 1.6s ease-in-out infinite;
 
+  /* Entrada de modales, drawers y paneles flotantes (150–200 ms) */
+  --animate-aparecer: aparecer 160ms ease-out;
+  --animate-entrada: entrada 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  --animate-deslizar: deslizar 200ms cubic-bezier(0.2, 0.8, 0.2, 1);
+
+  @keyframes aparecer {
+    from { opacity: 0; }
+  }
+  @keyframes entrada {
+    from { opacity: 0; transform: translateY(6px) scale(0.985); }
+  }
+  @keyframes deslizar {
+    from { opacity: 0.4; transform: translateX(24px); }
+  }
+
   @keyframes halo {
     0%, 100% { box-shadow: 0 0 34px 6px rgb(129 112 255 / 0.55), inset 0 0 26px rgb(170 160 255 / 0.45); }
     50% { box-shadow: 0 0 54px 14px rgb(129 112 255 / 0.75), inset 0 0 34px rgb(190 180 255 / 0.6); }
@@ -69,6 +84,48 @@
   }
   body {
     @apply bg-fondo text-tinta antialiased;
+    /* Cifras de ancho fijo: KPIs, folios, horas y fechas alinean en columna */
+    font-variant-numeric: tabular-nums;
+    scrollbar-color: #c4ccd8 transparent;
+  }
+  * {
+    scrollbar-width: thin;
+  }
+
+  /* Microinteracciones uniformes; las clases transition-* de cada componente prevalecen */
+  :where(a, button, input, select, textarea, summary, [role='tab'], [role='button']) {
+    transition-property: color, background-color, border-color, box-shadow, opacity;
+    transition-duration: 150ms;
+    transition-timing-function: ease-out;
+  }
+  :where(button, [role='button']):disabled,
+  :where(button, [role='button'])[aria-disabled='true'] {
+    cursor: not-allowed;
+  }
+
+  /* Anillo de foco accesible para teclado en todo control interactivo */
+  :where(a, button, input, select, textarea, summary, [tabindex], [role='tab']):focus-visible {
+    outline: 2px solid var(--color-marca-500);
+    outline-offset: 2px;
+  }
+  :where(input, select, textarea):focus-visible {
+    outline-offset: 0;
+  }
+
+  /* Tablas: filas con transición suave en hover/selección */
+  tbody tr {
+    transition: background-color 150ms ease-out;
+  }
+  th {
+    font-weight: 600;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: 1ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 1ms !important;
+    }
   }
 }
 

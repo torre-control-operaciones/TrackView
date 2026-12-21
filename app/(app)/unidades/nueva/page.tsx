@@ -15,10 +15,10 @@ export default async function RegistrarUnidad() {
   return (
     <div className="mx-auto max-w-5xl space-y-6 p-6">
       <div className="flex items-center gap-3">
-        <Link href="/unidades" aria-label="Volver" className="grid h-9 w-9 place-items-center rounded-full bg-white shadow-sm ring-1 ring-slate-200 hover:bg-slate-50">←</Link>
+        <Link href="/unidades" aria-label="Volver" className="grid h-9 w-9 place-items-center rounded-full bg-white shadow-sm ring-1 ring-borde hover:bg-superficie-suave">←</Link>
         <div>
-          <h1 className="text-2xl font-bold text-slate-900">Registrar unidad</h1>
-          <p className="text-sm text-slate-500">Alta de un nuevo tráiler en la flota</p>
+          <h1 className="text-[30px] font-bold leading-tight tracking-tight">Registrar unidad</h1>
+          <p className="text-sm text-tinta-suave">Alta de un nuevo tráiler en la flota</p>
         </div>
       </div>
       <FormUnidad

@@ -88,7 +88,7 @@ export function PanelNuevaIncidencia(props: PropsPanelNuevaIncidencia) {
         aria-modal="true"
         aria-labelledby={idTitulo}
         inert={!abierto}
-        className={`absolute inset-y-0 right-0 flex w-full max-w-[560px] flex-col bg-superficie transition-transform duration-300 ease-out ${
+        className={`absolute inset-y-0 right-0 flex w-full max-w-[560px] flex-col bg-superficie transition-transform duration-200 ease-out ${
           abierto ? 'translate-x-0 shadow-2xl' : 'translate-x-full'
         }`}
       >

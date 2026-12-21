@@ -195,7 +195,7 @@ export function CentroControl({ incidencias, areas, generadoEn, puedeEditar }: P
     <main className="flex min-h-[calc(100vh-3.5rem)] flex-col px-3 pb-3 pt-2.5 sm:px-5 lg:min-h-screen lg:pl-2.5 lg:pr-1">
       {/* Encabezado */}
       <header className="flex flex-wrap items-center gap-x-4 gap-y-2 lg:pl-2.5">
-        <h1 className="text-[28px] font-bold leading-tight tracking-[-0.01em] sm:text-[31px]">Centro de control</h1>
+        <h1 className="text-[30px] font-bold leading-tight tracking-tight">Centro de control</h1>
         <IndicadorVivo estado={conexion} />
       </header>
       <p className="text-[16.5px] leading-snug text-tinta-suave lg:pl-2.5">Operación, incidencias y alertas</p>

@@ -28,13 +28,13 @@ const claveVista = (f: Pick<FilaListadoUnidad, 'eco' | 'tipo'>) => `${f.tipo}:${
 const pareceArchivo = (v: string) => /^https?:\/\//i.test(v) || /[/.]/.test(v);
 
 const ESTILO_VIAJE: Record<string, string> = {
-  'En curso': 'bg-emerald-100 text-emerald-800',
-  Detenido: 'bg-amber-100 text-amber-800'
+  'En curso': 'bg-exito-pildora text-exito-texto',
+  Detenido: 'bg-alerta-pildora text-alerta-texto'
 };
 
 function EtiquetaRemolque({ tipo }: { tipo: string | null }) {
   return (
-    <span className="inline-flex items-center rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-700 ring-1 ring-inset ring-slate-200">
+    <span className="inline-flex items-center rounded-full bg-neutro-pildora px-2.5 py-0.5 text-xs font-semibold text-neutro-texto ring-1 ring-inset ring-borde">
       {tipo ?? 'Remolque'}
     </span>
   );
@@ -76,7 +76,7 @@ function Lightbox({ fotos, inicio, titulo, cerrar }: { fotos: string[]; inicio: 
       aria-modal="true"
       aria-label={`Foto de ${titulo}`}
       onClick={cerrar}
-      className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/90 p-4 sm:p-10"
+      className="fixed inset-0 z-[100] flex animate-aparecer items-center justify-center bg-lateral-950/90 p-4 sm:p-10"
     >
       <button
         type="button"
@@ -122,15 +122,15 @@ function ModalEditar({
       aria-modal="true"
       aria-labelledby="titulo-editar-unidad"
       onClick={cerrar}
-      className="fixed inset-0 z-[90] overflow-y-auto bg-slate-900/50 p-4 sm:p-8"
+      className="fixed inset-0 z-[90] animate-aparecer overflow-y-auto bg-lateral-950/50 p-4 sm:p-8"
     >
-      <div onClick={(e) => e.stopPropagation()} className="mx-auto max-w-4xl rounded-2xl bg-slate-50 p-5 shadow-2xl sm:p-6">
+      <div onClick={(e) => e.stopPropagation()} className="mx-auto max-w-4xl animate-entrada rounded-tarjeta border border-borde bg-superficie-suave p-5 shadow-2xl sm:p-6">
         <div className="mb-4 flex items-start justify-between gap-3">
           <div>
-            <h2 id="titulo-editar-unidad" className="text-xl font-bold text-slate-900">Editar unidad {vista.eco}</h2>
-            <p className="text-sm text-slate-500">Los cambios quedan registrados en auditoría</p>
+            <h2 id="titulo-editar-unidad" className="text-xl font-bold text-tinta">Editar unidad {vista.eco}</h2>
+            <p className="text-sm text-tinta-suave">Los cambios quedan registrados en auditoría</p>
           </div>
-          <button type="button" onClick={cerrar} aria-label="Cerrar" className="grid h-9 w-9 place-items-center rounded-full text-slate-500 hover:bg-slate-200">✕</button>
+          <button type="button" onClick={cerrar} aria-label="Cerrar" className="grid h-9 w-9 place-items-center rounded-full text-tinta-suave hover:bg-neutro-pildora">✕</button>
         </div>
         <FormUnidad
           accion={editarUnidadAccion.bind(null, vista.eco)}
@@ -254,10 +254,10 @@ export function ListadoUnidades({
 
   return (
     <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px] xl:grid-cols-[minmax(0,1fr)_380px]">
-      <section className="min-w-0 self-start overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+      <section className="min-w-0 self-start overflow-hidden rounded-tarjeta border border-borde bg-white shadow-sm">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
-            <thead className="border-b border-slate-200 bg-slate-50 text-slate-600">
+            <thead className="border-b border-borde bg-superficie-suave text-tinta-suave">
               <tr>
                 <th scope="col" className="px-4 py-3 font-semibold">ECO / Tipo</th>
                 <th scope="col" className="px-4 py-3 font-semibold">Marca / Modelo</th>
@@ -266,7 +266,7 @@ export function ListadoUnidades({
                 <th scope="col" className="px-4 py-3 font-semibold">Estado</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-borde">
               {unidades.map((u) => {
                 const activa = seleccion?.id === u.id;
                 return (
@@ -278,15 +278,15 @@ export function ListadoUnidades({
                     onKeyDown={(e) => {
                       if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); seleccionar(u.id); }
                     }}
-                    className={`cursor-pointer outline-none focus-visible:bg-blue-50 ${activa ? 'bg-blue-50' : 'hover:bg-blue-50/50'}`}
+                    className={`cursor-pointer outline-none focus-visible:bg-marca-50 ${activa ? 'bg-marca-50' : 'hover:bg-marca-50/60'}`}
                   >
-                    <td className="whitespace-nowrap px-4 py-3 text-slate-700">
-                      <span className="font-bold text-slate-900">{u.eco}</span>
+                    <td className="whitespace-nowrap px-4 py-3 text-neutro-texto">
+                      <span className="font-bold text-tinta">{u.eco}</span>
                       {' · '}{u.tipo === 'remolque' ? 'Remolque' : 'Tracto'}
                     </td>
-                    <td className="px-4 py-3 text-slate-700">{[u.marca, u.modelo].filter(Boolean).join(' ') || '—'}</td>
-                    <td className="px-4 py-3 text-slate-700">{u.placas ?? '—'}</td>
-                    <td className="px-4 py-3 text-slate-700">{u.proveedor ?? '—'}</td>
+                    <td className="px-4 py-3 text-neutro-texto">{[u.marca, u.modelo].filter(Boolean).join(' ') || '—'}</td>
+                    <td className="px-4 py-3 text-neutro-texto">{u.placas ?? '—'}</td>
+                    <td className="px-4 py-3 text-neutro-texto">{u.proveedor ?? '—'}</td>
                     <td className="px-4 py-3">
                       {u.tipo === 'remolque' ? <EtiquetaRemolque tipo={u.tipoRemolque} /> : <EstatusBadge estatus={u.estatus} />}
                     </td>
@@ -295,7 +295,7 @@ export function ListadoUnidades({
               })}
               {!unidades.length && (
                 <tr>
-                  <td colSpan={5} className="px-4 py-12 text-center text-slate-500">
+                  <td colSpan={5} className="px-4 py-12 text-center text-tinta-suave">
                     No hay tractos ni remolques que coincidan con los filtros.
                   </td>
                 </tr>
@@ -310,15 +310,15 @@ export function ListadoUnidades({
       <aside
         ref={panelRef}
         aria-label="Detalle de la unidad o remolque"
-        className="scroll-mt-16 self-start rounded-2xl border border-slate-200 bg-white p-5 shadow-sm lg:sticky lg:top-4"
+        className="scroll-mt-16 self-start rounded-tarjeta border border-borde bg-white p-5 shadow-sm lg:sticky lg:top-4"
       >
         {!seleccion ? (
-          <p className="py-10 text-center text-sm text-slate-500">Selecciona una unidad para ver su información.</p>
+          <p className="py-10 text-center text-sm text-tinta-suave">Selecciona una unidad para ver su información.</p>
         ) : (
           <>
             <div className="flex items-center justify-between gap-2">
               <div className="flex min-w-0 flex-wrap items-center gap-2">
-                <h2 className="truncate text-2xl font-bold tracking-tight text-slate-900">{titulo}</h2>
+                <h2 className="truncate text-2xl font-bold tracking-tight text-tinta">{titulo}</h2>
                 {esRemolque ? <EtiquetaRemolque tipo={seleccion.tipoRemolque} /> : <EstatusBadge estatus={v?.datos.estatus ?? seleccion.estatus} />}
               </div>
               {puedeEditar && !esRemolque && (
@@ -326,7 +326,7 @@ export function ListadoUnidades({
                   type="button"
                   disabled={!v}
                   onClick={() => setEditando(true)}
-                  className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 shadow-sm hover:bg-slate-50 disabled:opacity-50"
+                  className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-borde bg-white px-2.5 py-1 text-xs font-semibold text-neutro-texto shadow-sm hover:bg-superficie-suave disabled:opacity-50"
                 >
                   <span aria-hidden>✎</span> Editar
                 </button>
@@ -334,7 +334,7 @@ export function ListadoUnidades({
             </div>
 
             {/* Foto principal: clic para ampliar */}
-            <div className="relative mt-4 aspect-[16/10] w-full overflow-hidden rounded-xl border border-slate-200 bg-slate-50">
+            <div className="relative mt-4 aspect-[16/10] w-full overflow-hidden rounded-lg border border-borde bg-superficie-suave">
               {fotos[0] ? (
                 <button
                   type="button"
@@ -351,7 +351,7 @@ export function ListadoUnidades({
                   )}
                 </button>
               ) : (
-                <div className={`flex h-full flex-col items-center justify-center text-slate-500 ${cargando ? 'animate-pulse' : ''}`}>
+                <div className={`flex h-full flex-col items-center justify-center text-tinta-suave ${cargando ? 'animate-pulse' : ''}`}>
                   <svg aria-hidden viewBox="0 0 24 24" className="mb-2 h-10 w-10" fill="none" stroke="currentColor" strokeWidth="1.5">
                     <path d="M3 16V7a1 1 0 0 1 1-1h10v10M14 9h4l3 3v4h-7M6 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4Zm11 0a2 2 0 1 0 0-4 2 2 0 0 0 0 4Z" />
                   </svg>
@@ -370,70 +370,70 @@ export function ListadoUnidades({
                   limiteMb={LIMITE_FOTO_MB}
                   onSubido={recargar}
                   className="absolute bottom-2 right-2 flex flex-col items-end"
-                  claseBoton="rounded-lg bg-white/90 px-2.5 py-1 text-xs font-semibold text-slate-800 shadow-sm ring-1 ring-slate-200 backdrop-blur hover:bg-white disabled:opacity-60"
+                  claseBoton="rounded-lg bg-white/90 px-2.5 py-1 text-xs font-semibold text-tinta shadow-sm ring-1 ring-borde backdrop-blur hover:bg-white disabled:opacity-60"
                 />
               )}
             </div>
 
             {!esRemolque && (
               <div className="mt-4 flex items-start gap-3 text-sm">
-                <svg aria-hidden viewBox="0 0 20 20" className="mt-0.5 h-5 w-5 shrink-0 text-slate-500" fill="none" stroke="currentColor" strokeWidth="1.6">
+                <svg aria-hidden viewBox="0 0 20 20" className="mt-0.5 h-5 w-5 shrink-0 text-tinta-suave" fill="none" stroke="currentColor" strokeWidth="1.6">
                   <circle cx="10" cy="6.5" r="3.5" /><path d="M3.5 17.5a6.5 6.5 0 0 1 13 0" strokeLinecap="round" />
                 </svg>
                 <div>
-                  <p className="font-semibold text-slate-900">Operador asignado:</p>
-                  <p className="text-slate-700">{v ? v.operador ?? 'Sin operador asignado' : cargando ? 'Cargando…' : '—'}</p>
+                  <p className="font-semibold text-tinta">Operador asignado:</p>
+                  <p className="text-neutro-texto">{v ? v.operador ?? 'Sin operador asignado' : cargando ? 'Cargando…' : '—'}</p>
                 </div>
               </div>
             )}
 
-            <dl className="mt-4 grid grid-cols-[auto_1fr] gap-x-5 gap-y-1.5 border-t border-slate-100 pt-4 text-sm">
+            <dl className="mt-4 grid grid-cols-[auto_1fr] gap-x-5 gap-y-1.5 border-t border-borde pt-4 text-sm">
               {datos.map(([k, valor]) => (
                 <div key={k} className="contents">
-                  <dt className="text-slate-500">{k}:</dt>
-                  <dd className={`break-words font-medium text-slate-900 ${!v && cargando && valor === undefined ? 'animate-pulse text-slate-400' : ''}`}>
+                  <dt className="text-tinta-suave">{k}:</dt>
+                  <dd className={`break-words font-medium text-tinta ${!v && cargando && valor === undefined ? 'animate-pulse text-tinta-suave/70' : ''}`}>
                     {valor || (!v && cargando ? '…' : '—')}
                   </dd>
                 </div>
               ))}
             </dl>
 
-            <div className="mt-4 flex items-center justify-between gap-3 border-t border-slate-100 pt-3">
-              <span className="flex min-w-0 items-center gap-2 text-sm text-slate-800">
-                <svg aria-hidden viewBox="0 0 20 20" className="h-4 w-4 shrink-0 text-slate-500" fill="none" stroke="currentColor" strokeWidth="1.6">
+            <div className="mt-4 flex items-center justify-between gap-3 border-t border-borde pt-3">
+              <span className="flex min-w-0 items-center gap-2 text-sm text-tinta">
+                <svg aria-hidden viewBox="0 0 20 20" className="h-4 w-4 shrink-0 text-tinta-suave" fill="none" stroke="currentColor" strokeWidth="1.6">
                   <path d="M6 2.5h5.5L15 6v11.5H6a1 1 0 0 1-1-1v-13a1 1 0 0 1 1-1ZM11 2.5V6.5h4M8 10h5M8 13h5" strokeLinejoin="round" strokeLinecap="round" />
                 </svg>
                 <span className="truncate">Documentos {esRemolque ? 'del remolque' : 'de la unidad'}</span>
               </span>
               {v?.enlaceDocumentos ? (
-                <a href={v.enlaceDocumentos} target="_blank" rel="noopener noreferrer" className="shrink-0 text-sm font-semibold text-blue-700 hover:underline">
+                <a href={v.enlaceDocumentos} target="_blank" rel="noopener noreferrer" className="shrink-0 text-sm font-semibold text-marca-600 hover:underline">
                   Ver documentos ↗
                 </a>
               ) : (
-                <span className="shrink-0 text-xs text-slate-500">{cargando && !v ? 'Cargando…' : 'Sin enlace registrado'}</span>
+                <span className="shrink-0 text-xs text-tinta-suave">{cargando && !v ? 'Cargando…' : 'Sin enlace registrado'}</span>
               )}
             </div>
 
             {/* Viaje vinculado */}
-            <div className="-mx-5 -mb-5 mt-4 flex items-start gap-3 rounded-b-2xl border-t border-slate-100 bg-slate-50 px-5 py-3 text-sm">
-              <svg aria-hidden viewBox="0 0 20 20" className="mt-0.5 h-4 w-4 shrink-0 text-slate-500" fill="none" stroke="currentColor" strokeWidth="1.6">
+            <div className="-mx-5 -mb-5 mt-4 flex items-start gap-3 rounded-b-2xl border-t border-borde bg-superficie-suave px-5 py-3 text-sm">
+              <svg aria-hidden viewBox="0 0 20 20" className="mt-0.5 h-4 w-4 shrink-0 text-tinta-suave" fill="none" stroke="currentColor" strokeWidth="1.6">
                 <circle cx="5" cy="5" r="2" /><circle cx="15" cy="15" r="2" /><path d="M5 7v3a3 3 0 0 0 3 3h5" strokeLinecap="round" />
               </svg>
               {v?.viaje ? (
                 <div className="min-w-0">
                   <p className="flex flex-wrap items-center gap-2">
-                    <span className="text-slate-500">Viaje actual:</span>
-                    <b className="text-slate-900">{v.viaje.codigo}</b>
-                    <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${ESTILO_VIAJE[v.viaje.estatus] ?? 'bg-slate-100 text-slate-700'}`}>
+                    <span className="text-tinta-suave">Viaje actual:</span>
+                    <b className="text-tinta">{v.viaje.codigo}</b>
+                    <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${ESTILO_VIAJE[v.viaje.estatus] ?? 'bg-neutro-pildora text-neutro-texto'}`}>
                       {v.viaje.estatus}
                     </span>
                   </p>
                   {(v.viaje.origen || v.viaje.destino) && (
-                    <p className="truncate text-xs text-slate-500">{v.viaje.origen ?? '—'} → {v.viaje.destino ?? '—'}</p>
+                    <p className="truncate text-xs text-tinta-suave">{v.viaje.origen ?? '—'} → {v.viaje.destino ?? '—'}</p>
                   )}
                 </div>
               ) : (
-                <p className="text-slate-500">{cargando && !v ? 'Cargando viaje…' : 'Sin viaje en curso'}</p>
+                <p className="text-tinta-suave">{cargando && !v ? 'Cargando viaje…' : 'Sin viaje en curso'}</p>
               )}
             </div>
           </>

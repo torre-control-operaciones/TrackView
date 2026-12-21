@@ -1,10 +1,10 @@
 import { categoriaEstatus } from '@/lib/utils/estatus-unidad';
 
 const ESTILOS = {
-  activa: 'bg-emerald-100 text-emerald-800 ring-emerald-200',
-  mantenimiento: 'bg-amber-100 text-amber-800 ring-amber-200',
-  fuera: 'bg-rose-100 text-rose-800 ring-rose-200',
-  otro: 'bg-slate-100 text-slate-700 ring-slate-200'
+  activa: 'bg-exito-pildora text-exito-texto ring-exito-borde',
+  mantenimiento: 'bg-alerta-pildora text-alerta-texto ring-alerta-borde',
+  fuera: 'bg-critico-fondo text-critico-texto ring-critico-borde',
+  otro: 'bg-neutro-pildora text-neutro-texto ring-borde'
 } as const;
 
 export function EstatusBadge({ estatus }: { estatus: string | null }) {

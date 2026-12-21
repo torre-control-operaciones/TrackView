@@ -173,7 +173,7 @@ export function ModuloIncidencias({ incidencias, catalogos, areas, generadoEn, p
           {/* Encabezado (el registro de incidencias se hace desde Bitácoras y Ficha 360) */}
           <header>
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-              <h1 className="text-[30px] font-bold leading-tight tracking-[-0.01em] sm:text-[32px]">Incidencias</h1>
+              <h1 className="text-[30px] font-bold leading-tight tracking-tight">Incidencias</h1>
               <IndicadorVivo estado={conexion} />
             </div>
             <p className="text-[16.5px] leading-snug text-tinta-suave">Registro, atención y cierre</p>

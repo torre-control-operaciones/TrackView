@@ -159,14 +159,14 @@ export function PanelSeguimiento({ incidencia, puedeEditar, versionDatos, alCerr
 
   return createPortal(
     <div className="fixed inset-0 z-50 flex justify-end">
-      <div className="absolute inset-0 bg-tinta/40" onClick={alCerrar} aria-hidden />
+      <div className="absolute inset-0 animate-aparecer bg-tinta/40" onClick={alCerrar} aria-hidden />
       <div
         ref={dialogoRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby="titulo-seguimiento"
         tabIndex={-1}
-        className="relative flex h-full w-full max-w-[460px] flex-col bg-superficie shadow-2xl outline-none"
+        className="relative flex h-full w-full max-w-[460px] animate-deslizar flex-col bg-superficie shadow-2xl outline-none"
       >
         <header className="flex items-start gap-3 border-b border-borde px-5 py-4">
           <div className="min-w-0 flex-1">

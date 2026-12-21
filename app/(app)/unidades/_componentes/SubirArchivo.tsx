@@ -69,14 +69,14 @@ export function SubirArchivo({ eco, clase, tipo, etiqueta, accept, limiteMb, cla
         type="button"
         disabled={subiendo}
         onClick={() => input.current?.click()}
-        className={claseBoton ?? 'inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-60'}
+        className={claseBoton ?? 'inline-flex items-center gap-1.5 rounded-lg border border-borde bg-white px-3 py-1.5 text-sm font-medium text-neutro-texto hover:bg-superficie-suave disabled:opacity-60'}
       >
         {!claseBoton && <svg aria-hidden viewBox="0 0 20 20" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.8">
           <path d="M10 13V3m0 0L6 7m4-4 4 4M3 13v3a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-3" strokeLinecap="round" strokeLinejoin="round" />
         </svg>}
         {subiendo ? 'Subiendo…' : etiqueta}
       </button>
-      {error && <p role="alert" className="mt-1 rounded bg-white/95 px-1.5 py-0.5 text-xs text-rose-700">{error}</p>}
+      {error && <p role="alert" className="mt-1 rounded bg-white/95 px-1.5 py-0.5 text-xs text-critico-texto">{error}</p>}
     </div>
   );
 }
