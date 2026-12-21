@@ -81,24 +81,6 @@ export function TablaBitacoras({ tablero, catalogos }: { tablero: TableroBitacor
       <header className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <h1 className="text-[30px] font-bold leading-tight tracking-tight">Bitácoras</h1>
         <IndicadorVivo estado={conexion} />
-        {puedeEditar && (
-          <div className="ml-auto flex flex-wrap gap-2">
-            <button
-              type="button"
-              onClick={() => setModalOperadores('importar')}
-              className="inline-flex h-10 items-center gap-1.5 rounded-lg border border-borde bg-superficie px-4 text-sm font-semibold text-marca-500 hover:border-marca-500"
-            >
-              <Upload className="size-4" aria-hidden /> Importar CSV / Excel
-            </button>
-            <button
-              type="button"
-              onClick={() => setModalOperadores('nuevo')}
-              className="inline-flex h-10 items-center gap-1.5 rounded-lg bg-marca-500 px-4 text-sm font-semibold text-white hover:bg-marca-600"
-            >
-              <Plus className="size-4" aria-hidden /> Nuevo operador
-            </button>
-          </div>
-        )}
       </header>
       <p className="mt-0.5 text-[16px] text-tinta-suave">Seguimiento por operador</p>
 
@@ -141,6 +123,24 @@ export function TablaBitacoras({ tablero, catalogos }: { tablero: TableroBitacor
             ? `${filtradas.length} operadores`
             : `${filtradas.length} de ${tablero.filas.length} operadores`}
         </p>
+        {puedeEditar && (
+          <div className="ml-auto flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => setModalOperadores('importar')}
+              className="inline-flex h-10 items-center gap-1.5 rounded-lg border border-borde bg-superficie px-4 text-sm font-semibold text-marca-500 hover:border-marca-500"
+            >
+              <Upload className="size-4" aria-hidden /> Importar CSV / Excel
+            </button>
+            <button
+              type="button"
+              onClick={() => setModalOperadores('nuevo')}
+              className="inline-flex h-10 items-center gap-1.5 rounded-lg bg-marca-500 px-4 text-sm font-semibold text-white hover:bg-marca-600"
+            >
+              <Plus className="size-4" aria-hidden /> Nuevo operador
+            </button>
+          </div>
+        )}
       </div>
 
       {/* Tabla */}
