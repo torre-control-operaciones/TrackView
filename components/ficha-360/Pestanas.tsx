@@ -537,7 +537,7 @@ export function PestanaIncidencias({
                   <td className="whitespace-nowrap px-4 pb-1.5 pt-3">{fechaIncidencia(i.fecha, i.hora, i.creadoEn)}</td>
                   <td className="px-4 pb-1.5 pt-3"><Pildora tono={tonoPrioridad(i.prioridad)}>{i.prioridad}</Pildora></td>
                   <td className="px-4 pb-1.5 pt-3"><Pildora tono={tonoEstadoIncidencia(i.estadoVisual)}>{i.estadoVisual}</Pildora></td>
-                  <td className="whitespace-nowrap px-4 pb-1.5 pt-3"><PildoraAlerta estatus={i.estatus} alerta={i.alerta} /></td>
+                  <td className="whitespace-nowrap px-4 pb-1.5 pt-3"><PildoraAlerta estatus={i.estatus} alerta={i.alerta} soloRegistro={i.soloRegistro} /></td>
                   <td className="whitespace-nowrap px-4 pb-1.5 pt-3 text-right">
                     {abierta && puedeEditar && (
                       <button type="button" onClick={() => onSeguimiento(i)} className={claseBotonFila}>Registrar seguimiento</button>

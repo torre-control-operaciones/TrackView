@@ -125,7 +125,7 @@ export function Pildora({ tono, children }: { tono: TonoPildora; children: React
 }
 
 export const tonoEstadoIncidencia = (e: EstadoVisualIncidencia): TonoPildora =>
-  e === 'Cerrada' ? 'exito' : e === 'Cancelada' ? 'neutro' : e === 'Por atender' ? 'critico' : 'alerta';
+  e === 'Cerrada' ? 'exito' : e === 'Cancelada' || e === 'Solo registro' ? 'neutro' : e === 'Por atender' ? 'critico' : 'alerta';
 
 export const tonoPrioridad = (p: Prioridad): TonoPildora =>
   p === 'Crítica' ? 'critico' : p === 'Alta' ? 'alerta' : p === 'Media' ? 'alerta' : 'neutro';

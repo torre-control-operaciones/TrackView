@@ -57,7 +57,10 @@ export async function cruzarIncidencias(lista: Incidencia[], ahora = new Date())
     const regla = tipos.reglaArea.get(claveTipo(base.tipo));
     // La meta aplica al área destino de la regla (o a cualquier área si la regla no fija una).
     const meta = regla && (!regla.area || mismaArea(regla.area, base.areaEscalamiento)) ? regla.meta : null;
-    const i = { ...base, soloRegistro: tipos.soloRegistro.has(claveTipo(base.tipo)), metaRespuestaAreaMin: meta };
+    const soloRegistro = tipos.soloRegistro.has(claveTipo(base.tipo));
+    // Solo registro: evento informativo ya finalizado aunque la fila siga "abierta" (registros previos al cambio).
+    const finalizar = soloRegistro && base.estatus === 'abierta' ? { estatus: 'cerrada' as const, proximoSeguimiento: null } : {};
+    const i = { ...base, ...finalizar, soloRegistro, metaRespuestaAreaMin: meta };
     return {
       ...i,
       estadoVisual: estadoVisual(i),
@@ -223,9 +226,11 @@ export async function crearIncidencia(datos: NuevaIncidencia): Promise<Incidenci
   if (!claveEmpleado(datos.noEmpleado)) throw new ErrorServicio('DATOS_INVALIDOS', 'El número de empleado es obligatorio.');
 
   const operador = (await cargarIndiceOperadores()).porClave.get(claveEmpleado(datos.noEmpleado));
-  const estatus = datos.estatus ?? 'abierta';
-  // Reglas de transferencia: el tipo se asigna solo a su área destino y arranca el cronómetro del área.
   const tipoCatalogo = await buscarTipoIncidencia(datos.tipo);
+  // Tipo "Sin seguimiento (solo registro)": se registra ya finalizada (nunca Por atender / En seguimiento).
+  const estatus = tipoCatalogo && esSinSeguimiento(tipoCatalogo.tiempoSeguimientoMinutos)
+    ? 'cerrada' : datos.estatus ?? 'abierta';
+  // Reglas de transferencia: el tipo se asigna solo a su área destino y arranca el cronómetro del área.
   const transferir = estatus === 'abierta' && !datos.areaEscalamiento?.trim()
     && !!tipoCatalogo?.transferenciaAutomatica && !!tipoCatalogo.areaTransferenciaAuto;
   const ahora = new Date().toISOString();

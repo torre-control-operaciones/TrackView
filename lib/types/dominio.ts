@@ -10,7 +10,7 @@ import type {
 export type EstatusIncidencia = 'abierta' | 'cerrada' | 'cancelada';
 
 /** Estado mostrado en tablas (columna "Estado" de las referencias). */
-export type EstadoVisualIncidencia = 'Por atender' | 'En seguimiento' | 'Cerrada' | 'Cancelada';
+export type EstadoVisualIncidencia = 'Por atender' | 'En seguimiento' | 'Solo registro' | 'Cerrada' | 'Cancelada';
 
 /** solo_registro: el tipo de incidencia no tiene tiempo de seguimiento (sin SLA); nunca vence. */
 export type TipoAlerta = 'vencido' | 'por_vencer' | 'critica_sin_area' | 'en_plazo' | 'solo_registro';

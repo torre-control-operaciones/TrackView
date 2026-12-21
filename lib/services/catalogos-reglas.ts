@@ -51,9 +51,11 @@ export function esSinSeguimiento(minutos: number | null | undefined): boolean {
   return minutos === MINUTOS_SIN_SEGUIMIENTO;
 }
 
-/** Valor de la columna -> minutos válidos (0 = sin seguimiento; 60 si falta o no es válido). */
+/** Valor de la columna -> minutos válidos (0 o null = sin seguimiento; 60 si falta o no es válido). */
 export function minutosRegla(v: unknown): number {
-  if (v === null || v === undefined || v === '') return MINUTOS_SEGUIMIENTO_POR_DEFECTO;
+  // null explícito en la columna = sin seguimiento; columna ausente (SQL sin ejecutar) = 60.
+  if (v === null) return MINUTOS_SIN_SEGUIMIENTO;
+  if (v === undefined || v === '') return MINUTOS_SEGUIMIENTO_POR_DEFECTO;
   const n = Math.round(Number(v));
   if (n === MINUTOS_SIN_SEGUIMIENTO) return MINUTOS_SIN_SEGUIMIENTO;
   return Number.isFinite(n) && n >= 1 && n <= MINUTOS_SEGUIMIENTO_MAXIMO ? n : MINUTOS_SEGUIMIENTO_POR_DEFECTO;

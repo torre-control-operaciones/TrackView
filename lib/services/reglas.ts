@@ -42,7 +42,10 @@ export function textoSinPendiente(estatus: EstatusIncidencia): string {
   return estatus === 'cancelada' ? 'Cancelada / Sin pendiente' : 'Cerrada / Sin pendiente';
 }
 
-export function estadoVisual(i: Pick<Incidencia, 'estatus' | 'ultimoSeguimientoFecha'>): EstadoVisualIncidencia {
+export function estadoVisual(
+  i: Pick<Incidencia, 'estatus' | 'ultimoSeguimientoFecha'> & Partial<Pick<Incidencia, 'soloRegistro'>>
+): EstadoVisualIncidencia {
+  if (i.soloRegistro && i.estatus !== 'cancelada') return 'Solo registro';
   if (i.estatus === 'cerrada') return 'Cerrada';
   if (i.estatus === 'cancelada') return 'Cancelada';
   return i.ultimoSeguimientoFecha ? 'En seguimiento' : 'Por atender';
