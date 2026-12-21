@@ -2,7 +2,7 @@
 
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
-import { CheckCircle2, ChevronDown, History, Plus, Search } from 'lucide-react';
+import { CheckCircle2, ChevronDown, History, Plus, Search, Upload } from 'lucide-react';
 import {
   ESTADOS_BITACORA, coincideOperador, normalizarBusqueda, type CatalogosNuevaIncidencia, type EstadoBitacora, type FilaBitacora,
   type OperadorIncidencia, type TableroBitacoras
@@ -13,6 +13,7 @@ import type { IncidenciaCentro } from '@/components/centro-control/tipos';
 import { IndicadorVivo, useTiempoReal } from '@/components/tiempo-real/TiempoReal';
 import { usePermisos } from '@/components/layout/SesionCliente';
 import { formatearNombreOperador } from '@/lib/utils/nombres';
+import { ModalOperadores, type PestanaOperadores } from './ModalOperadores';
 
 /** Cambios que alteran KPIs, estados, unidades o viajes de la tabla. */
 const TABLAS_TIEMPO_REAL = ['INCIDENCIAS', 'SEGUIMIENTOS', 'bitacora_eventos', 'viajes'] as const;
@@ -28,6 +29,7 @@ export function TablaBitacoras({ tablero, catalogos }: { tablero: TableroBitacor
   const [operadorForm, setOperadorForm] = useState<OperadorIncidencia | null>(null);
   const [formAbierto, setFormAbierto] = useState(false);
   const [aviso, setAviso] = useState<string | null>(null);
+  const [modalOperadores, setModalOperadores] = useState<PestanaOperadores | null>(null);
   // Panel "Ver seguimiento": operador + incidencia elegida (null = la prioritaria).
   const [seguimiento, setSeguimiento] = useState<{ noEmpleado: string; idIncidencia: string | null } | null>(null);
   const [versionDatos, setVersionDatos] = useState(0);
@@ -79,6 +81,24 @@ export function TablaBitacoras({ tablero, catalogos }: { tablero: TableroBitacor
       <header className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <h1 className="text-[30px] font-bold leading-tight tracking-tight">Bitácoras</h1>
         <IndicadorVivo estado={conexion} />
+        {puedeEditar && (
+          <div className="ml-auto flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => setModalOperadores('importar')}
+              className="inline-flex h-10 items-center gap-1.5 rounded-lg border border-borde bg-superficie px-4 text-sm font-semibold text-marca-500 hover:border-marca-500"
+            >
+              <Upload className="size-4" aria-hidden /> Importar CSV / Excel
+            </button>
+            <button
+              type="button"
+              onClick={() => setModalOperadores('nuevo')}
+              className="inline-flex h-10 items-center gap-1.5 rounded-lg bg-marca-500 px-4 text-sm font-semibold text-white hover:bg-marca-600"
+            >
+              <Plus className="size-4" aria-hidden /> Nuevo operador
+            </button>
+          </div>
+        )}
       </header>
       <p className="mt-0.5 text-[16px] text-tinta-suave">Seguimiento por operador</p>
 
@@ -143,19 +163,21 @@ export function TablaBitacoras({ tablero, catalogos }: { tablero: TableroBitacor
               const enSeguimiento = !!incidenciaSeguimiento && seguimiento?.noEmpleado === f.noEmpleado;
               return (
                 <tr
-                  key={f.noEmpleado}
+                  key={f.noEmpleado || `sin-numero:${f.nombre}`}
                   className={`group border-b border-borde-suave last:border-0 ${seleccionada || enSeguimiento ? 'bg-marca-50' : 'hover:bg-marca-50/60'}`}
                 >
                   <td className="whitespace-nowrap px-4 py-3 font-semibold tabular-nums" title={`No. de empleado ${f.noEmpleado}`}>
-                    {f.etiqueta}
+                    {f.etiqueta || <Vacio />}
                   </td>
                   <td className="px-3 py-3">
-                    <Link
+                    {!f.noEmpleado ? (
+                      <span className="font-semibold text-tinta">{formatearNombreOperador(f.nombre) ?? 'Sin nombre'}</span>
+                    ) : <Link
                       href={rutaFicha360(f.noEmpleado)}
                       className="font-semibold text-tinta decoration-marca-500 underline-offset-2 hover:text-marca-500 hover:underline"
                     >
                       {formatearNombreOperador(f.nombre) ?? 'Sin nombre'}
-                    </Link>
+                    </Link>}
                   </td>
                   <td className="px-3 py-3 whitespace-nowrap">{f.unidad ?? <Vacio />}</td>
                   <td className="px-3 py-3 whitespace-nowrap">{f.viaje ?? <Vacio />}</td>
@@ -170,12 +192,13 @@ export function TablaBitacoras({ tablero, catalogos }: { tablero: TableroBitacor
                   <td className="px-3 py-3 text-center"><PildoraEstado estado={f.estado} /></td>
                   <td className="px-4 py-2.5">
                     <div className="flex items-center justify-center gap-2">
-                      <Link
+                      {!f.noEmpleado && <span className="text-sm text-tinta-suave">Sin No. de empleado</span>}
+                      {f.noEmpleado && <Link
                         href={rutaFicha360(f.noEmpleado)}
                         className="inline-flex h-9 items-center whitespace-nowrap rounded-lg border border-borde bg-superficie px-3.5 text-sm font-semibold text-marca-500 transition-colors hover:border-marca-500 hover:bg-marca-500 hover:text-white"
                       >
                         Ver ficha 360
-                      </Link>
+                      </Link>}
                       {f.abiertas.length > 0 && (
                         <button
                           type="button"
@@ -190,7 +213,7 @@ export function TablaBitacoras({ tablero, catalogos }: { tablero: TableroBitacor
                           <History className="size-4" aria-hidden /> Ver seguimiento
                         </button>
                       )}
-                      {puedeEditar && <button
+                      {puedeEditar && f.noEmpleado && <button
                         type="button"
                         onClick={() => abrirFormulario(f)}
                         className={`inline-flex h-9 items-center gap-1 whitespace-nowrap rounded-lg border px-3 text-sm font-semibold transition-colors ${
@@ -269,6 +292,13 @@ export function TablaBitacoras({ tablero, catalogos }: { tablero: TableroBitacor
           )}
         />
       )}
+
+      <ModalOperadores
+        pestana={modalOperadores}
+        onPestana={setModalOperadores}
+        onCerrar={() => setModalOperadores(null)}
+        onAviso={setAviso}
+      />
 
       {aviso && (
         <div role="status" className="fixed bottom-6 right-6 z-40 flex items-center gap-2 rounded-lg border border-exito-borde bg-exito-fondo px-4 py-3 text-sm font-semibold text-exito-texto shadow-lg">

@@ -10,7 +10,7 @@ export type EventoCambio =
   | 'incidencia_creada' | 'incidencia_editada' | 'incidencia_cerrada'
   | 'seguimiento_registrado'
   | 'entrega_turno' | 'recepcion_turno'
-  | 'operador_editado'
+  | 'operador_editado' | 'operador_creado' | 'operadores_importados'
   | 'material_prestamo' | 'material_devolucion'
   | 'unidad_creada' | 'unidad_editada' | 'unidad_foto' | 'unidad_documento' | 'exportacion'
   | 'usuario_creado' | 'usuario_editado' | 'usuario_baja' | 'usuario_reactivado' | 'permisos'
@@ -39,6 +39,8 @@ export const EVENTOS: Record<EventoCambio, DefinicionEvento> = {
   entrega_turno: { modulo: 'Entrega de turno', accion: 'Entrega de turno', tono: 'alerta', sql: 'INSERT' },
   recepcion_turno: { modulo: 'Entrega de turno', accion: 'Recepción de turno', tono: 'exito', sql: 'UPDATE' },
   operador_editado: { modulo: 'Operadores', accion: 'Edición', tono: 'marca', sql: 'UPDATE' },
+  operador_creado: { modulo: 'Operadores', accion: 'Alta de operador', tono: 'exito', sql: 'INSERT' },
+  operadores_importados: { modulo: 'Operadores', accion: 'Importación de operadores', tono: 'exito', sql: 'INSERT' },
   material_prestamo: { modulo: 'Material', accion: 'Préstamo', tono: 'alerta', sql: 'INSERT' },
   material_devolucion: { modulo: 'Material', accion: 'Devolución', tono: 'exito', sql: 'UPDATE' },
   unidad_creada: { modulo: 'Unidades', accion: 'Creación', tono: 'exito', sql: 'INSERT' },

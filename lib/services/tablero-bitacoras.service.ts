@@ -63,7 +63,7 @@ const construirFilas = cache(async (): Promise<DatosBase> => {
     .sort((a, b) => (b.fechaSalida ?? '').localeCompare(a.fechaSalida ?? '')), (v) => claveEmpleado(v.noEmpleado));
 
   const filas: FilaBitacora[] = [];
-  for (const o of indiceOps.operadores) {
+  for (const o of [...indiceOps.operadores, ...indiceOps.sinNumero]) {
     // De la más reciente a la más antigua (fecha/hora del evento).
     const propias = [...(incidenciasPor.get(o.clave) ?? [])].sort(compararIncidenciasRecientes);
     // Se listan los operadores activos y, aunque no lo estén, los que tienen incidencias abiertas.

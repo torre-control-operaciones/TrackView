@@ -8,7 +8,9 @@ const nextConfig: NextConfig = {
     // filtro) se reutiliza al instante durante 3 min; components/layout/
     // NavegacionRapida.tsx la revalida en segundo plano. Las Server Actions
     // que llaman revalidatePath (registrar/editar) la invalidan.
-    staleTimes: { dynamic: 180, static: 180 }
+    staleTimes: { dynamic: 180, static: 180 },
+    // Importación de OPERADORES (Bitácoras): hasta 5,000 filas por archivo.
+    serverActions: { bodySizeLimit: '4mb' }
   },
   images: {
     // Fotos de unidades servidas desde Supabase Storage (URLs firmadas).

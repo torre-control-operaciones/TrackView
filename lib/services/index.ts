@@ -15,7 +15,7 @@ export { obtenerSesion, requerirContexto, type Sesion, type Permiso } from './co
 export * from './reglas';
 
 export {
-  listarOperadores, obtenerOperador, actualizarContactoOperador,
+  listarOperadores, obtenerOperador, actualizarContactoOperador, crearOperador, importarOperadores,
   type FiltrosOperadores, type CambiosContactoOperador
 } from './operadores.service';
 
