@@ -151,12 +151,20 @@ function ImportarArchivo({ onAviso }: { onAviso: (t: string) => void }) {
             <Dato titulo="Omitidos por ya existir" valor={resumen.omitidos.length} clase="bg-alerta-fondo text-alerta-texto" />
             <Dato titulo="En base, ausentes en el archivo" valor={resumen.ausentes.length} clase="bg-superficie-suave text-tinta" />
           </dl>
-          {resumen.omitidos.length > 0 && (
+          {resumen.ausentes.length > 0 && (
             <details className="text-sm">
-              <summary className="cursor-pointer font-semibold text-tinta-suave">Ver filas omitidas</summary>
-              <ul className="mt-2 max-h-40 space-y-1 overflow-y-auto">
-                {resumen.omitidos.map((o) => (
-                  <li key={o.fila}>Fila {o.fila}: {o.operador}{o.noEmpleado && ` (No. ${o.noEmpleado})`} — {o.motivo}</li>
+              <summary className="cursor-pointer font-semibold text-tinta-suave">
+                Ver ausentes en el archivo ({resumen.ausentes.length.toLocaleString('es-MX')})
+              </summary>
+              <ul className="mt-2 max-h-40 divide-y divide-borde-suave overflow-y-auto">
+                {resumen.ausentes.map((a) => (
+                  <li key={`${a.noEmpleado}:${a.operador}`} className="flex items-center justify-between gap-3 py-1.5">
+                    <span className="min-w-0">
+                      <span className="font-semibold text-tinta">{a.operador || 'Sin nombre'}</span>
+                      {a.noEmpleado && <span className="text-tinta-suave"> · No. {a.noEmpleado}</span>}
+                    </span>
+                    <span className="shrink-0 text-xs font-semibold text-tinta-suave">{a.estatus}</span>
+                  </li>
                 ))}
               </ul>
             </details>
