@@ -154,7 +154,7 @@ export function SeguimientoEnVivo({ inicial }: { inicial: DatosSeguimiento }) {
         </Panel>
       </div>
 
-      {/* Fila 2: Transferidas vs. atendidas · Tiempo de respuesta por área · Tendencia de seguimientos */}
+      {/* Fila 2: Transferidas vs. atendidas · Tiempo de respuesta por área · Tendencia de incidencias */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         <Panel titulo="Transferidas vs. atendidas" detalle="Con área de escalamiento (transferidas) frente a resueltas directamente">
           <BarrasAgrupadas
@@ -171,7 +171,7 @@ export function SeguimientoEnVivo({ inicial }: { inicial: DatosSeguimiento }) {
           <BarrasHorizontales datos={datos.transferencia.porArea} nombreValor="Incidencias" vacio="Sin incidencias escaladas." altoFila={26} />
         </Panel>
         <RespuestaPorArea datos={datos.respuestaArea} />
-        <Panel titulo="Tendencia de seguimientos" detalle="Incidencias registradas por día (últimos 14 días)">
+        <Panel titulo="Tendencia de incidencias" detalle="Incidencias registradas por día (últimos 14 días)">
           <LineaTendencia etiquetas={datos.tendencia.dias} valores={datos.tendencia.valores} nombre="Incidencias" alto={300}
             vacio="Sin incidencias en los últimos 14 días." />
         </Panel>
