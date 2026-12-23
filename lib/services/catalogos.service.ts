@@ -16,7 +16,7 @@ export {
 /** Valores por defecto si los catálogos aún no tienen registros. */
 const POR_DEFECTO: Record<string, string[]> = {
   areas_escalamiento: ['Mantenimiento', 'Operaciones', 'Capacitadores', 'Gestor', 'Seguridad'],
-  reporta: ['SIS', 'Operador', 'Externo', 'Mantenimiento', 'Operaciones', 'Capacitadores', 'Gestor']
+  reporta: ['SIS', 'Seguridad Sodisa', 'Operador', 'Externo', 'Mantenimiento', 'Operaciones', 'Capacitadores', 'Gestor']
 };
 
 const clave = (v: unknown) =>
