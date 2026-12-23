@@ -171,9 +171,9 @@ export function SeguimientoEnVivo({ inicial }: { inicial: DatosSeguimiento }) {
           <BarrasHorizontales datos={datos.transferencia.porArea} nombreValor="Incidencias" vacio="Sin incidencias escaladas." altoFila={26} />
         </Panel>
         <RespuestaPorArea datos={datos.respuestaArea} />
-        <Panel titulo="Tendencia de seguimientos" detalle="Seguimientos e incidencias registradas por día (últimos 14 días)">
-          <LineaTendencia etiquetas={datos.tendencia.dias} valores={datos.tendencia.valores} nombre="Seguimientos e incidencias" alto={300}
-            vacio="Sin seguimientos ni incidencias en los últimos 14 días." />
+        <Panel titulo="Tendencia de seguimientos" detalle="Incidencias registradas por día (últimos 14 días)">
+          <LineaTendencia etiquetas={datos.tendencia.dias} valores={datos.tendencia.valores} nombre="Incidencias" alto={300}
+            vacio="Sin incidencias en los últimos 14 días." />
         </Panel>
       </div>
     </div>

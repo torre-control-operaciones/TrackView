@@ -1051,7 +1051,7 @@ export interface DatosSeguimiento {
   /** Comparativa de tiempo promedio de respuesta por área transferida (mediciones reales). */
   respuestaArea: { disponible: boolean; areas: RespuestaArea[]; promedioGlobalMin: number | null; atendidas: number; esperando: number };
   coordinadores: { nombre: string; mes: number; semana: number; hoy: number }[];
-  /** Por día: SEGUIMIENTOS + todas las incidencias capturadas, según su alta. */
+  /** Incidencias capturadas por día de alta (sus seguimientos no cuentan). */
   tendencia: { dias: string[]; valores: number[] };
 }
 
@@ -1207,8 +1207,6 @@ export async function analisisSeguimiento(): Promise<DatosSeguimiento> {
     const t = Date.parse(s.fecha_hora);
     if (Number.isNaN(t) || ahora - t > 30 * DIA) continue;
     const d = claveDia(t);
-    const i = idxDia.get(d);
-    if (i !== undefined) tendencia[i] += 1;
     const nombre = formatearNombreOperador(s.coordinador) ?? 'Sin coordinador';
     const k = firmaNombre(nombre);
     const c = coord.get(k) ?? { nombre, mes: 0, semana: 0, hoy: 0 };
@@ -1217,7 +1215,7 @@ export async function analisisSeguimiento(): Promise<DatosSeguimiento> {
     if (d === claveHoy) c.hoy += 1;
     coord.set(k, c);
   }
-  // Toda incidencia capturada cuenta el día de su alta, aunque su tipo se haya renombrado o eliminado del catálogo.
+  // Cada incidencia capturada cuenta una vez, el día de su alta (sin sus seguimientos), aunque su tipo se haya renombrado o eliminado del catálogo.
   for (const x of incs) {
     const t = Date.parse(x.creado_en ?? '');
     if (Number.isNaN(t)) continue;
