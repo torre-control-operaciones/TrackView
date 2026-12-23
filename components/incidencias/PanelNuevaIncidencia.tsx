@@ -45,6 +45,8 @@ export function PanelNuevaIncidencia(props: PropsPanelNuevaIncidencia) {
   const { abierto, onCerrar } = props;
   const [catalogos, setCatalogos] = useState<CatalogosNuevaIncidencia | null>(props.catalogos ?? null);
   const [errorCarga, setErrorCarga] = useState<string | null>(null);
+  /** Mientras guarda no se puede cerrar: se perdería el error o el aviso del viaje. */
+  const [guardando, setGuardando] = useState(false);
 
   // Cada apertura reinicia el formulario (sin perder el contenido durante la animación de cierre).
   const [apertura, setApertura] = useState(0);
@@ -69,11 +71,11 @@ export function PanelNuevaIncidencia(props: PropsPanelNuevaIncidencia) {
   }, [abierto, catalogos]);
 
   useEffect(() => {
-    if (!abierto) return;
+    if (!abierto || guardando) return;
     const alTeclear = (e: KeyboardEvent) => e.key === 'Escape' && onCerrar();
     window.addEventListener('keydown', alTeclear);
     return () => window.removeEventListener('keydown', alTeclear);
-  }, [abierto, onCerrar]);
+  }, [abierto, guardando, onCerrar]);
 
   const idTitulo = useId();
 
@@ -81,7 +83,7 @@ export function PanelNuevaIncidencia(props: PropsPanelNuevaIncidencia) {
     <div className={`fixed inset-0 z-[60] ${abierto ? '' : 'pointer-events-none'}`} aria-hidden={!abierto}>
       <div
         className={`absolute inset-0 bg-tinta/20 transition-opacity duration-200 ${abierto ? 'opacity-100' : 'opacity-0'}`}
-        onClick={onCerrar}
+        onClick={guardando ? undefined : onCerrar}
       />
       <section
         role="dialog"
@@ -97,7 +99,8 @@ export function PanelNuevaIncidencia(props: PropsPanelNuevaIncidencia) {
           <button
             type="button"
             onClick={onCerrar}
-            className="grid size-8 place-items-center rounded-lg bg-fondo text-tinta-suave hover:bg-borde"
+            disabled={guardando}
+            className="grid size-8 place-items-center rounded-lg bg-fondo text-tinta-suave hover:bg-borde disabled:opacity-60"
             aria-label="Cerrar"
           >
             <X className="size-5" aria-hidden />
@@ -105,7 +108,7 @@ export function PanelNuevaIncidencia(props: PropsPanelNuevaIncidencia) {
         </header>
 
         {catalogos ? (
-          <Formulario key={apertura} {...props} catalogos={catalogos} activo={abierto} />
+          <Formulario key={apertura} {...props} catalogos={catalogos} activo={abierto} alGuardar={setGuardando} />
         ) : (
           <div className="grid flex-1 place-items-center px-6 text-sm text-tinta-suave">
             {errorCarga ? (
@@ -150,8 +153,8 @@ function Etiqueta({ htmlFor, children, requerido }: { htmlFor?: string; children
 }
 
 function Formulario({
-  operador: operadorInicial, catalogos, activo, onCerrar, onGuardada
-}: PropsPanelNuevaIncidencia & { catalogos: CatalogosNuevaIncidencia; activo: boolean }) {
+  operador: operadorInicial, catalogos, activo, alGuardar, onCerrar, onGuardada
+}: PropsPanelNuevaIncidencia & { catalogos: CatalogosNuevaIncidencia; activo: boolean; alGuardar: (guardando: boolean) => void }) {
   const router = useRouter();
   const ids = useId();
   const [operador, setOperador] = useState<OperadorIncidencia | null>(operadorInicial);
@@ -259,6 +262,7 @@ function Formulario({
     }
     if (!origen.trim() !== !destino.trim()) return setError('Captura Origen y Destino, o deja ambos vacíos.');
 
+    alGuardar(true);
     iniciar(async () => {
       const r = await registrarNuevaIncidencia({
         noEmpleado: operador.noEmpleado,
@@ -276,7 +280,7 @@ function Formulario({
         coordenadas: coordenadas || null,
         origen: origen || null,
         destino: destino || null
-      });
+      }).finally(() => alGuardar(false));
       if (!r.ok) return setError(r.error);
       router.refresh();
       onGuardada?.({ id: r.id, folio: r.folio });

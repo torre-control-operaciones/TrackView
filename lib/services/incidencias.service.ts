@@ -299,8 +299,9 @@ async function iniciarViaje(
 ): Promise<string | undefined> {
   const codigo = `V-${(i.folio ?? i.id).replace(/^INC-/i, '')}`;
   // Primero el nuevo: si no se puede crear, el viaje vigente del operador queda intacto.
+  let viaje;
   try {
-    await crearViaje({
+    viaje = await crearViaje({
       codigo, ...ruta, noEmpleado: i.noEmpleado, unidadEco: i.unidad, remolque1: i.remolque1, remolque2: i.remolque2,
       fechaSalida: new Date().toISOString(), estatus: 'En curso'
     });
@@ -308,15 +309,19 @@ async function iniciarViaje(
     console.error('[incidencias] Crear viaje:', e);
     return 'no se pudo crear el viaje con el origen y destino; el viaje anterior no se modificó.';
   }
+  const fallos: string[] = [];
   const enlace = await ctx.op.from(TABLAS.incidencias).update({ viaje_codigo: codigo }).eq('id', i.id);
-  if (enlace.error) console.error('[incidencias] Vincular viaje:', enlace.error.message);
-  else i.viajeCodigo = codigo;
+  if (enlace.error) {
+    console.error('[incidencias] Vincular viaje:', enlace.error.message);
+    fallos.push(`no quedó ligada a su viaje nuevo ${codigo}`);
+  } else i.viajeCodigo = codigo;
   try {
-    await finalizarViajesAnteriores(i.noEmpleado ?? '', codigo);
+    await finalizarViajesAnteriores(i.noEmpleado ?? '', viaje);
   } catch (e) {
     console.error('[incidencias] Finalizar viaje anterior:', e);
-    return `se creó el viaje ${codigo}, pero no se pudo finalizar el viaje anterior del operador.`;
+    fallos.push(`no se pudo finalizar el viaje anterior del operador al iniciar el ${codigo}`);
   }
+  return fallos.length ? `${fallos.join(' y ')}.` : undefined;
 }
 
 /** Edición parcial (área, prioridad, estatus, datos de aseguradora...). */

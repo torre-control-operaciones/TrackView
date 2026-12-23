@@ -106,23 +106,24 @@ export async function crearViaje(d: DatosViaje & { codigo: string }): Promise<Vi
 }
 
 /**
- * Finaliza los viajes abiertos del operador al iniciar el viaje `codigoNuevo`.
+ * Finaliza los viajes abiertos del operador anteriores a `nuevo`. Solo los de id menor:
+ * así, dos altas simultáneas no se cierran entre sí y el más reciente queda abierto.
  * Incluye "Detenido": la app también lo muestra como viaje actual.
  */
-export async function finalizarViajesAnteriores(noEmpleado: string, codigoNuevo: string): Promise<void> {
+export async function finalizarViajesAnteriores(noEmpleado: string, nuevo: Pick<Viaje, 'id' | 'codigo'>): Promise<void> {
   const ctx = await requerirContexto('editar');
   const cambios = { estatus: 'Finalizado', fecha_llegada: new Date().toISOString() };
   const cerrados = verificar(
     await ctx.op.from(TABLAS.viajes).update(cambios)
       .in('no_empleado', variantesEmpleado(noEmpleado))
       .in('estatus', ['En curso', 'Activo', 'Detenido'])
-      .neq('codigo', codigoNuevo)
+      .lt('id', nuevo.id)
       .select('*'),
     'Finalizar viaje anterior'
   ) as FilaViaje[];
   for (const v of cerrados) {
     await registrarCambio('viaje_editado',
-      `Viaje ${v.codigo} finalizado automáticamente al iniciar el viaje ${codigoNuevo} · operador No. ${v.no_empleado}`,
+      `Viaje ${v.codigo} finalizado automáticamente al iniciar el viaje ${nuevo.codigo} · operador No. ${v.no_empleado}`,
       { tabla: TABLAS.viajes, registroId: v.id, datos: { codigo: v.codigo, ...cambios } });
   }
   invalidarCache(CACHE.operacion);
