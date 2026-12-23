@@ -17,7 +17,6 @@ import { TABLAS, col, leerTodo } from './base';
 import { requerirContexto } from './contexto';
 import { CACHE, TTL_CORTO_MS, enCache, medir } from './cache';
 import { listarOpciones, listarTiposIncidencia } from './catalogos.service';
-import { esSinSeguimiento } from './catalogos-reglas';
 import { leerTablaAnalisis, type TablaAnalisis } from './flota.service';
 import { ubicarVarios } from './geocodificacion.service';
 import { cargarIndiceOperadores, type IndiceOperadores } from './operadores.service';
@@ -1052,7 +1051,7 @@ export interface DatosSeguimiento {
   /** Comparativa de tiempo promedio de respuesta por área transferida (mediciones reales). */
   respuestaArea: { disponible: boolean; areas: RespuestaArea[]; promedioGlobalMin: number | null; atendidas: number; esperando: number };
   coordinadores: { nombre: string; mes: number; semana: number; hoy: number }[];
-  /** Por día: SEGUIMIENTOS + incidencias "Sin seguimiento (solo registro)" según su alta. */
+  /** Por día: SEGUIMIENTOS + todas las incidencias capturadas, según su alta. */
   tendencia: { dias: string[]; valores: number[] };
 }
 
@@ -1218,12 +1217,8 @@ export async function analisisSeguimiento(): Promise<DatosSeguimiento> {
     if (d === claveHoy) c.hoy += 1;
     coord.set(k, c);
   }
-  // Las incidencias "solo registro" no generan seguimientos: cuentan en la tendencia el día de su alta.
-  const tiposSoloRegistro = new Set(
-    tipos.filter((t) => esSinSeguimiento(t.tiempoSeguimientoMinutos)).flatMap((t) => [claveTexto(t.descripcion), claveTexto(t.codigo)])
-  );
+  // Toda incidencia capturada cuenta el día de su alta, aunque su tipo se haya renombrado o eliminado del catálogo.
   for (const x of incs) {
-    if (!tiposSoloRegistro.has(claveTexto(x['INCIDENCIA'])) && !/^(SOLO REGISTRO|REGISTRADA)$/.test(claveTexto(x.estatus))) continue;
     const t = Date.parse(x.creado_en ?? '');
     if (Number.isNaN(t)) continue;
     const i = idxDia.get(claveDia(t));
