@@ -9,6 +9,7 @@ import { requerirContexto } from './contexto';
 import { cargarIndiceFlota } from './flota.service';
 import { aViaje } from './mapeos';
 import { variantesEmpleado } from './operadores.service';
+import { registrarCambio } from './auditoria.service';
 import { CACHE, invalidarCache } from './cache';
 
 export interface FiltrosViajes {
@@ -96,8 +97,35 @@ export async function crearViaje(d: DatosViaje & { codigo: string }): Promise<Vi
     await ctx.op.from(TABLAS.viajes).insert(aFila(await normalizarEcos(d))).select('*').single(),
     'Registrar viaje'
   ) as FilaViaje;
+  await registrarCambio('viaje_creado',
+    [`Alta del viaje ${fila.codigo} (${fila.estatus})`, `${fila.origen ?? '—'} → ${fila.destino ?? '—'}`,
+      fila.no_empleado && `operador No. ${fila.no_empleado}`, fila.unidad_eco && `unidad ${fila.unidad_eco}`].filter(Boolean).join(' · '),
+    { tabla: TABLAS.viajes, registroId: fila.id, datos: { ...fila } });
   invalidarCache(CACHE.operacion);
   return aViaje(fila);
+}
+
+/**
+ * Finaliza los viajes abiertos del operador al iniciar el viaje `codigoNuevo`.
+ * Incluye "Detenido": la app también lo muestra como viaje actual.
+ */
+export async function finalizarViajesAnteriores(noEmpleado: string, codigoNuevo: string): Promise<void> {
+  const ctx = await requerirContexto('editar');
+  const cambios = { estatus: 'Finalizado', fecha_llegada: new Date().toISOString() };
+  const cerrados = verificar(
+    await ctx.op.from(TABLAS.viajes).update(cambios)
+      .in('no_empleado', variantesEmpleado(noEmpleado))
+      .in('estatus', ['En curso', 'Activo', 'Detenido'])
+      .neq('codigo', codigoNuevo)
+      .select('*'),
+    'Finalizar viaje anterior'
+  ) as FilaViaje[];
+  for (const v of cerrados) {
+    await registrarCambio('viaje_editado',
+      `Viaje ${v.codigo} finalizado automáticamente al iniciar el viaje ${codigoNuevo} · operador No. ${v.no_empleado}`,
+      { tabla: TABLAS.viajes, registroId: v.id, datos: { codigo: v.codigo, ...cambios } });
+  }
+  invalidarCache(CACHE.operacion);
 }
 
 export async function actualizarViaje(codigo: string, d: DatosViaje): Promise<Viaje> {

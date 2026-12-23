@@ -10,6 +10,7 @@ import { aFilaIncidencia, aIncidencia, type DatosIncidencia } from './mapeos';
 import { cargarIndiceOperadores, variantesEmpleado } from './operadores.service';
 import { alertaSeguimiento, estadoVisual, resumirIncidencias } from './reglas';
 import { listarSeguimientos } from './seguimientos.service';
+import { crearViaje, finalizarViajesAnteriores } from './viajes.service';
 import { registrarEventoBitacora } from './bitacora.service';
 import { registrarCambio } from './auditoria.service';
 import { resumenCambios } from './auditoria-formato';
@@ -219,8 +220,14 @@ export type NuevaIncidencia = DatosIncidencia & { tipo: string; noEmpleado: stri
  * Completa OPERADOR desde OPERADORES, calcula el próximo seguimiento con la
  * regla de tiempo del tipo (cat_tipos_incidencia.tiempo_seguimiento_minutos)
  * y registra el evento en la bitácora.
+ *
+ * Con `ruta` (origen y destino) abre además un viaje "En curso" y finaliza el
+ * anterior del operador. Si el viaje falla, la incidencia ya quedó guardada:
+ * se devuelve `avisoViaje` en lugar de un error, para que no se registre dos veces.
  */
-export async function crearIncidencia(datos: NuevaIncidencia): Promise<IncidenciaCruzada> {
+export async function crearIncidencia(
+  datos: NuevaIncidencia, ruta?: { origen: string; destino: string } | null
+): Promise<IncidenciaCruzada & { avisoViaje?: string }> {
   const ctx = await requerirContexto('editar');
   if (!datos.tipo?.trim()) throw new ErrorServicio('DATOS_INVALIDOS', 'El tipo de incidencia es obligatorio.');
   if (!claveEmpleado(datos.noEmpleado)) throw new ErrorServicio('DATOS_INVALIDOS', 'El número de empleado es obligatorio.');
@@ -259,6 +266,7 @@ export async function crearIncidencia(datos: NuevaIncidencia): Promise<Incidenci
   }
   const creada = verificar(alta, 'Registrar incidencia') as FilaIncidencia;
   const [incidencia] = await cruzarIncidencias([aIncidencia(creada)]);
+  const avisoViaje = ruta ? await iniciarViaje(ctx, incidencia, ruta) : undefined;
 
   await registrarEventoBitacora({
     tipo: 'incidencia',
@@ -282,7 +290,33 @@ export async function crearIncidencia(datos: NuevaIncidencia): Promise<Incidenci
     });
 
   invalidarCache(CACHE.operacion);
-  return incidencia;
+  return { ...incidencia, avisoViaje };
+}
+
+/** Viaje nuevo de la incidencia (código V-#### = folio INC-####). Devuelve el aviso si algo falló. */
+async function iniciarViaje(
+  ctx: Contexto, i: IncidenciaCruzada, ruta: { origen: string; destino: string }
+): Promise<string | undefined> {
+  const codigo = `V-${(i.folio ?? i.id).replace(/^INC-/i, '')}`;
+  // Primero el nuevo: si no se puede crear, el viaje vigente del operador queda intacto.
+  try {
+    await crearViaje({
+      codigo, ...ruta, noEmpleado: i.noEmpleado, unidadEco: i.unidad, remolque1: i.remolque1, remolque2: i.remolque2,
+      fechaSalida: new Date().toISOString(), estatus: 'En curso'
+    });
+  } catch (e) {
+    console.error('[incidencias] Crear viaje:', e);
+    return 'no se pudo crear el viaje con el origen y destino; el viaje anterior no se modificó.';
+  }
+  const enlace = await ctx.op.from(TABLAS.incidencias).update({ viaje_codigo: codigo }).eq('id', i.id);
+  if (enlace.error) console.error('[incidencias] Vincular viaje:', enlace.error.message);
+  else i.viajeCodigo = codigo;
+  try {
+    await finalizarViajesAnteriores(i.noEmpleado ?? '', codigo);
+  } catch (e) {
+    console.error('[incidencias] Finalizar viaje anterior:', e);
+    return `se creó el viaje ${codigo}, pero no se pudo finalizar el viaje anterior del operador.`;
+  }
 }
 
 /** Edición parcial (área, prioridad, estatus, datos de aseguradora...). */

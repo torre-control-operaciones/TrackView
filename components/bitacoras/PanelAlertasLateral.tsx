@@ -135,7 +135,7 @@ export function PanelAlertasLateral({ incidencias, generadoEn }: { incidencias: 
         </div>
       </aside>
 
-      <div role="status" className={`pointer-events-none fixed right-12 top-4 z-50 flex w-72 max-w-[calc(100vw-4rem)] flex-col gap-2 ${abierto ? 'sm:right-[23rem]' : ''}`}>
+      <div role="status" className={`pointer-events-none fixed right-12 top-4 z-[60] flex w-72 max-w-[calc(100vw-4rem)] flex-col gap-2 ${abierto ? 'sm:right-[23rem]' : ''}`}>
         {avisosVisibles.map((a) => {
           const clave = claveAviso(a);
           return (

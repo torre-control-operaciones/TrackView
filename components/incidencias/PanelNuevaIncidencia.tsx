@@ -78,7 +78,7 @@ export function PanelNuevaIncidencia(props: PropsPanelNuevaIncidencia) {
   const idTitulo = useId();
 
   return (
-    <div className={`fixed inset-0 z-50 ${abierto ? '' : 'pointer-events-none'}`} aria-hidden={!abierto}>
+    <div className={`fixed inset-0 z-[60] ${abierto ? '' : 'pointer-events-none'}`} aria-hidden={!abierto}>
       <div
         className={`absolute inset-0 bg-tinta/20 transition-opacity duration-200 ${abierto ? 'opacity-100' : 'opacity-0'}`}
         onClick={onCerrar}
@@ -92,12 +92,12 @@ export function PanelNuevaIncidencia(props: PropsPanelNuevaIncidencia) {
           abierto ? 'translate-x-0 shadow-2xl' : 'translate-x-full'
         }`}
       >
-        <header className="flex items-center justify-between px-6 pb-4 pt-6">
-          <h2 id={idTitulo} className="text-[28px] font-bold leading-tight">Nueva incidencia</h2>
+        <header className="flex items-center justify-between px-5 pb-1.5 pt-2">
+          <h2 id={idTitulo} className="text-[22px] font-bold leading-tight">Nueva incidencia</h2>
           <button
             type="button"
             onClick={onCerrar}
-            className="grid size-9 place-items-center rounded-lg bg-fondo text-tinta-suave hover:bg-borde"
+            className="grid size-8 place-items-center rounded-lg bg-fondo text-tinta-suave hover:bg-borde"
             aria-label="Cerrar"
           >
             <X className="size-5" aria-hidden />
@@ -129,19 +129,20 @@ export function PanelNuevaIncidencia(props: PropsPanelNuevaIncidencia) {
   );
 }
 
+/** En pantallas bajas (laptop 1366×768) los campos se reducen un poco más para que todo quepa sin scroll. */
 const claseCampo =
-  'h-11 w-full rounded-lg border border-borde bg-superficie-suave px-3 text-[15px] text-tinta outline-none transition focus:border-marca-500 focus:bg-superficie focus:ring-2 focus:ring-marca-100 disabled:opacity-60';
+  'h-9 [@media(max-height:720px)]:h-8 w-full rounded-lg border border-borde bg-superficie-suave px-2.5 text-[13.5px] text-tinta outline-none transition focus:border-marca-500 focus:bg-superficie focus:ring-2 focus:ring-marca-100 disabled:opacity-60';
 
 /** "Reportado por" = Operador: el propio operador está llamando (no aplica ¿Op Contestó?). */
 const esOperador = (v: string) => v.normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toUpperCase() === 'OPERADOR';
 
 function ErrorCampo({ id, children }: { id: string; children: React.ReactNode }) {
-  return <p id={id} className="mt-1 text-xs font-medium text-critico-texto">{children}</p>;
+  return <p id={id} className="mt-0.5 text-[11px] font-medium leading-tight text-critico-texto">{children}</p>;
 }
 
 function Etiqueta({ htmlFor, children, requerido }: { htmlFor?: string; children: React.ReactNode; requerido?: boolean }) {
   return (
-    <label htmlFor={htmlFor} className="mb-1.5 block text-sm font-semibold text-tinta">
+    <label htmlFor={htmlFor} className="mb-0.5 block text-[13px] font-semibold leading-4 text-tinta">
       {children}
       {requerido && <span className="ml-0.5 text-critico-texto" aria-hidden> *</span>}
     </label>
@@ -169,8 +170,12 @@ function Formulario({
   const [remolque1, setRemolque1] = useState(operadorInicial?.remolque1 ?? '');
   const [remolque2, setRemolque2] = useState(operadorInicial?.remolque2 ?? '');
   const [coordenadas, setCoordenadas] = useState('');
+  const [origen, setOrigen] = useState('');
+  const [destino, setDestino] = useState('');
 
   const [error, setError] = useState<string | null>(null);
+  /** Ya se guardó, pero con un aviso del viaje: el panel sigue abierto y no permite guardar de nuevo. */
+  const [guardada, setGuardada] = useState(false);
   const [intento, setIntento] = useState(false);
   const [masDatos, setMasDatos] = useState(false);
   const [enviando, iniciar] = useTransition();
@@ -252,6 +257,7 @@ function Formulario({
       if (faltantes.unidad) setMasDatos(true);
       return setError(`Completa los campos obligatorios: ${pendientes.map((k) => nombres[k]).join(', ')}.`);
     }
+    if (!origen.trim() !== !destino.trim()) return setError('Captura Origen y Destino, o deja ambos vacíos.');
 
     iniciar(async () => {
       const r = await registrarNuevaIncidencia({
@@ -267,18 +273,24 @@ function Formulario({
         comentarios: comentarios || null,
         remolque1: remolque1 || null,
         remolque2: remolque2 || null,
-        coordenadas: coordenadas || null
+        coordenadas: coordenadas || null,
+        origen: origen || null,
+        destino: destino || null
       });
       if (!r.ok) return setError(r.error);
       router.refresh();
       onGuardada?.({ id: r.id, folio: r.folio });
+      if (r.avisoViaje) {
+        setGuardada(true);
+        return setError(`La incidencia ${r.folio ?? ''} sí se guardó, pero ${r.avisoViaje}`);
+      }
       onCerrar();
     });
   }
 
   // Función de render (no componente) para no remontar los selectores en cada render.
   const camposUnidadRemolques = () => (
-    <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+    <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
       <div>
         <Etiqueta htmlFor={`${ids}-unidad`} requerido>Unidad (tracto)</Etiqueta>
         <Combobox
@@ -315,24 +327,24 @@ function Formulario({
 
   return (
     <form onSubmit={guardar} className="flex min-h-0 flex-1 flex-col" noValidate>
-      <div className="flex-1 space-y-5 overflow-y-auto px-6 pb-6">
+      <div className="flex-1 space-y-1.5 overflow-y-auto px-5 pb-2">
         {/* Encabezado: operador, unidad, viaje y "Cambiar" */}
-        <div className="rounded-tarjeta border border-marca-100 bg-marca-50/70 p-4">
-          <div className="flex items-start gap-3">
-            <UserRound className="mt-1 size-6 shrink-0 text-tinta-suave" aria-hidden />
+        <div className="rounded-tarjeta border border-marca-100 bg-marca-50/70 px-3 py-1.5">
+          <div className="flex items-start gap-2">
+            <UserRound className="mt-0.5 size-5 shrink-0 text-tinta-suave" aria-hidden />
             <div className="min-w-0 flex-1">
               {operador ? (
                 <>
-                  <p className="truncate text-xl font-bold">{formatearNombreOperador(operador.nombre) ?? 'Sin nombre'}</p>
-                  <div className="mt-2 flex flex-wrap gap-2 text-sm">
-                    <span className="inline-flex items-center gap-1.5 rounded-full border border-borde bg-superficie px-3 py-1">
-                      <IdCard className="size-4 text-tinta-suave" aria-hidden /> No. Empleado {operador.etiqueta}
+                  <p className="truncate text-base font-bold leading-6">{formatearNombreOperador(operador.nombre) ?? 'Sin nombre'}</p>
+                  <div className="mt-1 flex flex-wrap gap-1.5 text-xs">
+                    <span className="inline-flex items-center gap-1 rounded-full border border-borde bg-superficie px-2 py-0.5">
+                      <IdCard className="size-3.5 text-tinta-suave" aria-hidden /> No. Empleado {operador.etiqueta}
                     </span>
-                    <span className="inline-flex items-center gap-1.5 rounded-full border border-borde bg-superficie px-3 py-1">
-                      <Truck className="size-4 text-tinta-suave" aria-hidden /> Unidad {operador.unidad ?? 'sin asignar'}
+                    <span className="inline-flex items-center gap-1 rounded-full border border-borde bg-superficie px-2 py-0.5">
+                      <Truck className="size-3.5 text-tinta-suave" aria-hidden /> Unidad {operador.unidad ?? 'sin asignar'}
                     </span>
-                    <span className="inline-flex items-center gap-1.5 rounded-full border border-borde bg-superficie px-3 py-1">
-                      <Route className="size-4 text-tinta-suave" aria-hidden /> Viaje {operador.viaje ?? 'sin viaje'}
+                    <span className="inline-flex items-center gap-1 rounded-full border border-borde bg-superficie px-2 py-0.5">
+                      <Route className="size-3.5 text-tinta-suave" aria-hidden /> Viaje {operador.viaje ?? 'sin viaje'}
                     </span>
                   </div>
                 </>
@@ -344,7 +356,7 @@ function Formulario({
               <button
                 type="button"
                 onClick={() => setCambiando((v) => !v)}
-                className="self-center border-l border-marca-100 pl-4 text-[15px] font-semibold text-marca-500 hover:text-marca-700"
+                className="self-center border-l border-marca-100 pl-3 text-[13.5px] font-semibold text-marca-500 hover:text-marca-700"
                 aria-expanded={cambiando}
               >
                 {cambiando ? 'Cancelar' : 'Cambiar'}
@@ -353,7 +365,7 @@ function Formulario({
           </div>
 
           {cambiando && (
-            <div className="mt-3">
+            <div className="mt-2">
               <div className="relative">
                 <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-tinta-suave" aria-hidden />
                 <input
@@ -416,8 +428,8 @@ function Formulario({
 
         {/* Fecha y hora */}
         <fieldset>
-          <legend className="mb-1.5 text-sm font-semibold">Fecha y hora<span className="ml-0.5 text-critico-texto" aria-hidden> *</span></legend>
-          <div className="flex gap-3">
+          <legend className="mb-0.5 text-[13px] font-semibold leading-4">Fecha y hora<span className="ml-0.5 text-critico-texto" aria-hidden> *</span></legend>
+          <div className="flex gap-2.5">
             <input
               type="date"
               aria-label="Fecha"
@@ -440,7 +452,7 @@ function Formulario({
             <button
               type="button"
               onClick={() => { setFecha(fechaLocal()); setHora(horaLocal()); }}
-              className="inline-flex h-11 shrink-0 items-center gap-1.5 rounded-lg border border-borde bg-superficie px-4 text-[15px] font-semibold text-marca-500 hover:bg-marca-50"
+              className="inline-flex h-9 [@media(max-height:720px)]:h-8 shrink-0 items-center gap-1.5 rounded-lg border border-borde bg-superficie px-3 text-[13.5px] font-semibold text-marca-500 hover:bg-marca-50"
             >
               <Clock className="size-4" aria-hidden /> Ahora
             </button>
@@ -452,7 +464,7 @@ function Formulario({
         {operador && faltanDatosUnidad && (
           <div>
             {camposUnidadRemolques()}
-            <p className="mt-1.5 text-xs text-tinta-suave">
+            <p className="mt-0.5 text-[11px] leading-tight text-tinta-suave">
               El operador no tiene unidad o remolque asignado; selecciónalos para esta incidencia.
             </p>
           </div>
@@ -465,18 +477,18 @@ function Formulario({
             onToggle={(e) => setMasDatos(e.currentTarget.open)}
             className={`group rounded-lg border bg-superficie-suave ${err('unidad') ? 'border-critico-texto' : 'border-borde'}`}
           >
-            <summary className="flex cursor-pointer list-none items-center justify-between px-4 py-3 text-[15px] font-medium [&::-webkit-details-marker]:hidden">
+            <summary className="flex cursor-pointer list-none items-center justify-between px-3 py-2 text-[13.5px] font-medium [&::-webkit-details-marker]:hidden">
               Más datos: unidad y remolques{unidad ? ` · ${unidad}` : ''}
               <ChevronDown className="size-5 text-tinta-suave transition-transform group-open:rotate-180" aria-hidden />
             </summary>
-            <div className="border-t border-borde bg-superficie px-4 py-4">
+            <div className="border-t border-borde bg-superficie px-3 py-2">
               {camposUnidadRemolques()}
             </div>
           </details>
         )}
 
         {/* Ubicación + Coordenadas */}
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-[1.4fr_1fr]">
+        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-[1.4fr_1fr]">
           <div>
             <Etiqueta htmlFor={`${ids}-ubic`} requerido>Ubicación</Etiqueta>
             <input
@@ -505,16 +517,39 @@ function Formulario({
           </div>
         </div>
 
+        {/* Origen + Destino (opcionales, juntos): abren un viaje nuevo del operador */}
+        <div className="grid grid-cols-2 gap-2.5">
+          {([
+            ['Origen', origen, setOrigen],
+            ['Destino', destino, setDestino]
+          ] as const).map(([nombre, valor, cambiar]) => (
+            <div key={nombre}>
+              <Etiqueta htmlFor={`${ids}-${nombre}`}>{nombre}</Etiqueta>
+              <input
+                id={`${ids}-${nombre}`}
+                value={valor}
+                onChange={(e) => cambiar(e.target.value)}
+                maxLength={120}
+                placeholder="Opcional"
+                className={claseCampo}
+              />
+            </div>
+          ))}
+        </div>
+
         {/* ¿Contestó? + Reportado por */}
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-[1.25fr_1fr]">
+        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-[1.25fr_1fr]">
           <div>
-            <p id={`${ids}-contesto`} className={`mb-1.5 text-sm font-semibold ${aplicaContesto ? '' : 'text-tinta-suave'}`}>¿Op Contestó?</p>
+            <p id={`${ids}-contesto`} className={`mb-0.5 truncate text-[13px] font-semibold leading-4 ${aplicaContesto ? '' : 'text-tinta-suave'}`}>
+              ¿Op Contestó?
+              {!aplicaContesto && <span id={`${ids}-contesto-ayuda`} className="text-[11px] font-normal"> No aplica: reporta el operador</span>}
+            </p>
             <div
               role="radiogroup"
               aria-labelledby={`${ids}-contesto`}
               aria-disabled={!aplicaContesto}
               aria-describedby={aplicaContesto ? undefined : `${ids}-contesto-ayuda`}
-              className={`flex h-11 overflow-hidden rounded-lg border border-borde ${aplicaContesto ? 'bg-superficie' : 'bg-superficie-suave opacity-60'}`}
+              className={`flex h-9 [@media(max-height:720px)]:h-8 overflow-hidden rounded-lg border border-borde ${aplicaContesto ? 'bg-superficie' : 'bg-superficie-suave opacity-60'}`}
             >
               {OPCIONES_CONTESTO.map((op, i) => {
                 const sel = aplicaContesto && contesto === op;
@@ -526,7 +561,7 @@ function Formulario({
                     aria-checked={sel}
                     disabled={!aplicaContesto}
                     onClick={() => setContesto(sel ? null : op)}
-                    className={`flex-1 whitespace-nowrap px-2 text-[15px] transition-colors disabled:cursor-not-allowed ${i ? 'border-l border-borde' : ''} ${
+                    className={`flex-1 whitespace-nowrap px-2 text-[13.5px] transition-colors disabled:cursor-not-allowed ${i ? 'border-l border-borde' : ''} ${
                       sel ? 'bg-marca-500 font-semibold text-white' : aplicaContesto ? 'text-tinta hover:bg-fondo' : 'text-tinta-suave'
                     }`}
                   >
@@ -535,11 +570,6 @@ function Formulario({
                 );
               })}
             </div>
-            {!aplicaContesto && (
-              <p id={`${ids}-contesto-ayuda`} className="mt-1 text-xs text-tinta-suave">
-                No aplica: el propio operador está reportando.
-              </p>
-            )}
           </div>
           <div>
             <Etiqueta htmlFor={`${ids}-reporta`} requerido>Reportado por</Etiqueta>
@@ -569,36 +599,36 @@ function Formulario({
             value={comentarios}
             onChange={(e) => setComentarios(e.target.value)}
             maxLength={2000}
-            rows={3}
+            rows={2}
             required
             aria-invalid={err('comentarios') || undefined}
             placeholder="Describe lo ocurrido"
-            className={`${claseCampo} h-auto min-h-20 resize-y py-2.5 leading-snug ${err('comentarios') ? '!border-critico-texto' : ''}`}
+            className={`${claseCampo} block !h-auto min-h-[50px] resize-y py-1.5 leading-snug ${err('comentarios') ? '!border-critico-texto' : ''}`}
           />
           {err('comentarios') && <ErrorCampo id={`${ids}-coment-error`}>Describe lo ocurrido.</ErrorCampo>}
         </div>
-
-        {error && (
-          <p role="alert" className="rounded-lg border border-critico-borde bg-critico-fondo px-3 py-2 text-sm text-critico-texto">
-            {error}
-          </p>
-        )}
       </div>
 
-      <footer className="flex items-center gap-3 border-t border-borde px-6 py-4">
+      {error && (
+        <p role="alert" className="mx-5 mb-2 rounded-lg border border-critico-borde bg-critico-fondo px-3 py-1.5 text-[13px] text-critico-texto">
+          {error}
+        </p>
+      )}
+
+      <footer className="flex items-center gap-3 border-t border-borde px-5 py-2">
         <p className="mr-auto text-xs text-tinta-suave">Se reflejará en la bitácora y en Incidencias.</p>
         <button
           type="button"
           onClick={onCerrar}
           disabled={enviando}
-          className="h-11 shrink-0 rounded-lg border border-borde bg-superficie px-5 text-[15px] font-semibold hover:bg-fondo disabled:opacity-60"
+          className="h-9 shrink-0 rounded-lg border border-borde bg-superficie px-4 text-[13.5px] font-semibold hover:bg-fondo disabled:opacity-60"
         >
-          Cancelar
+          {guardada ? 'Cerrar' : 'Cancelar'}
         </button>
         <button
           type="submit"
-          disabled={enviando || !operador}
-          className="inline-flex h-11 shrink-0 items-center gap-2 whitespace-nowrap rounded-lg bg-marca-500 px-5 text-[15px] font-semibold text-white hover:bg-marca-600 disabled:opacity-60"
+          disabled={enviando || guardada || !operador}
+          className="inline-flex h-9 shrink-0 items-center gap-2 whitespace-nowrap rounded-lg bg-marca-500 px-4 text-[13.5px] font-semibold text-white hover:bg-marca-600 disabled:opacity-60"
         >
           {enviando && <LoaderCircle className="size-4 animate-spin" aria-hidden />}
           Guardar incidencia

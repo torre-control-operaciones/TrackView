@@ -75,6 +75,8 @@ export async function registrarNuevaIncidencia(entrada: EnvioNuevaIncidencia): P
     const ubicacion = campo(entrada.ubicacion, 'Ubicación', 200);
     const unidad = campo(entrada.unidad, 'Unidad', 40);
     const comentarios = campo(entrada.comentarios, 'Comentarios', 2000);
+    const origen = campo(entrada.origen, 'Origen', 120);
+    const destino = campo(entrada.destino, 'Destino', 120);
 
     if (!noEmpleado) throw new ErrorServicio('DATOS_INVALIDOS', 'Selecciona un operador.');
     if (!tipo) throw new ErrorServicio('DATOS_INVALIDOS', 'Selecciona el tipo de incidencia.');
@@ -82,6 +84,7 @@ export async function registrarNuevaIncidencia(entrada: EnvioNuevaIncidencia): P
     if (!hora || !/^([01]\d|2[0-3]):[0-5]\d$/.test(hora)) throw new ErrorServicio('DATOS_INVALIDOS', 'La hora no es válida.');
     const faltan = [!ubicacion && 'Ubicación', !unidad && 'Unidad', !comentarios && 'Comentarios'].filter(Boolean);
     if (faltan.length) throw new ErrorServicio('DATOS_INVALIDOS', `Completa los campos obligatorios: ${faltan.join(', ')}.`);
+    if (!origen !== !destino) throw new ErrorServicio('DATOS_INVALIDOS', 'Captura Origen y Destino, o deja ambos vacíos.');
     if (contesto && !(OPCIONES_CONTESTO as readonly string[]).includes(contesto)) {
       throw new ErrorServicio('DATOS_INVALIDOS', 'Valor de "¿Contestó?" no válido.');
     }
@@ -116,11 +119,11 @@ export async function registrarNuevaIncidencia(entrada: EnvioNuevaIncidencia): P
       coordenadas,
       prioridad: tipoCatalogo?.critica ? 'Crítica' : 'Media',
       estatus: 'abierta'
-    });
+    }, origen && destino ? { origen, destino } : null);
 
     // Bitácoras, Incidencias, Centro de control y Ficha 360 viven bajo el layout del panel.
     revalidatePath('/', 'layout');
-    return { ok: true, id: incidencia.id, folio: incidencia.folio };
+    return { ok: true, id: incidencia.id, folio: incidencia.folio, avisoViaje: incidencia.avisoViaje };
   } catch (error) {
     return { ok: false, error: mensajeDe(error) };
   }

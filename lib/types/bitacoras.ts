@@ -102,10 +102,13 @@ export interface EnvioNuevaIncidencia {
   remolque2: string | null;
   /** "lat, lng" */
   coordenadas: string | null;
+  /** Opcionales, pero juntos: abren un viaje "En curso" y finalizan el anterior del operador. */
+  origen: string | null;
+  destino: string | null;
 }
 
 export type ResultadoNuevaIncidencia =
-  | { ok: true; id: string; folio: string | null }
+  | { ok: true; id: string; folio: string | null; avisoViaje?: string }
   | { ok: false; error: string };
 
 /** "24" -> "OP-024"; valores no numéricos se muestran sin cambio. */
