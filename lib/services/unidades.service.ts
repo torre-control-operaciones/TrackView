@@ -407,8 +407,9 @@ export async function vistaPreviaRemolque(eco: string): Promise<VistaPreviaUnida
 const MB = 1024 * 1024;
 const TIPOS_FOTO: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
 const TIPOS_DOC: Record<string, string> = { 'application/pdf': 'pdf', ...TIPOS_FOTO };
-export const LIMITE_FOTO_MB = 10;
-export const LIMITE_DOC_MB = 20;
+/** Vercel rechaza peticiones de más de 4.5 MB antes de que lleguen a la aplicación. */
+export const LIMITE_FOTO_MB = 4;
+export const LIMITE_DOC_MB = 4;
 
 /** Carpeta segura derivada del ECO (sin "/", "..", espacios ni acentos). */
 function carpetaEco(u: Unidad): string {

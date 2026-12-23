@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import { unstable_rethrow } from 'next/navigation';
 import { Info } from 'lucide-react';
 import {
-  DISTANCIA_CERCANA_M, ErrorServicio, META_VISIBILIDAD, PESTANAS_ANALISIS, SIN_AREA_ANALISIS, UMBRAL_VELOCIDAD, ZONAS,
+  DISTANCIA_CERCANA_M, ErrorServicio, exigirRuta, META_VISIBILIDAD, PESTANAS_ANALISIS, SIN_AREA_ANALISIS, UMBRAL_VELOCIDAD, ZONAS,
   analisisCamaras, analisisEstadias, analisisIncidencias, analisisSeguimiento, analisisVelocidad,
   normalizarFiltrosOperativos, normalizarPestana, opcionesFiltros,
   type DatosCamaras, type DatosEstadias, type DatosIncidencias, type DatosVelocidad, type FilaRanking,
@@ -44,6 +44,7 @@ function enlacePestana(clave: PestanaAnalisis, f: Filtros) {
 }
 
 export default async function PaginaAnalisis({ searchParams }: { searchParams: Busqueda }) {
+  await exigirRuta('/analisis');
   const sp = await searchParams;
   const pestana = normalizarPestana(uno(sp.tab));
   const filtros = normalizarFiltrosOperativos({

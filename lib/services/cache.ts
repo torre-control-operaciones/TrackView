@@ -5,8 +5,10 @@ import 'server-only';
  * (stale-while-revalidate).
  *
  *  - Dentro del TTL la lectura se sirve desde memoria (≈ 0 ms).
- *  - Vencido el TTL, y hasta `maxStaleMs`, se devuelve el dato anterior al
- *    instante y se vuelve a leer Supabase en segundo plano.
+ *  - Vencido el TTL se espera la lectura nueva: `invalidarCache` solo limpia el proceso
+ *    que guardó, y otro no debe seguir mostrando el dato viejo.
+ *  - Excepción: las tablas de telemetría (`flota:analisis:`, grandes y que la app no
+ *    escribe) devuelven el dato anterior, hasta MAX_STALE_MS, y se releen en segundo plano.
  *  - Peticiones simultáneas a la misma clave comparten una sola consulta.
  *  - Las mutaciones (incidencias, seguimientos, préstamos, entregas de turno,
  *    unidades, operadores) llaman a `invalidarCache` para no servir datos viejos.
@@ -101,7 +103,7 @@ export async function enCache<T>(clave: string, cargar: () => Promise<T>, ttlMs 
   if (e && 'valor' in e) {
     const edad = Date.now() - e.guardado;
     if (edad < ttlMs) return e.valor as T;
-    if (edad < MAX_STALE_MS) {
+    if (edad < MAX_STALE_MS && clave.startsWith(CACHE.analisisFlota)) {
       // Stale-while-revalidate: respuesta inmediata y relectura en segundo plano.
       if (!e.enCurso) leerNuevo(clave, cargar).catch((err) => console.error(`[cache] ${clave}`, err instanceof Error ? err.message : err));
       return e.valor as T;

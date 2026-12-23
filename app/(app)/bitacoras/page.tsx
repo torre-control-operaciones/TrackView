@@ -1,11 +1,12 @@
 import type { Metadata } from 'next';
 import { unstable_rethrow } from 'next/navigation';
-import { ErrorServicio, catalogosNuevaIncidencia, obtenerTableroBitacoras } from '@/lib/services';
+import { ErrorServicio, exigirRuta, catalogosNuevaIncidencia, obtenerTableroBitacoras } from '@/lib/services';
 import { TablaBitacoras } from '@/components/bitacoras/TablaBitacoras';
 
 export const metadata: Metadata = { title: 'Bitácoras · Seguridad Patrimonial' };
 
 export default async function Bitacoras() {
+  await exigirRuta('/bitacoras');
   try {
     const [tablero, catalogos] = await Promise.all([obtenerTableroBitacoras(), catalogosNuevaIncidencia()]);
     return <TablaBitacoras tablero={tablero} catalogos={catalogos} />;

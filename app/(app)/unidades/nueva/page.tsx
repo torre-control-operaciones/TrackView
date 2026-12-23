@@ -1,12 +1,13 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
-import { ESTATUS_UNIDAD, obtenerSesion, resumenUnidades } from '@/lib/services';
+import { ESTATUS_UNIDAD, exigirRuta, obtenerSesion, resumenUnidades } from '@/lib/services';
 import { registrarUnidadAccion } from '../acciones';
 import { FormUnidad } from '../_componentes/FormUnidad';
 
 export const dynamic = 'force-dynamic';
 
 export default async function RegistrarUnidad() {
+  await exigirRuta('/unidades');
   const sesion = await obtenerSesion();
   if (!sesion?.permisos.editar) redirect('/unidades');
   const { estatusDisponibles } = await resumenUnidades();

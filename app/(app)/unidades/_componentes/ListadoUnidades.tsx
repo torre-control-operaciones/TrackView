@@ -22,7 +22,7 @@ export type FilaListadoUnidad = Pick<Unidad, 'eco' | 'marca' | 'modelo' | 'placa
   tipoRemolque: string | null;
 };
 
-const LIMITE_FOTO_MB = 10;
+const LIMITE_FOTO_MB = 4;
 const claveVista = (f: Pick<FilaListadoUnidad, 'eco' | 'tipo'>) => `${f.tipo}:${f.eco}`;
 /** POLIZA puede traer el número o la ruta/URL del archivo. */
 const pareceArchivo = (v: string) => /^https?:\/\//i.test(v) || /[/.]/.test(v);

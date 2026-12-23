@@ -3,7 +3,7 @@ import 'server-only';
 import type { PostgrestError } from '@supabase/supabase-js';
 import { crearAdminOperacion } from '@/lib/supabase/operacion';
 import { normalizarPerfil } from '@/lib/auth/perfil';
-import { CLAVE_ADMINISTRAR, MODULOS_APP, esCuentaPanelesPropios, esDesarrollador, esRolTotal, modulosPermitidos } from '@/lib/auth/modulos';
+import { CLAVE_ADMINISTRAR, MODULOS_APP, esCuentaPanelesPropios, esDesarrollador, esRolTotal, modulosPermitidos, puedeAdministrar } from '@/lib/auth/modulos';
 import { AREA_SIN_ASIGNAR, TODAS_LAS_AREAS, areasIncidenciasPermitidas, normalizarAreasGuardar } from '@/lib/auth/areas';
 import { ErrorServicio, TABLAS, verificar } from './base';
 import { requerirContexto, type Contexto } from './contexto';
@@ -296,6 +296,13 @@ export async function editarUsuario(id: string, d: DatosUsuario): Promise<void> 
     nombre: v.nombre, usuario: v.usuario, email: v.email, rol: v.rol, puede_editar: v.puedeEditar || total
   };
   if (total) Object.assign(cambios, { puede_respaldar: true, puede_administrar: true });
+  else if (esRolTotal(actual.rol)) {
+    // Deja de ser rol total: pierde también los permisos que ese rol le había otorgado.
+    Object.assign(cambios, { puede_respaldar: false, puede_administrar: false });
+    if (Array.isArray(actual.secciones)) {
+      cambios.secciones = actual.secciones.filter((s) => !puedeAdministrar({ secciones: [s], administrar: false }));
+    }
+  }
   verificar(await cliente.from(TABLAS.perfiles).update(cambios).eq('id', id), 'Actualizar usuario');
 
   const antes = Object.fromEntries(Object.keys(cambios).map((k) => [k, (actual as Record<string, unknown>)[k] ?? null]));

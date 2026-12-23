@@ -76,7 +76,7 @@ export async function leerTodo<T>(
 ): Promise<T[]> {
   const salida: T[] = [];
   for (let desde = 0; desde < maximo; desde += tamano) {
-    const { data, error } = await consulta(desde, desde + tamano - 1);
+    const { data, error } = await consulta(desde, Math.min(desde + tamano, maximo) - 1);
     if (error) throw new ErrorServicio('BASE_DE_DATOS', `${contexto}: ${error.message}`, error);
     const filas = data ?? [];
     salida.push(...filas);

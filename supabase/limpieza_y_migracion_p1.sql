@@ -582,14 +582,16 @@ grant usage, select on sequence public.incidencias_folio_seq to authenticated;
 do $$
 declare
   t text;
+  -- Escribir exige permiso de edición (seguridad_p1.sql) si ya está instalado.
+  f text := case when to_regprocedure('public.sp_puede_editar()') is null then 'public.sp_usuario_activo()' else 'public.sp_puede_editar()' end;
 begin
   foreach t in array array['viajes', 'bitacora_eventos', 'entregas_turno'] loop
     execute format('drop policy if exists sp_lectura on public.%I', t);
     execute format('drop policy if exists sp_alta on public.%I', t);
     execute format('drop policy if exists sp_edicion on public.%I', t);
     execute format('create policy sp_lectura on public.%I for select to authenticated using (public.sp_usuario_activo())', t);
-    execute format('create policy sp_alta on public.%I for insert to authenticated with check (public.sp_usuario_activo())', t);
-    execute format('create policy sp_edicion on public.%I for update to authenticated using (public.sp_usuario_activo()) with check (public.sp_usuario_activo())', t);
+    execute format('create policy sp_alta on public.%I for insert to authenticated with check (%s)', t, f);
+    execute format('create policy sp_edicion on public.%1$I for update to authenticated using (%2$s) with check (%2$s)', t, f);
   end loop;
 end $$;
 

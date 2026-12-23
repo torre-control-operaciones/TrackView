@@ -1,4 +1,5 @@
-import { ErrorServicio, exportarUnidadesCsv } from '@/lib/services';
+import { ErrorServicio, exportarUnidadesCsv, obtenerSesion } from '@/lib/services';
+import { puedeVerRuta } from '@/lib/auth/modulos';
 
 export const dynamic = 'force-dynamic';
 
@@ -6,6 +7,10 @@ export const dynamic = 'force-dynamic';
 export async function GET(request: Request) {
   const p = new URL(request.url).searchParams;
   try {
+    const sesion = await obtenerSesion();
+    if (sesion && !puedeVerRuta('/unidades', sesion.acceso)) {
+      return Response.json({ error: 'Tu perfil no tiene acceso al módulo Unidades.' }, { status: 403 });
+    }
     const { nombre, csv } = await exportarUnidadesCsv({
       eco: p.get('eco')?.slice(0, 40) ?? undefined,
       estatus: p.get('estatus')?.slice(0, 80) ?? undefined

@@ -3,7 +3,7 @@ import 'server-only';
 import type { FilaIncidencia, Prioridad } from '@/lib/types/operacion';
 import type { IncidenciaCruzada, Incidencia, Seguimiento } from '@/lib/types/dominio';
 import { claveEco, claveEmpleado } from '@/lib/utils/claves';
-import { ErrorServicio, TABLAS, col, verificar } from './base';
+import { ErrorServicio, TABLAS, leerTodo, col, verificar } from './base';
 import { requerirContexto, type Contexto } from './contexto';
 import { cargarIndiceFlota } from './flota.service';
 import { aFilaIncidencia, aIncidencia, type DatosIncidencia } from './mapeos';
@@ -139,16 +139,22 @@ export async function listarIncidencias(filtros: FiltrosIncidencias = {}): Promi
 async function leerIncidencias(filtros: FiltrosIncidencias): Promise<IncidenciaCruzada[]> {
   const ctx = await requerirContexto();
   const limite = Math.min(Math.max(filtros.limite ?? 500, 1), 5000);
-  const leer = (nivel: NivelSelect) => consultaIncidencias(ctx, filtros, nivel)
-    .order('creado_en', { ascending: false, nullsFirst: false })
-    .limit(limite)
-    .returns<FilaIncidencia[]>();
-  let r = await leer('completa');
+  // Por páginas: la base entrega como máximo 1000 filas por petición.
+  const leer = (nivel: NivelSelect) => leerTodo<FilaIncidencia>(
+    (a, b) => consultaIncidencias(ctx, filtros, nivel)
+      .order('creado_en', { ascending: false, nullsFirst: false })
+      .order('id')
+      .range(a, b)
+      .returns<FilaIncidencia[]>(),
+    'Leer INCIDENCIAS', 1000, limite
+  );
+  const sinColumna = (nivel: NivelSelect) => (e: unknown) => {
+    if ((e as { detalle?: { code?: string } })?.detalle?.code !== '42703') throw e;
+    return leer(nivel);
+  };
   // transferida_en / atendida_area_en: supabase/reglas_transferencia.sql;
   // estado_operativo: supabase/administrar_y_reglas_tiempo.sql.
-  if (r.error?.code === '42703') r = await leer('estado');
-  if (r.error?.code === '42703') r = await leer('base');
-  const filas = verificar(r, 'Leer INCIDENCIAS') ?? [];
+  const filas = await leer('completa').catch(sinColumna('estado')).catch(sinColumna('base'));
 
   let lista = await cruzarIncidencias(filas.map(aIncidencia));
   // Estatus normalizado (incluye estado operativo "Cerrada" y mayúsculas/minúsculas).

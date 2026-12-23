@@ -1,13 +1,14 @@
 import 'server-only';
 
 import { cache } from 'react';
+import { redirect } from 'next/navigation';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { crearAdminOperacion, crearClienteOperacion } from '@/lib/supabase/operacion';
 import { crearClienteFlota } from '@/lib/supabase/flota';
 import type { FilaPerfil } from '@/lib/types/operacion';
 import { buscarPerfil } from '@/lib/auth/perfil';
 import { enModoSistema } from '@/lib/supabase/modo-sistema';
-import { esRolTotal, puedeAdministrar, type AccesoSecciones } from '@/lib/auth/modulos';
+import { esRolTotal, modulosPermitidos, puedeAdministrar, puedeVerRuta, rutaInicial, type AccesoSecciones } from '@/lib/auth/modulos';
 import { areasIncidenciasPermitidas } from '@/lib/auth/areas';
 import { ErrorServicio } from './base';
 
@@ -118,6 +119,16 @@ const obtenerSesionUsuario = cache(async (): Promise<Sesion | null> => {
     areasIncidencias: areasIncidenciasPermitidas(perfil.rol, perfil.areas_incidencias)
   };
 });
+
+/**
+ * Acceso al módulo de `ruta`, al inicio de cada página: el layout no se vuelve a
+ * ejecutar al navegar con enlaces internos, así que su revisión no basta.
+ */
+export async function exigirRuta(ruta: string): Promise<void> {
+  const sesion = await obtenerSesion();
+  if (!sesion || puedeVerRuta(ruta, sesion.acceso)) return;
+  redirect(modulosPermitidos(sesion.acceso).length ? rutaInicial(sesion.acceso) : '/api/auth/logout?motivo=sin-acceso');
+}
 
 /**
  * Punto de entrada obligatorio de todos los servicios: valida sesión y, si se

@@ -81,10 +81,14 @@ drop policy if exists sp_alta    on public.viajes;
 drop policy if exists sp_edicion on public.viajes;
 create policy sp_lectura on public.viajes for select to authenticated
   using (public.sp_usuario_activo());
-create policy sp_alta on public.viajes for insert to authenticated
-  with check (public.sp_usuario_activo());
-create policy sp_edicion on public.viajes for update to authenticated
-  using (public.sp_usuario_activo()) with check (public.sp_usuario_activo());
+-- Escribir exige permiso de edición (sp_puede_editar, de seguridad_p1.sql) si ya está instalado.
+do $$
+declare
+  f text := case when to_regprocedure('public.sp_puede_editar()') is null then 'public.sp_usuario_activo()' else 'public.sp_puede_editar()' end;
+begin
+  execute format('create policy sp_alta on public.viajes for insert to authenticated with check (%s)', f);
+  execute format('create policy sp_edicion on public.viajes for update to authenticated using (%1$s) with check (%1$s)', f);
+end $$;
 
 commit;
 

@@ -11,7 +11,7 @@
  *   REMOLQUE 1/2  -> REMOLQUES."ECO" (Flota)
  */
 export { ErrorServicio, type CodigoError } from './base';
-export { obtenerSesion, requerirContexto, type Sesion, type Permiso } from './contexto';
+export { exigirRuta, obtenerSesion, requerirContexto, type Sesion, type Permiso } from './contexto';
 export * from './reglas';
 
 export {

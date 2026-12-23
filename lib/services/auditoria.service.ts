@@ -6,7 +6,7 @@ import { esDesarrollador } from '@/lib/auth/modulos';
 import type { FilaAuditoriaEvento } from '@/lib/types/operacion';
 import type { EventoAuditoria } from '@/lib/types/dominio';
 import type { TonoPildora } from '@/components/ficha-360/comunes';
-import { TABLAS, verificar } from './base';
+import { TABLAS, leerTodo, verificar } from './base';
 import { requerirContexto } from './contexto';
 import {
   EVENTOS, camposCambiados, esEventoCambio, moduloDeTabla, resumenCambios, valorLegible,
@@ -263,11 +263,13 @@ export async function listarHistorialCambios(): Promise<RegistroHistorial[]> {
   const ctx = await requerirContexto('administrar');
   const cliente = crearAdminOperacion();
 
-  const [{ data, error }, perfilesR] = await Promise.all([
-    cliente.from(TABLAS.auditoria).select('*').order('fecha_hora', { ascending: false }).order('id', { ascending: false }).limit(LIMITE_LECTURA),
+  const [filas, perfilesR] = await Promise.all([
+    leerTodo<FilaAuditoriaEvento>(
+      (a, b) => cliente.from(TABLAS.auditoria).select('*').order('fecha_hora', { ascending: false }).order('id', { ascending: false }).range(a, b),
+      'Leer historial de cambios', 1000, LIMITE_LECTURA
+    ),
     cliente.from(TABLAS.perfiles).select('*').limit(5000)
   ]);
-  const filas = verificar({ data, error }, 'Leer historial de cambios') as FilaAuditoriaEvento[];
   const perfiles = (verificar(perfilesR, 'Leer usuarios') as Record<string, unknown>[] ?? []).map(normalizarPerfil);
 
   const porId = new Map(perfiles.map((p) => [p.id, p]));

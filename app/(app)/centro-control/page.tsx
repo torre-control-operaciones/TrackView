@@ -2,13 +2,14 @@ import { TriangleAlert } from 'lucide-react';
 import { CentroControl } from '@/components/centro-control/CentroControl';
 import { aIncidenciaCentro } from '@/components/centro-control/tipos';
 import {
-  ErrorServicio, listarIncidencias, listarOpciones, obtenerSesion
+  ErrorServicio, exigirRuta, listarIncidencias, listarOpciones, obtenerSesion
 } from '@/lib/services';
 import { FECHA_CORTE_OPERACION } from '@/lib/config/operacion';
 
 export const dynamic = 'force-dynamic';
 
 export default async function CentroDeControl() {
+  await exigirRuta('/centro-control');
   try {
     const [sesion, incidencias, areas] = await Promise.all([
       obtenerSesion(),

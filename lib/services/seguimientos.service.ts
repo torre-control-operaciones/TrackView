@@ -107,7 +107,7 @@ export async function registrarSeguimiento(datos: NuevoSeguimiento): Promise<Seg
   const incidencia = verificar(
     await ctx.op.from(TABLAS.incidencias).select('*').eq('id', datos.idIncidencia).maybeSingle(),
     'Leer incidencia'
-  ) as Pick<FilaIncidencia, 'id' | 'folio' | 'INCIDENCIA' | 'NO. EMPLEADO' | 'UNIDAD' | 'viaje_codigo' | 'estatus' | 'NO. DE SINIESTRO' | 'AJUSTADOR' | 'RESPONSABILIDAD' | 'GENERO COSTO' | 'estado_operativo' | 'area_escalamiento' | 'transferida_en' | 'atendida_area_en'> | null;
+  ) as Pick<FilaIncidencia, 'id' | 'folio' | 'INCIDENCIA' | 'NO. EMPLEADO' | 'UNIDAD' | 'viaje_codigo' | 'estatus' | 'proximo_seguimiento' | 'NO. DE SINIESTRO' | 'AJUSTADOR' | 'RESPONSABILIDAD' | 'GENERO COSTO' | 'estado_operativo' | 'area_escalamiento' | 'transferida_en' | 'atendida_area_en'> | null;
   if (!incidencia) throw new ErrorServicio('NO_ENCONTRADO', 'La incidencia no existe.');
 
   // Estado operativo: debe existir (activo) en el catálogo del tipo.
@@ -143,14 +143,6 @@ export async function registrarSeguimiento(datos: NuevoSeguimiento): Promise<Seg
   if (estado) {
     const permitidos = await estadosParaTipo(incidencia['INCIDENCIA']);
     if (!permitidos.includes(estado)) throw new ErrorServicio('DATOS_INVALIDOS', 'El estado no está disponible para este tipo de incidencia.');
-    const cambios: Record<string, unknown> = { estado_operativo: estado };
-    if (cierra) Object.assign(cambios, { estatus: 'cerrada', proximo_seguimiento: null });
-    else if (reabre) cambios.estatus = 'abierta';
-    const r = await ctx.op.from(TABLAS.incidencias).update(cambios).eq('id', incidencia.id);
-    if (r.error) {
-      console.error('[seguimiento] estado_operativo:', r.error.message);
-      throw new ErrorServicio('BASE_DE_DATOS', 'No se pudo guardar el estado. Verifica que se ejecutó supabase/administrar_y_reglas_tiempo.sql.');
-    }
   }
 
   // Atención del área: se guarda una sola vez (el primer registro o el cierre detiene el cronómetro).
@@ -208,10 +200,27 @@ export async function registrarSeguimiento(datos: NuevoSeguimiento): Promise<Seg
     // Cerrada: sin fecha límite (el trigger deja proximo_seguimiento en null).
     fecha_limite: detener ? null : await calcularProximoSeguimiento(incidencia['INCIDENCIA'], fechaHora)
   };
-  const creado = verificar(
-    await ctx.op.from(TABLAS.seguimientos).insert(fila).select('*').single(),
-    'Registrar seguimiento'
-  ) as FilaSeguimiento;
+
+  // El estado se guarda al final, junto a la nota: un fallo anterior no deja la incidencia cerrada.
+  if (estado) {
+    const cambios: Record<string, unknown> = { estado_operativo: estado };
+    if (cierra) Object.assign(cambios, { estatus: 'cerrada', proximo_seguimiento: null });
+    else if (reabre) cambios.estatus = 'abierta';
+    const r = await ctx.op.from(TABLAS.incidencias).update(cambios).eq('id', incidencia.id);
+    if (r.error) {
+      console.error('[seguimiento] estado_operativo:', r.error.message);
+      throw new ErrorServicio('BASE_DE_DATOS', 'No se pudo guardar el estado. Verifica que se ejecutó supabase/administrar_y_reglas_tiempo.sql.');
+    }
+  }
+  const alta = await ctx.op.from(TABLAS.seguimientos).insert(fila).select('*').single();
+  if (alta.error && estado) {
+    // Sin nota no hay cambio de estado: se restituye el que tenía.
+    const r = await ctx.op.from(TABLAS.incidencias).update({
+      estado_operativo: incidencia.estado_operativo ?? null, estatus: incidencia.estatus, proximo_seguimiento: incidencia.proximo_seguimiento
+    }).eq('id', incidencia.id);
+    if (r.error) console.error('[seguimiento] Restituir estado:', r.error.message);
+  }
+  const creado = verificar(alta, 'Registrar seguimiento') as FilaSeguimiento;
 
   await registrarEventoBitacora({
     tipo: 'seguimiento',

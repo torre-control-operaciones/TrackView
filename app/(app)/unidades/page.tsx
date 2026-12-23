@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import {
-  ESTATUS_UNIDAD, buscarFlota, obtenerSesion, resumenUnidades, vistaPreviaRemolque, vistaPreviaUnidad, type TipoFlota
+  ESTATUS_UNIDAD, exigirRuta, buscarFlota, obtenerSesion, resumenUnidades, vistaPreviaRemolque, vistaPreviaUnidad, type TipoFlota
 } from '@/lib/services';
 import { ListadoUnidades, type FilaListadoUnidad } from './_componentes/ListadoUnidades';
 
@@ -35,6 +35,7 @@ const KPI = [
 ] as const;
 
 export default async function ControlUnidades({ searchParams }: { searchParams: Busqueda }) {
+  await exigirRuta('/unidades');
   const sp = await searchParams;
   // "eco" se conserva por compatibilidad con enlaces anteriores.
   const q = (uno(sp.q) || uno(sp.eco)).slice(0, 40);

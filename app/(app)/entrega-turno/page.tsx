@@ -2,13 +2,14 @@ import { TriangleAlert } from 'lucide-react';
 import { EntregaTurno } from '@/components/entrega-turno/EntregaTurno';
 import { aIncidenciaCentro } from '@/components/centro-control/tipos';
 import {
-  ErrorServicio, armarBorradorEntrega, listarEntregasTurno, listarIncidencias, obtenerSesion
+  ErrorServicio, exigirRuta, armarBorradorEntrega, listarEntregasTurno, listarIncidencias, obtenerSesion
 } from '@/lib/services';
 import { FECHA_CORTE_OPERACION } from '@/lib/config/operacion';
 
 export const dynamic = 'force-dynamic';
 
 export default async function EntregaDeTurno() {
+  await exigirRuta('/entrega-turno');
   try {
     const [sesion, abiertas, entregas] = await Promise.all([
       obtenerSesion(),

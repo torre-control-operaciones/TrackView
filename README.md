@@ -51,7 +51,16 @@ Las llaves se normalizan (`lib/utils/claves.ts`): `"024"`, `"24"`, `"24.0"` → 
    (conserva intacto el registro original de cada entrega de turno).
 6. Supabase → proyecto **Operación** → SQL Editor → ejecuta `supabase/administrar_y_reglas_tiempo.sql`
    (regla de tiempo por tipo de incidencia, `"PERFILES".secciones` y estados por tipo para el módulo Administrar).
-7. `npm install && npm run dev`
+7. Supabase → proyecto **Operación** → SQL Editor → ejecuta, en este orden: `realtime_bitacoras_p1.sql`,
+   `entregas_turno_dos_turnos.sql`, `cerrar_seguimiento_incidencias.sql`, `reglas_transferencia.sql`,
+   `ia_analisis_diario.sql` y `perfiles_areas_incidencias.sql` (carpeta `supabase/`).
+8. **Al final, siempre:** `supabase/seguridad_p1.sql` y `supabase/correcciones_auditoria.sql` en **Operación**, y
+   `supabase/seguridad_p2.sql` en **Flota** (permisos definitivos; repítelos si vuelves a ejecutar otro script).
+9. `npm install && npm run dev`
+
+Los demás scripts reparan bases ya existentes y no se usan en una instalación nueva: `crear_tabla_viajes.sql`,
+`corregir_funciones_perfiles.sql`, `corregir_errores_postgres.sql`, `permisos_service_role_p1.sql`,
+`tipos_sin_seguimiento.sql` y `cerrar_incidencias_abiertas.sql` (este último **cierra todas las incidencias abiertas**).
 
 Todos los scripts corren en una transacción (si algo falla no se aplica nada) y se pueden repetir
 sin duplicar cambios. Los de la Fase 1 validan además que las tablas existan con el nombre exacto.

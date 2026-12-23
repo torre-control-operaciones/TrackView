@@ -4,7 +4,7 @@ import { TriangleAlert } from 'lucide-react';
 import { ModuloIncidencias } from '@/components/incidencias/ModuloIncidencias';
 import { aIncidenciaCentro } from '@/components/centro-control/tipos';
 import {
-  ErrorServicio, catalogosNuevaIncidencia, listarIncidencias, listarOpciones, obtenerSesion
+  ErrorServicio, exigirRuta, catalogosNuevaIncidencia, listarIncidencias, listarOpciones, obtenerSesion
 } from '@/lib/services';
 import { FECHA_CORTE_OPERACION } from '@/lib/config/operacion';
 import { AREA_SIN_ASIGNAR, areaPermitida } from '@/lib/auth/areas';
@@ -17,6 +17,7 @@ export const dynamic = 'force-dynamic';
 const LIMITE_INCIDENCIAS = 5000;
 
 export default async function Incidencias() {
+  await exigirRuta('/incidencias');
   try {
     const [sesion, incidencias, catalogos, catalogoAreas] = await Promise.all([
       obtenerSesion(),
