@@ -57,6 +57,7 @@
   --animate-aparecer: aparecer 160ms ease-out;
   --animate-entrada: entrada 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
   --animate-deslizar: deslizar 200ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  --animate-aviso: aviso 350ms cubic-bezier(0.2, 0.8, 0.2, 1);
 
   @keyframes aparecer {
     from { opacity: 0; }
@@ -66,6 +67,10 @@
   }
   @keyframes deslizar {
     from { opacity: 0.4; transform: translateX(24px); }
+  }
+  /* Avisos de Bitácoras: desde fuera del borde derecho */
+  @keyframes aviso {
+    from { transform: translateX(calc(100% + 3rem)); }
   }
 
   @keyframes halo {

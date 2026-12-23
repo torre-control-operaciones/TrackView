@@ -1,113 +1,196 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
-import { BellRing, ChevronLeft, ChevronRight, X } from 'lucide-react';
-import { alertaSeguimiento } from '@/lib/services/reglas';
-import { DetalleIncidencia } from '@/components/centro-control/DetalleIncidencia';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { ChevronLeft, ChevronRight, X } from 'lucide-react';
+import { duracion } from '@/lib/services/reglas';
+import { formatearNombreOperador } from '@/lib/utils/nombres';
+import { avisosNuevos, claveAviso, semaforo, type ColorSemaforo } from '@/lib/utils/semaforo';
 import type { IncidenciaCentro } from '@/components/centro-control/tipos';
 
-const TICK_RELOJ_MS = 15_000;
-/** Aviso cuando falten 5 min o menos para la hora límite. */
-const AVISO_MS = 5 * 60_000;
+const TICK_RELOJ_MS = 1_000;
+const DURACION_AVISO_MS = 7_000;
+/** Avisos simultáneos en pantalla; los demás esperan turno (su tiempo corre al mostrarse). */
+const MAX_AVISOS = 3;
+
+const COLORES: ColorSemaforo[] = ['rojo', 'amarillo', 'verde'];
+const ESTILO = {
+  rojo: {
+    titulo: 'Vencidas', vacio: 'No hay seguimientos vencidos.', texto: 'text-critico-texto',
+    boton: 'border-critico-borde bg-critico-fondo text-critico-texto', activo: 'ring-2 ring-critico-texto', tarjeta: 'border-l-critico-texto'
+  },
+  amarillo: {
+    titulo: 'Próximas a vencer', vacio: 'Ningún seguimiento vence en los próximos 5 min.', texto: 'text-alerta-texto',
+    boton: 'border-alerta-borde bg-alerta-pildora text-alerta-texto', activo: 'ring-2 ring-[#e0a100]', tarjeta: 'border-l-[#e0a100]'
+  },
+  verde: {
+    titulo: 'Dentro de plazo', vacio: 'No hay incidencias dentro de plazo.', texto: 'text-exito-texto',
+    boton: 'border-exito-borde bg-exito-fondo text-exito-texto', activo: 'ring-2 ring-[#1f9a3a]', tarjeta: 'border-l-[#1f9a3a]'
+  }
+} satisfies Record<ColorSemaforo, Record<string, string>>;
+
+type Alerta = IncidenciaCentro & { color: ColorSemaforo; ms: number | null };
+
+// Fuera del componente: volver a entrar a Bitácoras no repite los avisos ya mostrados.
+const vistos = new Set<string>();
+let evaluado = false;
+
+function textoTiempo({ color, ms }: Alerta): string {
+  if (ms === null) return 'Sin hora límite';
+  if (color === 'rojo') return ms > -60_000 ? 'Vencida ahora' : `Vencida hace ${duracion(Math.floor(-ms / 60_000))}`;
+  if (color === 'verde') return `Faltan ${duracion(Math.ceil(ms / 60_000))}`;
+  const s = Math.ceil(ms / 1000);
+  return `Vence en ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')} min`;
+}
 
 /**
- * Capa visual de Bitácoras: el mismo detalle + "Otra alerta" de Centro de control
- * en un panel que se despliega desde el borde derecho. Solo lee las incidencias
- * abiertas que ya trae el tablero (posteriores al corte; sin cerradas ni solo registro).
+ * Alertas de Bitácoras: panel flotante de SOLO LECTURA con las incidencias activas
+ * separadas por semáforo, y avisos al pasar a "por vencer" o "vencida".
  */
-export function PanelAlertasLateral({ incidencias, generadoEn, puedeEditar, versionDatos }: {
-  incidencias: IncidenciaCentro[];
-  generadoEn: string;
-  puedeEditar: boolean;
-  versionDatos: number;
-}) {
+export function PanelAlertasLateral({ incidencias, generadoEn }: { incidencias: IncidenciaCentro[]; generadoEn: string }) {
   const [abierto, setAbierto] = useState(false);
-  const [seleccionId, setSeleccionId] = useState<string | null>(null);
-  const [descartados, setDescartados] = useState<Set<string>>(() => new Set());
-  const [ahora, setAhora] = useState(() => new Date(generadoEn));
+  const [elegido, setElegido] = useState<ColorSemaforo | null>(null);
+  const [avisos, setAvisos] = useState<string[]>([]);
+  const [ahora, setAhora] = useState(() => Date.parse(generadoEn));
 
   useEffect(() => {
-    setAhora(new Date());
-    const t = setInterval(() => setAhora(new Date()), TICK_RELOJ_MS);
+    setAhora(Date.now());
+    const t = setInterval(() => setAhora(Date.now()), TICK_RELOJ_MS);
     return () => clearInterval(t);
-  }, [generadoEn]);
+  }, []);
 
-  const conAlerta = useMemo(
-    () => incidencias.filter((i) => i.estatus === 'abierta' && !i.soloRegistro)
-      .map((i) => ({ ...i, alerta: alertaSeguimiento(i, ahora) })),
-    [incidencias, ahora]
-  );
-  const seleccion = conAlerta.find((i) => i.id === seleccionId) ?? null;
+  // La hora límite más próxima (o más vencida) primero; sin hora límite al final.
+  const alertas = useMemo<Alerta[]>(() => incidencias
+    .map((i) => ({ ...i, ...semaforo(i.proximoSeguimiento, ahora) }))
+    .sort((a, b) => (a.ms ?? Number.MAX_VALUE) - (b.ms ?? Number.MAX_VALUE)), [incidencias, ahora]);
 
-  // Misma regla que Centro de control: vencidas primero y luego críticas abiertas (sin la seleccionada).
-  const otrasAlertas = useMemo(() => {
-    const resto = conAlerta.filter((i) => i.id !== seleccion?.id);
-    return [
-      ...resto.filter((i) => i.alerta?.tipo === 'vencido'),
-      ...resto.filter((i) => i.alerta?.tipo !== 'vencido' && i.prioridad === 'Crítica')
-    ];
-  }, [conAlerta, seleccion?.id]);
+  useEffect(() => {
+    const nuevos = avisosNuevos(alertas, vistos, !evaluado);
+    evaluado = true;
+    if (nuevos.length) setAvisos((a) => [...a, ...nuevos]);
+  }, [alertas]);
 
-  // > 0 y <= 5 min para la hora límite, la más próxima primero.
-  const proximas = useMemo(() => conAlerta
-    .map((i) => ({ i, ms: i.proximoSeguimiento ? Date.parse(i.proximoSeguimiento) - ahora.getTime() : NaN }))
-    .filter(({ ms }) => ms > 0 && ms <= AVISO_MS)
-    .sort((a, b) => a.ms - b.ms), [conAlerta, ahora]);
-  const aviso = proximas.find(({ i }) => !descartados.has(i.id));
-
-  const abrirCon = (id: string) => {
-    setSeleccionId(id);
-    setAbierto(true);
-  };
+  const cuenta = { rojo: 0, amarillo: 0, verde: 0 };
+  for (const a of alertas) cuenta[a.color]++;
+  // Sin elección del usuario se muestra el color más urgente que tenga incidencias.
+  const color = elegido ?? COLORES.find((c) => cuenta[c] > 0) ?? 'rojo';
+  const visibles = alertas.filter((a) => a.color === color);
+  const urgente = cuenta.rojo ? 'rojo' : cuenta.amarillo ? 'amarillo' : null;
+  // Si la incidencia se atiende, se cierra o cambia de color, su aviso anterior desaparece.
+  const avisosVisibles = avisos.flatMap((clave) => alertas.find((a) => claveAviso(a) === clave) ?? []).slice(0, MAX_AVISOS);
+  const cerrarAviso = (clave: string) => setAvisos((a) => a.filter((c) => c !== clave));
 
   return (
     <>
-      <button
-        type="button"
-        onClick={() => setAbierto((a) => !a)}
-        aria-expanded={abierto}
-        aria-controls="panel-alertas-bitacoras"
-        aria-label={abierto ? 'Contraer panel de alertas' : `Desplegar panel de alertas${proximas.length ? ` (${proximas.length} por vencer en 5 min)` : ''}`}
-        className={`fixed top-1/2 z-40 flex -translate-y-1/2 flex-col items-center gap-1 rounded-l-lg border border-r-0 px-1.5 py-3 shadow-lg transition-[right,background-color] duration-300 ${
-          abierto ? 'right-[min(400px,100vw)]' : 'right-0'
-        } ${proximas.length ? 'animate-pulse border-alerta-borde bg-alerta-fondo text-alerta-texto' : 'border-borde bg-superficie text-marca-500 hover:bg-marca-50'}`}
+      <aside
+        aria-label="Alertas de seguimiento"
+        className={`fixed right-0 top-16 z-40 w-80 max-w-[calc(100vw-3rem)] transition-transform duration-300 ${abierto ? '' : 'translate-x-full'}`}
       >
-        {abierto ? <ChevronRight className="size-5" aria-hidden /> : <ChevronLeft className="size-5" aria-hidden />}
-        {proximas.length > 0 && <BellRing className="size-4" aria-hidden />}
-        <span className="text-xs font-semibold [writing-mode:vertical-rl]">Alertas</span>
-      </button>
+        <button
+          type="button"
+          onClick={() => setAbierto((a) => !a)}
+          aria-expanded={abierto}
+          aria-controls="panel-alertas-bitacoras"
+          aria-label={`${abierto ? 'Contraer' : 'Desplegar'} panel de alertas: ${cuenta.rojo} vencidas, ${cuenta.amarillo} próximas a vencer, ${cuenta.verde} dentro de plazo`}
+          className={`absolute right-full top-0 flex flex-col items-center gap-1 rounded-l-lg border border-r-0 px-1.5 py-2.5 shadow-lg ${
+            urgente ? ESTILO[urgente].boton : 'border-borde bg-superficie text-marca-500 hover:bg-marca-50'
+          }`}
+        >
+          {abierto ? <ChevronRight className="size-5" aria-hidden /> : <ChevronLeft className="size-5" aria-hidden />}
+          <span className="text-xs font-semibold [writing-mode:vertical-rl]">Alertas</span>
+          {urgente && <span className="text-xs font-bold">{cuenta[urgente]}</span>}
+        </button>
 
-      <div
-        id="panel-alertas-bitacoras"
-        inert={!abierto}
-        className={`fixed inset-y-0 right-0 z-40 w-[min(400px,100vw)] overflow-y-auto bg-fondo p-3 shadow-2xl transition-transform duration-300 ${
-          abierto ? 'translate-x-0' : 'translate-x-full'
-        }`}
-      >
-        <DetalleIncidencia
-          key={seleccion?.id ?? 'vacio'}
-          incidencia={seleccion}
-          ahora={ahora}
-          puedeEditar={puedeEditar}
-          versionDatos={versionDatos}
-          otrasAlertas={otrasAlertas}
-          alSeleccionar={setSeleccionId}
-        />
-      </div>
-
-      {aviso && !abierto && (
-        <div role="status" className="fixed bottom-6 right-14 z-40 flex max-w-sm items-start gap-2 rounded-lg border border-alerta-borde bg-alerta-fondo px-3 py-2.5 text-sm text-alerta-texto shadow-lg">
-          <BellRing className="mt-0.5 size-4 shrink-0" aria-hidden />
-          <button type="button" onClick={() => abrirCon(aviso.i.id)} className="text-left hover:underline">
-            <b>{aviso.i.folio ?? 'Incidencia'}</b> vence en {Math.max(1, Math.ceil(aviso.ms / 60_000))} min
-            {proximas.length > 1 && ` (+${proximas.length - 1} más)`}. Ver detalle
-          </button>
-          <button type="button" onClick={() => setDescartados((s) => new Set(s).add(aviso.i.id))} aria-label="Descartar aviso"
-            className="shrink-0 rounded p-0.5 hover:bg-alerta-pildora">
-            <X className="size-4" aria-hidden />
-          </button>
+        <div
+          id="panel-alertas-bitacoras"
+          inert={!abierto}
+          className={`flex max-h-[calc(100dvh-10rem)] flex-col rounded-bl-tarjeta border border-r-0 border-borde bg-superficie ${abierto ? 'shadow-2xl' : ''}`}
+        >
+          <div role="group" aria-label="Filtrar por semáforo" className="grid shrink-0 grid-cols-3 gap-2 border-b border-borde p-2.5">
+            {COLORES.map((c) => (
+              <button
+                key={c}
+                type="button"
+                aria-pressed={c === color}
+                onClick={() => setElegido(c)}
+                className={`flex flex-col items-center justify-between gap-0.5 rounded-lg border px-1 py-1.5 ${ESTILO[c].boton} ${c === color ? ESTILO[c].activo : 'hover:brightness-95'}`}
+              >
+                <span className="text-xl font-bold leading-none">{cuenta[c]}</span>
+                <span className="text-center text-[11px] font-semibold leading-tight">{ESTILO[c].titulo}</span>
+              </button>
+            ))}
+          </div>
+          {visibles.length ? (
+            <ul tabIndex={0} aria-label={ESTILO[color].titulo} className="min-h-0 space-y-2 overflow-y-auto p-2.5">
+              {visibles.map((a) => (
+                <li key={a.id} className={`rounded-lg border border-l-4 border-borde px-2.5 py-2 ${ESTILO[a.color].tarjeta}`}>
+                  <div className="flex items-baseline justify-between gap-2 text-[13px]">
+                    <b>{a.folio ?? 'Sin folio'}</b>
+                    <span className={`text-right text-xs font-semibold ${ESTILO[a.color].texto}`}>{textoTiempo(a)}</span>
+                  </div>
+                  <DatosIncidencia a={a} />
+                </li>
+              ))}
+            </ul>
+          ) : <p className="px-3 py-5 text-center text-[13px] text-tinta-suave">{ESTILO[color].vacio}</p>}
         </div>
-      )}
+      </aside>
+
+      <div role="status" className={`pointer-events-none fixed right-12 top-4 z-50 flex w-72 max-w-[calc(100vw-4rem)] flex-col gap-2 ${abierto ? 'sm:right-[23rem]' : ''}`}>
+        {avisosVisibles.map((a) => {
+          const clave = claveAviso(a);
+          return (
+            <Aviso
+              key={clave}
+              a={a}
+              alCerrar={() => cerrarAviso(clave)}
+              alAbrir={() => {
+                setElegido(a.color);
+                setAbierto(true);
+                cerrarAviso(clave);
+              }}
+            />
+          );
+        })}
+      </div>
     </>
+  );
+}
+
+function DatosIncidencia({ a }: { a: Alerta }) {
+  return (
+    <>
+      <span className="mt-0.5 block text-[13px] font-medium leading-snug">{a.tipo ?? 'Sin tipo'}</span>
+      <span className="mt-0.5 block text-xs leading-snug text-tinta-suave">
+        {formatearNombreOperador(a.operador) ?? 'Sin operador'} · Unidad {a.unidad ?? '—'}
+      </span>
+    </>
+  );
+}
+
+/** Aviso flotante: entra de derecha a izquierda y se retira solo. */
+function Aviso({ a, alAbrir, alCerrar }: { a: Alerta; alAbrir: () => void; alCerrar: () => void }) {
+  // El reloj repinta cada segundo: la referencia evita reiniciar la cuenta regresiva.
+  const cerrar = useRef(alCerrar);
+  cerrar.current = alCerrar;
+  useEffect(() => {
+    const t = setTimeout(() => cerrar.current(), DURACION_AVISO_MS);
+    return () => clearTimeout(t);
+  }, []);
+
+  return (
+    <div className={`pointer-events-auto flex animate-aviso items-start rounded-lg border border-l-4 border-borde bg-superficie shadow-xl ${ESTILO[a.color].tarjeta}`}>
+      <button type="button" onClick={alAbrir} className="min-w-0 flex-1 rounded-lg py-2 pl-2.5 text-left">
+        <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px]">
+          <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${a.color === 'rojo' ? 'bg-critico-texto text-white' : 'bg-alerta-pildora text-alerta-texto'}`}>
+            {a.color === 'rojo' ? 'Vencida' : 'Por vencer (≤ 5 min)'}
+          </span>
+          <b>{a.folio ?? 'Sin folio'}</b>
+        </span>
+        <DatosIncidencia a={a} />
+      </button>
+      <button type="button" onClick={alCerrar} aria-label="Cerrar aviso" className="m-1 shrink-0 rounded p-1.5 text-tinta-suave hover:bg-superficie-suave">
+        <X className="size-4" aria-hidden />
+      </button>
+    </div>
   );
 }

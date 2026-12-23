@@ -51,7 +51,7 @@ export function estadoVisual(
   return i.ultimoSeguimientoFecha ? 'En seguimiento' : 'Por atender';
 }
 
-function duracion(min: number): string {
+export function duracion(min: number): string {
   const m = Math.abs(Math.round(min));
   if (m < 60) return `${m} min`;
   const h = Math.floor(m / 60);

@@ -76,7 +76,6 @@ export function TablaBitacoras({ tablero, catalogos }: { tablero: TableroBitacor
     else if (!seguimiento) ultimaSeguimiento.current = null;
   }, [elegida, seguimiento]);
   const cerrarSeguimiento = useCallback(() => setSeguimiento(null), []);
-  const incidenciasActivas = useMemo(() => tablero.filas.flatMap((f) => f.abiertas), [tablero.filas]);
 
   return (
     <main className="px-4 py-5 lg:px-5">
@@ -296,10 +295,8 @@ export function TablaBitacoras({ tablero, catalogos }: { tablero: TableroBitacor
       )}
 
       <PanelAlertasLateral
-        incidencias={incidenciasActivas}
+        incidencias={tablero.activas}
         generadoEn={tablero.generadoEn}
-        puedeEditar={puedeEditar}
-        versionDatos={versionDatos}
       />
 
       <ModalOperadores

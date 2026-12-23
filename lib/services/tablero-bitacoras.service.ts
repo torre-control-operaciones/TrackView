@@ -7,6 +7,7 @@ import {
   type OperadorIncidencia, type TableroBitacoras
 } from '@/lib/types/bitacoras';
 import { claveEmpleado, indexarPor } from '@/lib/utils/claves';
+import { areaPermitida } from '@/lib/auth/areas';
 import { esHistorico } from '@/lib/config/operacion';
 import { compararIncidenciasRecientes, marcaIncidencia } from '@/lib/utils/fechas';
 import { aIncidenciaCentro } from '@/components/centro-control/tipos';
@@ -40,6 +41,7 @@ function esActivo(estatus: string) {
 
 interface DatosBase {
   filas: FilaBitacora[];
+  abiertas: IncidenciaCruzada[];
   vencidas: number;
 }
 
@@ -94,13 +96,13 @@ const construirFilas = cache(async (): Promise<DatosBase> => {
     a.nombre.localeCompare(b.nombre, 'es')
   );
 
-  return { filas, vencidas: abiertas.filter((i) => i.alerta?.tipo === 'vencido').length };
+  return { filas, abiertas, vencidas: abiertas.filter((i) => i.alerta?.tipo === 'vencido').length };
 });
 
 /** KPIs + tabla de la pantalla Bitácoras. */
 export async function obtenerTableroBitacoras(): Promise<TableroBitacoras> {
-  await requerirContexto();
-  const { filas, vencidas } = await construirFilas();
+  const { sesion } = await requerirContexto();
+  const { filas, abiertas, vencidas } = await construirFilas();
   return {
     kpis: {
       operadoresActivos: filas.length,
@@ -108,6 +110,8 @@ export async function obtenerTableroBitacoras(): Promise<TableroBitacoras> {
       seguimientosVencidos: vencidas
     },
     filas,
+    // Mismo filtro por áreas del usuario que el módulo Incidencias.
+    activas: abiertas.filter((i) => areaPermitida(i.areaEscalamiento, sesion.areasIncidencias)).map(aIncidenciaCentro),
     generadoEn: new Date().toISOString()
   };
 }

@@ -49,6 +49,8 @@ export interface KpisBitacoras {
 export interface TableroBitacoras {
   kpis: KpisBitacoras;
   filas: FilaBitacora[];
+  /** Incidencias activas del panel Alertas: las mismas que el módulo Incidencias, tengan o no operador en el catálogo. */
+  activas: IncidenciaCentro[];
   generadoEn: string;
 }
 
