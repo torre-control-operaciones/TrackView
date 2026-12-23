@@ -132,9 +132,11 @@ export function PanelNuevaIncidencia(props: PropsPanelNuevaIncidencia) {
   );
 }
 
+/** Sin altura: en el textarea, una altura con !important anularía el arrastre para agrandarlo. */
+const claseCampoBase =
+  'w-full rounded-lg border border-borde bg-superficie-suave px-2.5 text-[13.5px] text-tinta outline-none transition focus:border-marca-500 focus:bg-superficie focus:ring-2 focus:ring-marca-100 disabled:opacity-60';
 /** En pantallas bajas (laptop 1366×768) los campos se reducen un poco más para que todo quepa sin scroll. */
-const claseCampo =
-  'h-9 [@media(max-height:720px)]:h-8 w-full rounded-lg border border-borde bg-superficie-suave px-2.5 text-[13.5px] text-tinta outline-none transition focus:border-marca-500 focus:bg-superficie focus:ring-2 focus:ring-marca-100 disabled:opacity-60';
+const claseCampo = `h-9 [@media(max-height:720px)]:h-8 ${claseCampoBase}`;
 
 /** "Reportado por" = Operador: el propio operador está llamando (no aplica ¿Op Contestó?). */
 const esOperador = (v: string) => v.normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toUpperCase() === 'OPERADOR';
@@ -330,8 +332,8 @@ function Formulario({
   );
 
   return (
-    <form onSubmit={guardar} className="flex min-h-0 flex-1 flex-col" noValidate>
-      <div className="flex-1 space-y-1.5 overflow-y-auto px-5 pb-2">
+    <form onSubmit={guardar} className="min-h-0 flex-1 overflow-y-auto" noValidate>
+      <div className="space-y-1.5 px-5">
         {/* Encabezado: operador, unidad, viaje y "Cambiar" */}
         <div className="rounded-tarjeta border border-marca-100 bg-marca-50/70 px-3 py-1.5">
           <div className="flex items-start gap-2">
@@ -603,23 +605,23 @@ function Formulario({
             value={comentarios}
             onChange={(e) => setComentarios(e.target.value)}
             maxLength={2000}
-            rows={2}
+            rows={3}
             required
             aria-invalid={err('comentarios') || undefined}
             placeholder="Describe lo ocurrido"
-            className={`${claseCampo} block !h-auto min-h-[50px] resize-y py-1.5 leading-snug ${err('comentarios') ? '!border-critico-texto' : ''}`}
+            className={`${claseCampoBase} block min-h-[50px] resize-y py-1.5 leading-snug ${err('comentarios') ? '!border-critico-texto' : ''}`}
           />
           {err('comentarios') && <ErrorCampo id={`${ids}-coment-error`}>Describe lo ocurrido.</ErrorCampo>}
         </div>
       </div>
 
       {error && (
-        <p role="alert" className="mx-5 mb-2 rounded-lg border border-critico-borde bg-critico-fondo px-3 py-1.5 text-[13px] text-critico-texto">
+        <p role="alert" className="mx-5 mt-2 rounded-lg border border-critico-borde bg-critico-fondo px-3 py-1.5 text-[13px] text-critico-texto">
           {error}
         </p>
       )}
 
-      <footer className="flex items-center gap-3 border-t border-borde px-5 py-2">
+      <footer className="mt-4 flex items-center gap-3 border-t border-borde px-5 py-2">
         <p className="mr-auto text-xs text-tinta-suave">Se reflejará en la bitácora y en Incidencias.</p>
         <button
           type="button"
