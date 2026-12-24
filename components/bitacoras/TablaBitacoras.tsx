@@ -11,6 +11,7 @@ import { PanelNuevaIncidencia } from '@/components/incidencias/PanelNuevaInciden
 import { PanelSeguimiento } from '@/components/centro-control/PanelSeguimiento';
 import type { IncidenciaCentro } from '@/components/centro-control/tipos';
 import { IndicadorVivo, useTiempoReal } from '@/components/tiempo-real/TiempoReal';
+import { BotonExpedientePdf } from '@/components/reportes/BotonExpedientePdf';
 import { usePermisos } from '@/components/layout/SesionCliente';
 import { formatearNombreOperador } from '@/lib/utils/nombres';
 import { ModalOperadores, type PestanaOperadores } from './ModalOperadores';
@@ -200,6 +201,7 @@ export function TablaBitacoras({ tablero, catalogos }: { tablero: TableroBitacor
                       >
                         Ver ficha 360
                       </Link>}
+                      {f.noEmpleado && <BotonExpedientePdf noEmpleado={f.noEmpleado} nombre={formatearNombreOperador(f.nombre)} compacto />}
                       {f.abiertas.length > 0 && (
                         <button
                           type="button"

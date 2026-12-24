@@ -52,14 +52,32 @@ export interface CampoReporte { clave: ClaveCampo; nombre: string; ancho?: boole
 
 const TODOS_LOS_CAMPOS: ClaveCampo[] = BLOQUES_REPORTE.flatMap((b) => b.campos.map((c) => c.clave));
 
+/** Bloques del expediente del operador; sus claves también se guardan en campos_iniciales. */
+export const BLOQUES_OPERADOR = [
+  { clave: 'generales', titulo: 'Datos generales y personales' },
+  { clave: 'licencia', titulo: 'Licencia y seguridad social' },
+  { clave: 'emergencia', titulo: 'Contacto de emergencia' },
+  { clave: 'sanciones', titulo: 'Sanciones laborales' },
+  { clave: 'evaluacion', titulo: 'Evaluación y KPIs operativos' },
+  { clave: 'incidencias', titulo: 'Historial de incidencias' }
+] as const;
+export type BloqueOperador = (typeof BLOQUES_OPERADOR)[number]['clave'];
+
+/** Documento que genera la plantilla: reporte de una incidencia o expediente de un operador. */
+export type AlcancePlantilla = 'incidencia' | 'operador';
+
 /** Campos que elige el formulario de Administrar. */
 export interface DatosPlantilla {
+  alcance: AlcancePlantilla;
   nombre: string;
   /** cat_tipos_incidencia.codigo; null = todos los tipos (por defecto). */
   tipoCodigo: string | null;
   titulo: string;
   subtitulo: string;
+  /** Solo alcance incidencia. */
   campos: ClaveCampo[];
+  /** Solo alcance operador. */
+  bloques: BloqueOperador[];
   mostrarSeguimientos: boolean;
   textoPie: string;
   incluirFirma: boolean;
@@ -71,20 +89,39 @@ export interface PlantillaReporte extends DatosPlantilla { id: string }
 /** Se usa si ninguna plantilla activa aplica o si aún no existe la tabla. Igual a la precargada en el SQL. */
 export const PLANTILLA_ESTANDAR: PlantillaReporte = {
   id: 'estandar',
+  alcance: 'incidencia',
   nombre: 'Plantilla Ejecutiva Estándar',
   tipoCodigo: null,
   titulo: 'Reporte de incidencia',
   subtitulo: 'Seguridad Patrimonial · Torre de Control',
   campos: TODOS_LOS_CAMPOS,
+  bloques: [],
   mostrarSeguimientos: true,
   textoPie: 'Documento de uso interno y confidencial.',
   incluirFirma: false,
   activa: true
 };
 
+/** Equivalente para el expediente del operador. Igual a la precargada en el SQL. */
+export const PLANTILLA_OPERADOR: PlantillaReporte = {
+  ...PLANTILLA_ESTANDAR,
+  id: 'estandar-operador',
+  alcance: 'operador',
+  nombre: 'Plantilla de Expediente de Operador',
+  titulo: 'Expediente del operador',
+  campos: [],
+  bloques: BLOQUES_OPERADOR.map((b) => b.clave),
+  mostrarSeguimientos: false,
+  incluirFirma: true
+};
+
 /** Solo claves conocidas, sin repetir y en el orden del reporte. */
 export function normalizarCampos(v: unknown): ClaveCampo[] {
   return Array.isArray(v) ? TODOS_LOS_CAMPOS.filter((c) => v.includes(c)) : [];
+}
+
+export function normalizarBloques(v: unknown): BloqueOperador[] {
+  return Array.isArray(v) ? BLOQUES_OPERADOR.map((b) => b.clave).filter((c) => v.includes(c)) : [];
 }
 
 /** Bloques con al menos un campo activo en la plantilla. */
@@ -96,11 +133,16 @@ export function bloquesActivos(campos: readonly ClaveCampo[]): { titulo: string;
 
 /** Activas del tipo; si no tiene, las generales activas; si tampoco hay, la estándar integrada. */
 export function plantillasAplicables(plantillas: PlantillaReporte[], tipoCodigo: string | null): PlantillaReporte[] {
-  const activas = plantillas.filter((p) => p.activa);
+  const activas = plantillas.filter((p) => p.activa && p.alcance === 'incidencia');
   const propias = tipoCodigo ? activas.filter((p) => p.tipoCodigo === tipoCodigo) : [];
   if (propias.length) return propias;
   const generales = activas.filter((p) => !p.tipoCodigo);
   return generales.length ? generales : [PLANTILLA_ESTANDAR];
+}
+
+export function plantillasOperador(plantillas: PlantillaReporte[]): PlantillaReporte[] {
+  const activas = plantillas.filter((p) => p.activa && p.alcance === 'operador');
+  return activas.length ? activas : [PLANTILLA_OPERADOR];
 }
 
 export interface FilaCronologia { fecha: string; estado: string | null; usuario: string | null; detalle: string | null }
@@ -123,10 +165,39 @@ export function separarEstado(paso: string | null): { estado: string | null; det
   return { estado: m ? m[1].trim() : null, detalle: (m ? m[2] : paso)?.trim() || null };
 }
 
+type Dato = [nombre: string, valor: string | null];
+
+/** Una incidencia del expediente (sin sus seguimientos). */
+export interface FilaIncidencia {
+  folio: string; tipo: string; fecha: string; equipo: string | null; ubicacion: string | null;
+  prioridad: string; estado: string; siniestro: string | null;
+}
+
+/** Todo lo que imprime el expediente del operador, ya con formato. */
+export interface DatosExpediente {
+  noEmpleado: string;
+  nombre: string | null;
+  estatus: string;
+  emitido: string;
+  generales: Dato[];
+  licencia: Dato[];
+  emergencia: Dato[];
+  sanciones: { folio: string; fecha: string; motivo: string }[];
+  evaluacion: { periodo: string; generales: Dato[]; kpis: { titulo: string; valor: string; detalle: string }[] };
+  /** De la más reciente a la más antigua. */
+  incidencias: FilaIncidencia[];
+}
+
+const limpiarArchivo = (v: string) => v.normalize('NFD').replace(/\p{M}/gu, '').replace(/[^A-Za-z0-9-]+/g, '_').replace(/^_+|_+$/g, '');
+
+/** Reporte_Operador_74355_JORGE_PEREZ.pdf */
+export function nombreArchivoOperador(noEmpleado: string, nombre: string | null): string {
+  return `Reporte_Operador_${limpiarArchivo(noEmpleado) || 'SIN_NUMERO'}_${limpiarArchivo(nombre ?? '') || 'SIN_NOMBRE'}.pdf`;
+}
+
 /** Reporte_INC-0579_JORGE_PEREZ.pdf */
 export function nombreArchivo(folio: string, operador: string | null): string {
-  const limpio = (v: string) => v.normalize('NFD').replace(/\p{M}/gu, '').replace(/[^A-Za-z0-9-]+/g, '_').replace(/^_+|_+$/g, '');
-  return `Reporte_${limpio(folio) || 'SIN_FOLIO'}_${limpio(operador ?? '') || 'SIN_OPERADOR'}.pdf`;
+  return `Reporte_${limpiarArchivo(folio) || 'SIN_FOLIO'}_${limpiarArchivo(operador ?? '') || 'SIN_OPERADOR'}.pdf`;
 }
 
 /**

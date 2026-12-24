@@ -7,15 +7,18 @@ import {
   Phone, PhoneCall, Plus, ShieldAlert, ShieldCheck, Timer, Truck, UserRound, Video
 } from 'lucide-react';
 import type { Ficha360, IncidenciaCruzada, Operador, PrestamoMaterial, Seguimiento, Viaje } from '@/lib/types/dominio';
-import { PRIORIDADES, type TipoEventoBitacora } from '@/lib/types/operacion';
+import type { TipoEventoBitacora } from '@/lib/types/operacion';
 import { CAMPOS_CALIDAD_OPERADOR, calidadDatosOperador, type HallazgoCalidad } from '@/lib/services/reglas';
 import { compararIncidenciasRecientes, marcaIncidencia } from '@/lib/utils/fechas';
+import {
+  PERIODOS_EVALUACION, SIN_REGISTROS, esSancion, evaluarOperador, type ClaveKpi, type KpiOperador
+} from '@/lib/utils/evaluacion-operador';
 import { guardarDatosOperador } from '@/lib/acciones/ficha360';
 import { esHistorico } from '@/lib/config/operacion';
 import { PildoraAlerta } from '@/components/centro-control/Pildoras';
 import { etiquetaEmpleado } from '@/lib/types/bitacoras';
 import {
-  BarraAvance, Dato, Etiqueta, IconoTarjeta, Pildora, Tarjeta, Vacio, aFechaInput, claseBotonFila,
+  BarraAvance, Dato, Etiqueta, IconoTarjeta, Pildora, Tarjeta, Vacio, aFechaInput, antiguedadDesde, claseBotonFila,
   claseBotonPrimario, claseCampo, claveMes, fechaIncidencia, formatoFecha, hoyLocal, tiempo, tonoEstadoIncidencia,
   tonoMaterial, tonoPrioridad, tonoViaje
 } from './comunes';
@@ -35,11 +38,6 @@ const pendiente = (m: PrestamoMaterial) => m.estado === 'Por devolver' || m.esta
 
 /** Incidencias de la más reciente a la más antigua (fecha/hora del evento). */
 const incidenciasRecientes = (lista: IncidenciaCruzada[]) => [...lista].sort(compararIncidenciasRecientes);
-
-const sinAcentos = (v: string | null | undefined) => (v ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase();
-/** Tipos catalogados como sanción laboral o medida disciplinaria. */
-const CLAVES_SANCION = ['SANCION', 'DISCIPLIN', 'AMONESTA', 'ACTA ADMIN', 'SUSPENSION', 'LLAMADA DE ATENCION', 'MEDIDA CORRECTIVA'];
-const esSancion = (i: IncidenciaCruzada) => CLAVES_SANCION.some((c) => sinAcentos(i.tipo).includes(c));
 
 /* ═════════════ Tarjetas reutilizadas ═════════════ */
 
@@ -643,25 +641,15 @@ export function PestanaViajes({ ficha, onVerViaje }: { ficha: Ficha360; onVerVia
 
 /* ═════════════ Evaluación ═════════════ */
 
-const PERIODOS = [
-  { dias: 30, nombre: 'Últimos 30 días' },
-  { dias: 90, nombre: 'Últimos 90 días' },
-  { dias: 180, nombre: 'Últimos 6 meses' },
-  { dias: 365, nombre: 'Último año' }
-] as const;
+export function PestanaEvaluacion({ ficha, dias, onDias, onVerIncidencia }: {
+  ficha: Ficha360; dias: number; onDias: (dias: number) => void; onVerIncidencia: (id: string) => void;
+}) {
+  const evaluacion = useMemo(() => evaluarOperador(ficha, dias), [ficha, dias]);
 
-export function PestanaEvaluacion({ ficha, onVerIncidencia }: { ficha: Ficha360; onVerIncidencia: (id: string) => void }) {
-  const [dias, setDias] = useState<number>(90);
-
-  const datos = useMemo(() => {
+  const tendencia = useMemo(() => {
     const ahora = Date.now();
     const desde = ahora - dias * 86_400_000;
-    const enPeriodo = (t: number | null) => t !== null && t >= desde && t <= ahora + 86_400_000;
     const fechaInc = (i: IncidenciaCruzada) => tiempo(i.fecha) ?? tiempo(i.creadoEn);
-
-    const incidencias = ficha.incidencias.filter((i) => enPeriodo(fechaInc(i)));
-    const seguimientos = ficha.seguimientos.filter((s) => enPeriodo(tiempo(s.fechaHora)));
-    const viajes = ficha.viajes.filter((v) => v.estatus === 'Finalizado' && enPeriodo(tiempo(v.fechaLlegada ?? v.fechaSalida)));
 
     // Meses del período (al menos 3 para que la tendencia sea legible).
     const meses: string[] = [];
@@ -678,11 +666,8 @@ export function PestanaEvaluacion({ ficha, onVerIncidencia }: { ficha: Ficha360;
       const k = claveMes(new Date(t));
       if (conteo.has(k)) conteo.set(k, (conteo.get(k) ?? 0) + 1);
     }
-    return {
-      incidencias: incidencias.length, seguimientos: seguimientos.length, viajes: viajes.length,
-      tendencia: meses.map((m) => ({ mes: m, valor: conteo.get(m) ?? 0 }))
-    };
-  }, [dias, ficha.incidencias, ficha.seguimientos, ficha.viajes]);
+    return meses.map((m) => ({ mes: m, valor: conteo.get(m) ?? 0 }));
+  }, [dias, ficha.incidencias]);
 
   const ultima: Seguimiento | undefined = ficha.seguimientos[0];
   const incUltima = ultima ? ficha.incidencias.find((i) => i.id === ultima.idIncidencia) : undefined;
@@ -694,29 +679,29 @@ export function PestanaEvaluacion({ ficha, onVerIncidencia }: { ficha: Ficha360;
         <div className="relative">
           <select
             value={dias}
-            onChange={(e) => setDias(Number(e.target.value))}
+            onChange={(e) => onDias(Number(e.target.value))}
             aria-label="Período"
             className={`${claseCampo} w-52 appearance-none bg-superficie pr-10`}
           >
-            {PERIODOS.map((p) => <option key={p.dias} value={p.dias}>{p.nombre}</option>)}
+            {PERIODOS_EVALUACION.map((p) => <option key={p.dias} value={p.dias}>{p.nombre}</option>)}
           </select>
           <ChevronDown className="pointer-events-none absolute right-3 top-1/2 size-5 -translate-y-1/2 text-tinta-suave" aria-hidden />
         </div>
       </div>
 
       <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-3">
-        <Kpi titulo="Incidencias" valor={datos.incidencias} clase="border-borde bg-superficie" />
-        <Kpi titulo="Seguimientos registrados" valor={datos.seguimientos} clase="border-alerta-borde bg-alerta-fondo text-alerta-texto" />
-        <Kpi titulo="Viajes finalizados" valor={datos.viajes} clase="border-marca-100 bg-marca-50" />
+        <Kpi titulo="Incidencias" valor={evaluacion.incidencias} clase="border-borde bg-superficie" />
+        <Kpi titulo="Seguimientos registrados" valor={evaluacion.seguimientos} clase="border-alerta-borde bg-alerta-fondo text-alerta-texto" />
+        <Kpi titulo="Viajes finalizados" valor={evaluacion.viajes} clase="border-marca-100 bg-marca-50" />
       </div>
 
       {/* KPIs operativos y telemetría arriba; la tendencia y la última revisión quedan abajo. */}
-      <KpisTelemetria ficha={ficha} dias={dias} />
+      <KpisTelemetria kpis={evaluacion.kpis} />
 
       <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(260px,320px)]">
         <div className="rounded-tarjeta border border-borde p-4">
           <h4 className="text-lg font-bold">Tendencia mensual de incidencias</h4>
-          <GraficaTendencia puntos={datos.tendencia} />
+          <GraficaTendencia puntos={tendencia} />
         </div>
 
         <div className="rounded-tarjeta border border-borde p-5">
@@ -754,153 +739,44 @@ export function PestanaEvaluacion({ ficha, onVerIncidencia }: { ficha: Ficha360;
 
 /* ───────── KPIs operativos y telemetría ───────── */
 
-const SIN_REGISTROS = 'Sin registros';
-const pctTexto = (n: number, d: number) => `${Math.round((n / d) * 100)}%`;
-const fmtNum = (n: number) => n.toLocaleString('es-MX');
+const ICONOS_KPI: Record<ClaveKpi, React.ReactNode> = {
+  incidencias: <AlertTriangle aria-hidden />,
+  camaras: <Video aria-hidden />,
+  velocidad: <Gauge aria-hidden />,
+  noAutorizadas: <MapPinOff aria-hidden />,
+  respuesta: <PhoneCall aria-hidden />,
+  detenido: <Timer aria-hidden />,
+  cerca: <MapPin aria-hidden />,
+  riesgo: <ShieldAlert aria-hidden />
+};
 
-/** 135 -> "2h 15m"; 45 -> "0h 45m". */
-function horasMinutos(min: number): string {
-  const total = Math.round(min);
-  return `${Math.floor(total / 60)}h ${total % 60}m`;
-}
-
-/** "Sí" / "Si" / "SI" -> true; "No" -> false; otro valor ("No intentado", vacío) -> null. */
-function contesto(v: string | null): boolean | null {
-  const k = (v ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toUpperCase();
-  if (k === 'SI') return true;
-  if (k === 'NO') return false;
-  return null;
-}
-
-function TarjetaKpi({ titulo, valor, detalle, icono }: {
-  titulo: string; valor: string; detalle?: React.ReactNode; icono: React.ReactNode;
-}) {
-  const vacio = valor === SIN_REGISTROS;
+function TarjetaKpi({ kpi }: { kpi: KpiOperador }) {
   return (
     <div className="flex min-w-0 flex-col rounded-tarjeta border border-borde bg-superficie p-4">
       <div className="flex items-start gap-2">
-        <span className="mt-0.5 text-marca-500 [&>svg]:size-5">{icono}</span>
-        <p className="text-[15px] font-medium leading-snug">{titulo}</p>
+        <span className="mt-0.5 text-marca-500 [&>svg]:size-5">{ICONOS_KPI[kpi.clave]}</span>
+        <p className="text-[15px] font-medium leading-snug">{kpi.titulo}</p>
       </div>
-      <p className={vacio ? 'mt-2 text-xl font-semibold text-tinta-suave' : 'mt-1 text-3xl font-bold tabular-nums'}>{valor}</p>
-      {detalle && <div className="mt-1 text-sm leading-snug text-tinta-suave">{detalle}</div>}
+      <p className={kpi.valor === SIN_REGISTROS ? 'mt-2 text-xl font-semibold text-tinta-suave' : 'mt-1 text-3xl font-bold tabular-nums'}>{kpi.valor}</p>
+      {kpi.detalle.length > 0 && (
+        <div className="mt-1 text-sm leading-snug text-tinta-suave">
+          {kpi.detalle.map((linea, i) => (
+            <p key={i} className={i ? 'truncate' : ''} title={i ? linea : undefined}>
+              {linea}{kpi.destacado && <span className="font-semibold text-tinta">{kpi.destacado}</span>}
+            </p>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
 
-function KpisTelemetria({ ficha, dias }: { ficha: Ficha360; dias: number }) {
-  const k = useMemo(() => {
-    const ahora = Date.now();
-    const desde = ahora - dias * 86_400_000;
-    const enPeriodo = (t: number | null) => t !== null && t >= desde && t <= ahora + 86_400_000;
-    const tel = ficha.telemetria;
-
-    // 1 y 5 · INCIDENCIAS (Operación)
-    const incidencias = ficha.incidencias.filter((i) => enPeriodo(tiempo(i.fecha) ?? tiempo(i.creadoEn)));
-    const porPrioridad = PRIORIDADES.map((p) => ({ p, n: incidencias.filter((i) => i.prioridad === p).length })).filter((x) => x.n);
-    const tipos = new Map<string, number>();
-    for (const i of incidencias) {
-      const t = i.tipo?.trim() || 'Sin tipo';
-      tipos.set(t, (tipos.get(t) ?? 0) + 1);
-    }
-    const topTipos = [...tipos.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'es')).slice(0, 3);
-    const respuestas = incidencias.map((i) => contesto(i.contesto)).filter((x): x is boolean => x !== null);
-
-    // 2 · CAMARAS
-    const camaras = tel.camaras.filter((c) => enPeriodo(c.t));
-    const semanas = [...new Set(camaras.map((c) => c.semana))].sort((a, b) => a - b);
-
-    // 3 · VELOCIDADES
-    const velocidades = tel.velocidades.filter((v) => enPeriodo(v.t));
-    const conKmh = velocidades.map((v) => v.kmh).filter((v): v is number => v !== null);
-
-    // 4, 6, 7 y 8 · ESTADIAS
-    const estadias = tel.estadias.filter((e) => enPeriodo(e.t));
-    const duraciones = estadias.map((e) => e.minutos).filter((m): m is number => m !== null);
-
-    return {
-      incidencias: incidencias.length, porPrioridad, topTipos,
-      contesto: { si: respuestas.filter(Boolean).length, total: respuestas.length },
-      camaras: camaras.length ? { pct: camaras.reduce((s, c) => s + c.pct, 0) / camaras.length, semanas } : null,
-      velocidades: { total: velocidades.length, maxima: conKmh.length ? Math.max(...conKmh) : null },
-      estadias: {
-        total: estadias.length,
-        noAutorizadas: estadias.filter((e) => e.noAutorizada).length,
-        maxMin: duraciones.length ? Math.max(...duraciones) : null,
-        cerca: estadias.filter((e) => e.distanciaM !== null && e.distanciaM < 500).length,
-        riesgo: estadias.filter((e) => e.zonaRiesgo).length
-      }
-    };
-  }, [dias, ficha.incidencias, ficha.telemetria]);
-
-  const e = k.estadias;
-  const rangoSemanas = k.camaras?.semanas.length
-    ? k.camaras.semanas.length === 1
-      ? `semana S${k.camaras.semanas[0]}`
-      : `${k.camaras.semanas.length} semanas (S${k.camaras.semanas[0]}–S${k.camaras.semanas[k.camaras.semanas.length - 1]})`
-    : '';
-
+function KpisTelemetria({ kpis }: { kpis: KpiOperador[] }) {
   return (
     <section aria-labelledby="titulo-kpis-telemetria" className="mt-4 rounded-tarjeta border border-borde p-4">
       <h4 id="titulo-kpis-telemetria" className="text-lg font-bold">KPIs operativos y telemetría del operador</h4>
       <div className="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <TarjetaKpi
-          titulo="Incidencias presentadas"
-          icono={<AlertTriangle aria-hidden />}
-          valor={k.incidencias ? fmtNum(k.incidencias) : '0'}
-          detalle={k.incidencias ? (
-            <>
-              <p>{k.porPrioridad.map((x) => `${x.p} ${x.n}`).join(' · ')}</p>
-              <p className="truncate" title={k.topTipos.map(([t, n]) => `${t} (${n})`).join(', ')}>
-                {k.topTipos.map(([t, n]) => `${t} (${n})`).join(', ')}
-              </p>
-            </>
-          ) : 'Sin incidencias en el período.'}
-        />
-        <TarjetaKpi
-          titulo="Cámaras visibles"
-          icono={<Video aria-hidden />}
-          valor={k.camaras ? `${Math.round(k.camaras.pct)}%` : SIN_REGISTROS}
-          detalle={k.camaras ? `Promedio de visibilidad · ${rangoSemanas}` : 'Sin semanas de visibilidad en el período.'}
-        />
-        <TarjetaKpi
-          titulo="Excesos de velocidad"
-          icono={<Gauge aria-hidden />}
-          valor={fmtNum(k.velocidades.total)}
-          detalle={k.velocidades.maxima !== null
-            ? <>Velocidad máxima: <span className="font-semibold text-tinta">{fmtNum(Math.round(k.velocidades.maxima))} km/h</span></>
-            : 'Velocidad máxima: sin registros'}
-        />
-        <TarjetaKpi
-          titulo="Estadías no autorizadas"
-          icono={<MapPinOff aria-hidden />}
-          valor={e.total ? pctTexto(e.noAutorizadas, e.total) : SIN_REGISTROS}
-          detalle={e.total ? `${fmtNum(e.noAutorizadas)} de ${fmtNum(e.total)} estadías` : undefined}
-        />
-        <TarjetaKpi
-          titulo="Respuesta telefónica (¿OP contestó?)"
-          icono={<PhoneCall aria-hidden />}
-          valor={k.contesto.total ? pctTexto(k.contesto.si, k.contesto.total) : SIN_REGISTROS}
-          detalle={k.contesto.total ? `Contestó ${fmtNum(k.contesto.si)} de ${fmtNum(k.contesto.total)} intentos` : undefined}
-        />
-        <TarjetaKpi
-          titulo="Tiempo máximo detenido"
-          icono={<Timer aria-hidden />}
-          valor={e.maxMin !== null ? horasMinutos(e.maxMin) : SIN_REGISTROS}
-          detalle={e.maxMin !== null ? `Mayor estadía de ${fmtNum(e.total)} registradas` : undefined}
-        />
-        <TarjetaKpi
-          titulo="Estadías a menos de 500 m del sitio"
-          icono={<MapPin aria-hidden />}
-          valor={e.total ? fmtNum(e.cerca) : SIN_REGISTROS}
-          detalle={e.total ? `${pctTexto(e.cerca, e.total)} de ${fmtNum(e.total)} estadías` : undefined}
-        />
-        <TarjetaKpi
-          titulo="Estadías en zonas de riesgo"
-          icono={<ShieldAlert aria-hidden />}
-          valor={e.total ? fmtNum(e.riesgo) : SIN_REGISTROS}
-          detalle={e.total ? `De ${fmtNum(e.total)} estadías en el período` : undefined}
-        />
+        {kpis.map((k) => <TarjetaKpi key={k.clave} kpi={k} />)}
       </div>
     </section>
   );
@@ -988,23 +864,6 @@ export function PestanaMaterial({
 }
 
 /* ═════════════ Datos ═════════════ */
-
-/** Antigüedad desde la fecha de ingreso ("AAAA-MM-DD"): "2 años y 5 meses", "8 meses", "1 año". */
-function antiguedadDesde(ingreso: string, hoy = new Date()): string | null {
-  const m = ingreso.match(/^(\d{4})-(\d{2})-(\d{2})$/);
-  if (!m) return null;
-  const [a, mes, d] = [+m[1], +m[2], +m[3]];
-  let meses = (hoy.getFullYear() - a) * 12 + (hoy.getMonth() + 1 - mes);
-  if (hoy.getDate() < d) meses -= 1;
-  if (meses < 0) return null;
-  const anios = Math.floor(meses / 12);
-  const resto = meses % 12;
-  const tA = `${anios} ${anios === 1 ? 'año' : 'años'}`;
-  const tM = `${resto} ${resto === 1 ? 'mes' : 'meses'}`;
-  if (!anios && !resto) return 'Menos de 1 mes';
-  if (!anios) return tM;
-  return resto ? `${tA} y ${tM}` : tA;
-}
 
 export function PestanaDatos({
   operador, puedeEditar, campoFoco

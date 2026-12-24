@@ -4,11 +4,11 @@ import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { crearClienteOperacion } from '@/lib/supabase/operacion';
 import {
-  CACHE, ErrorServicio, datosReporteIncidencia, invalidarCache, listarSeguimientos, opcionesSeguimiento, requerirContexto, registrarSeguimiento,
+  CACHE, ErrorServicio, datosReporteIncidencia, datosReporteOperador, invalidarCache, listarSeguimientos, opcionesSeguimiento, requerirContexto, registrarSeguimiento,
   type NuevoSeguimiento, type OpcionesSeguimiento
 } from '@/lib/services';
 import type { Seguimiento } from '@/lib/types/dominio';
-import type { DatosReporte, PlantillaReporte } from '@/lib/reportes/plantillas';
+import type { DatosExpediente, DatosReporte, PlantillaReporte } from '@/lib/reportes/plantillas';
 
 export type Resultado<T> = { ok: true; datos: T } | { ok: false; error: string };
 
@@ -77,6 +77,18 @@ export async function reporteIncidencia(
   }
   try {
     return { ok: true, datos: await datosReporteIncidencia(idIncidencia) };
+  } catch (e) {
+    return fallo(e);
+  }
+}
+
+/** Datos del expediente PDF del operador (con la evaluación del período elegido) y plantillas de operador activas. */
+export async function reporteOperador(
+  noEmpleado: string, dias: number
+): Promise<Resultado<{ datos: DatosExpediente; plantillas: PlantillaReporte[] }>> {
+  if (typeof noEmpleado !== 'string' || !noEmpleado.trim() || noEmpleado.length > 30) return { ok: false, error: 'Operador no válido.' };
+  try {
+    return { ok: true, datos: await datosReporteOperador(noEmpleado, dias) };
   } catch (e) {
     return fallo(e);
   }

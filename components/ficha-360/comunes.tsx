@@ -59,6 +59,23 @@ export const hoyLocal = () => {
   return `${p.anio}-${String(p.mes).padStart(2, '0')}-${String(p.dia).padStart(2, '0')}`;
 };
 
+/** Antigüedad desde la fecha de ingreso ("AAAA-MM-DD"): "2 años y 5 meses", "8 meses", "1 año". */
+export function antiguedadDesde(ingreso: string): string | null {
+  const m = ingreso.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!m) return null;
+  const hoy = partes(new Date());
+  let meses = (hoy.anio - +m[1]) * 12 + (hoy.mes - +m[2]);
+  if (hoy.dia < +m[3]) meses -= 1;
+  if (meses < 0) return null;
+  const anios = Math.floor(meses / 12);
+  const resto = meses % 12;
+  const tA = `${anios} ${anios === 1 ? 'año' : 'años'}`;
+  const tM = `${resto} ${resto === 1 ? 'mes' : 'meses'}`;
+  if (!anios && !resto) return 'Menos de 1 mes';
+  if (!anios) return tM;
+  return resto ? `${tA} y ${tM}` : tA;
+}
+
 /* ───────── Estilos ───────── */
 
 export const claseCampo =

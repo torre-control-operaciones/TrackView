@@ -15,6 +15,8 @@ import { aIncidenciaCentro } from '@/components/centro-control/tipos';
 import {
   PestanaBitacora, PestanaDatos, PestanaEvaluacion, PestanaIncidencias, PestanaMaterial, PestanaResumen, PestanaViajes
 } from './Pestanas';
+import { BotonExpedientePdf } from '@/components/reportes/BotonExpedientePdf';
+import { PERIODO_INICIAL } from '@/lib/utils/evaluacion-operador';
 import { formatearNombreOperador } from '@/lib/utils/nombres';
 
 const TABLAS_TIEMPO_REAL = ['INCIDENCIAS', 'SEGUIMIENTOS', 'bitacora_eventos', 'viajes'] as const;
@@ -33,6 +35,8 @@ export function Ficha360Operador({
   const conexion = useTiempoReal(`ficha360-${operador.clave}`, TABLAS_TIEMPO_REAL, useCallback(() => setVersionDatos((v) => v + 1), []));
 
   const [pestana, setPestana] = useState<PestanaFicha>(pestanaInicial);
+  // Período de Evaluación: también lo usa el expediente PDF.
+  const [diasEvaluacion, setDiasEvaluacion] = useState<number>(PERIODO_INICIAL);
   const [campoFoco, setCampoFoco] = useState<keyof Operador | null>(null);
   const [resaltada, setResaltada] = useState<string | null>(null);
 
@@ -117,13 +121,16 @@ export function Ficha360Operador({
           </div>
           <div className="flex flex-col items-end gap-2">
             <IndicadorVivo estado={conexion} compacto />
-            <button
-              type="button"
-              onClick={() => setContactoAbierto(true)}
-              className="inline-flex h-11 items-center gap-2 rounded-xl border border-borde bg-superficie px-4 text-[16px] font-semibold shadow-sm hover:bg-fondo"
-            >
-              <Phone className="size-5" aria-hidden /> Contacto de emergencia
-            </button>
+            <div className="flex flex-wrap justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setContactoAbierto(true)}
+                className="inline-flex h-11 items-center gap-2 rounded-xl border border-borde bg-superficie px-4 text-[16px] font-semibold shadow-sm hover:bg-fondo"
+              >
+                <Phone className="size-5" aria-hidden /> Contacto de emergencia
+              </button>
+              <BotonExpedientePdf noEmpleado={operador.noEmpleado} nombre={formatearNombreOperador(operador.nombre)} dias={diasEvaluacion} />
+            </div>
           </div>
         </div>
 
@@ -174,7 +181,7 @@ export function Ficha360Operador({
           />
         )}
         {pestana === 'viajes' && <PestanaViajes ficha={ficha} onVerViaje={setViajeVisto} />}
-        {pestana === 'evaluacion' && <PestanaEvaluacion ficha={ficha} onVerIncidencia={verIncidencia} />}
+        {pestana === 'evaluacion' && <PestanaEvaluacion ficha={ficha} dias={diasEvaluacion} onDias={setDiasEvaluacion} onVerIncidencia={verIncidencia} />}
         {pestana === 'material' && (
           <PestanaMaterial ficha={ficha} puedeEditar={permisos.editar} onPrestamo={() => setPrestamoAbierto(true)} onDevolucion={setDevolucionDe} />
         )}

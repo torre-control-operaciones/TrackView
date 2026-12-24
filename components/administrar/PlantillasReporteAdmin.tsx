@@ -5,7 +5,7 @@ import { LoaderCircle, Pencil, Plus, Trash2 } from 'lucide-react';
 import { accionActivarPlantilla, accionEliminarPlantilla, accionGuardarPlantilla } from '@/app/(app)/administrar/acciones';
 import type { TipoIncidencia } from '@/lib/services/catalogos-reglas';
 import {
-  BLOQUES_REPORTE, PLANTILLA_ESTANDAR, bloquesActivos, type ClaveCampo, type DatosPlantilla, type PlantillaReporte
+  BLOQUES_OPERADOR, BLOQUES_REPORTE, PLANTILLA_ESTANDAR, PLANTILLA_OPERADOR, bloquesActivos, type AlcancePlantilla, type BloqueOperador, type ClaveCampo, type DatosPlantilla, type PlantillaReporte
 } from '@/lib/reportes/plantillas';
 import {
   EncabezadoTarjeta, Etiqueta, Interruptor, MensajeError, Modal, Pildora, Tarjeta, Vacio, claseBotonFila, claseBotonPrimario,
@@ -13,9 +13,10 @@ import {
 } from './comunes';
 
 const TODOS_LOS_TIPOS = 'Todos los tipos de incidencia (Por defecto)';
+const bloquesOperador = (claves: BloqueOperador[]) => BLOQUES_OPERADOR.filter((b) => claves.includes(b.clave));
 const claseCasilla = 'size-4 shrink-0 accent-[var(--color-marca-500)]';
 
-/** Pestaña "Plantillas de reporte": diseño del PDF que se descarga desde cada incidencia. */
+/** Pestaña "Plantillas de reporte": diseño de los PDF de incidencia y del expediente del operador. */
 export function PlantillasReporteAdmin({ plantillas, tipos }: { plantillas: PlantillaReporte[] | null; tipos: TipoIncidencia[] }) {
   const [editando, setEditando] = useState<PlantillaReporte | 'nueva' | null>(null);
   const { error, pendiente, ejecutar } = useAccionAdmin();
@@ -30,7 +31,7 @@ export function PlantillasReporteAdmin({ plantillas, tipos }: { plantillas: Plan
     <Tarjeta>
       <EncabezadoTarjeta
         titulo="Plantillas de reporte"
-        descripcion="Definen el contenido del PDF que se genera desde cada incidencia. La plantilla de un tipo específico tiene preferencia sobre la general."
+        descripcion="Definen el contenido de los PDF que se generan desde cada incidencia y desde la Ficha 360 del operador. En incidencias, la plantilla de un tipo específico tiene preferencia sobre la general."
       >
         {plantillas && (
           <button type="button" onClick={() => setEditando('nueva')} className={claseBotonPrimario}>
@@ -63,11 +64,14 @@ export function PlantillasReporteAdmin({ plantillas, tipos }: { plantillas: Plan
                     <p className="text-[13px] text-tinta-suave">{p.titulo}</p>
                   </td>
                   <td className={claseTd}>
-                    <Pildora tono={p.tipoCodigo ? 'marca' : 'neutro'}>{p.tipoCodigo ? nombreTipo(p.tipoCodigo) : 'Todos (por defecto)'}</Pildora>
+                    {p.alcance === 'operador'
+                      ? <Pildora tono="exito">Operador</Pildora>
+                      : <Pildora tono={p.tipoCodigo ? 'marca' : 'neutro'}>{p.tipoCodigo ? nombreTipo(p.tipoCodigo) : 'Todos (por defecto)'}</Pildora>}
                   </td>
                   <td className={`${claseTd} text-[13.5px] text-tinta-suave`}>
                     {[
                       ...bloquesActivos(p.campos).map((b) => b.titulo),
+                      ...bloquesOperador(p.bloques).map((b) => b.titulo),
                       p.mostrarSeguimientos && 'Seguimientos', p.incluirFirma && 'Firma'
                     ].filter(Boolean).join(' · ')}
                   </td>
@@ -97,7 +101,10 @@ export function PlantillasReporteAdmin({ plantillas, tipos }: { plantillas: Plan
         </div>
       )}
       <p className="border-t border-borde px-5 py-3 text-[12.5px] text-tinta-suave">
-        Si hay varias plantillas activas para la misma incidencia, al generar el PDF se elige cuál usar. Si ninguna aplica, se usa la ejecutiva estándar.
+        Si hay varias plantillas activas para la misma incidencia o para operadores, al generar el PDF se elige cuál usar. Si ninguna aplica, se usa la estándar.
+        {plantillas && !plantillas.some((p) => p.alcance === 'operador') && (
+          <> No hay plantillas de operador guardadas; para precargarla, ejecuta supabase/plantillas_reporte.sql en la base de Operación.</>
+        )}
       </p>
       <Modal
         abierto={!!editando}
@@ -120,6 +127,12 @@ function FormularioPlantilla({ plantilla, tipos, onCerrar }: {
     const { id: _, ...datos } = plantilla ?? { ...PLANTILLA_ESTANDAR, nombre: '' };
     return datos;
   });
+  const operador = d.alcance === 'operador';
+  /** Al crear, cambiar el documento parte de su plantilla estándar y conserva el nombre escrito. */
+  function cambiarAlcance(alcance: AlcancePlantilla) {
+    const { id: _, ...datos } = alcance === 'operador' ? PLANTILLA_OPERADOR : PLANTILLA_ESTANDAR;
+    setD((v) => ({ ...datos, nombre: v.nombre }));
+  }
   const cambiar = (c: Partial<DatosPlantilla>) => setD((v) => ({ ...v, ...c }));
   const alternar = (claves: ClaveCampo[], activo: boolean) =>
     setD((v) => ({ ...v, campos: activo ? [...new Set([...v.campos, ...claves])] : v.campos.filter((c) => !claves.includes(c)) }));
@@ -147,22 +160,39 @@ function FormularioPlantilla({ plantilla, tipos, onCerrar }: {
     <form onSubmit={guardar} className="flex min-h-0 flex-col">
       <div className="grid gap-6 overflow-y-auto px-6 pb-5 lg:grid-cols-[minmax(0,1fr)_340px]">
         <div className="grid content-start gap-4">
-          {texto('nombre', 'Nombre de la plantilla', 80, true, 'Ej. Percance con aseguradora')}
+          {texto('nombre', 'Nombre de la plantilla', 80, true, operador ? 'Ej. Expediente para Recursos Humanos' : 'Ej. Percance con aseguradora')}
           <div>
+            <Etiqueta htmlFor={`${ids}-alcance`} requerido>Documento</Etiqueta>
+            <select id={`${ids}-alcance`} value={d.alcance} disabled={!!plantilla} onChange={(e) => cambiarAlcance(e.target.value as AlcancePlantilla)} className={claseCampo}>
+              <option value="incidencia">Reporte de incidencia</option>
+              <option value="operador">Expediente de operador</option>
+            </select>
+          </div>
+          {!operador && <div>
             <Etiqueta htmlFor={`${ids}-tipo`} requerido>Aplica a</Etiqueta>
             <select id={`${ids}-tipo`} value={d.tipoCodigo ?? ''} onChange={(e) => cambiar({ tipoCodigo: e.target.value || null })} className={claseCampo}>
               <option value="">{TODOS_LOS_TIPOS}</option>
               {d.tipoCodigo && !tipos.some((t) => t.codigo === d.tipoCodigo) && <option value={d.tipoCodigo}>{d.tipoCodigo} (tipo eliminado)</option>}
               {tipos.map((t) => <option key={t.codigo} value={t.codigo}>{t.descripcion}</option>)}
             </select>
-          </div>
-          {texto('titulo', 'Título del documento', 90, true, 'Reporte de incidencia')}
+          </div>}
+          {texto('titulo', 'Título del documento', 90, true, operador ? PLANTILLA_OPERADOR.titulo : PLANTILLA_ESTANDAR.titulo)}
           {texto('subtitulo', 'Subtítulo / empresa', 120, false, 'Opcional')}
 
           <fieldset>
-            <legend className="mb-1.5 text-sm font-semibold">Información inicial</legend>
+            <legend className="mb-1.5 text-sm font-semibold">{operador ? 'Bloques a incluir' : 'Información inicial'}</legend>
             <div className="grid gap-2 sm:grid-cols-2">
-              {BLOQUES_REPORTE.map((b) => {
+              {operador ? BLOQUES_OPERADOR.map((b) => (
+                <label key={b.clave} className="flex items-center gap-2.5 rounded-lg border border-borde bg-superficie-suave px-3 py-2.5 text-[14.5px] font-semibold">
+                  <input
+                    type="checkbox"
+                    checked={d.bloques.includes(b.clave)}
+                    onChange={(e) => cambiar({ bloques: e.target.checked ? [...d.bloques, b.clave] : d.bloques.filter((c) => c !== b.clave) })}
+                    className={claseCasilla}
+                  />
+                  {b.titulo}
+                </label>
+              )) : BLOQUES_REPORTE.map((b) => {
                 const claves = b.campos.map((c) => c.clave);
                 const activos = claves.filter((c) => d.campos.includes(c)).length;
                 return (
@@ -199,8 +229,8 @@ function FormularioPlantilla({ plantilla, tipos, onCerrar }: {
               onChange={(e) => cambiar({ textoPie: e.target.value })} className={`${claseCampo} h-auto py-2`} />
           </div>
           <div className="grid gap-2">
-            {opcion('mostrarSeguimientos', 'Incluir la cronología de seguimientos')}
-            {opcion('incluirFirma', 'Incluir espacio para firma al final')}
+            {!operador && opcion('mostrarSeguimientos', 'Incluir la cronología de seguimientos')}
+            {opcion('incluirFirma', operador ? 'Incluir espacio para firma del operador y del coordinador' : 'Incluir espacio para firma al final')}
             {opcion('activa', 'Plantilla activa')}
           </div>
         </div>
@@ -231,8 +261,19 @@ const EJEMPLO: Record<ClaveCampo, string> = {
   comentarios: 'Descripción inicial de lo ocurrido.'
 };
 
-/** Hoja en miniatura con la misma estructura que lib/reportes/pdf-incidencia.ts. */
+const EJEMPLO_OPERADOR: Record<BloqueOperador, string> = {
+  generales: 'Teléfono · Nacimiento · Edad · Ingreso · Antigüedad',
+  licencia: 'Licencia federal · Vigencia · NSS',
+  emergencia: 'Contacto · Parentesco · Teléfono',
+  sanciones: 'Folio · Fecha y hora · Motivo',
+  evaluacion: 'Incidencias · Seguimientos registrados · Viajes finalizados · 8 KPIs operativos y de telemetría',
+  incidencias: 'Folio · Tipo · Fecha y hora · Tracto / Remolques · Ubicación · Prioridad · Estado · No. Siniestro / Costo'
+};
+
+/** Hoja en miniatura con la misma estructura que lib/reportes/pdf-incidencia.ts y pdf-operador.ts. */
 function VistaPrevia({ d }: { d: DatosPlantilla }) {
+  const operador = d.alcance === 'operador';
+  const referencia = operador ? 'OP-000' : 'INC-0000';
   return (
     <div className="flex min-h-[430px] flex-col overflow-hidden border border-borde bg-white text-[8px] leading-tight text-[#0F172A] shadow-md">
       <div className="flex items-start justify-between gap-2 bg-[#0F172A] px-3 py-2.5 text-white">
@@ -241,11 +282,17 @@ function VistaPrevia({ d }: { d: DatosPlantilla }) {
           {d.subtitulo && <p className="mt-0.5 break-words text-[#BFCDEB]">{d.subtitulo}</p>}
         </div>
         <p className="shrink-0 rounded bg-white px-2 py-1 text-center text-[11px] font-bold text-[#1E3A8A]">
-          <span className="block text-[6px] font-normal text-tinta-suave">FOLIO</span>INC-0000
+          <span className="block text-[6px] font-normal text-tinta-suave">{operador ? 'NO. DE EMPLEADO' : 'FOLIO'}</span>{referencia}
         </p>
       </div>
-      <div className="flex justify-between bg-[#1E3A8A] px-3 py-1 text-white"><b>Estado actual: Cerrada</b><span>Emitido: 8 dic 2026, 12:00</span></div>
+      <div className="flex justify-between bg-[#1E3A8A] px-3 py-1 text-white"><b>{operador ? 'NOMBRE DEL OPERADOR' : 'Estado actual: Cerrada'}</b><span>Emitido: 8 dic 2026, 12:00</span></div>
       <div className="grid gap-1.5 px-3 py-2">
+        {bloquesOperador(d.bloques).map((b) => (
+          <div key={b.clave} className="border border-borde">
+            <p className="bg-[#1E3A8A] px-1.5 py-0.5 font-bold uppercase text-white">{b.titulo}</p>
+            <p className="px-1.5 py-1 text-tinta-suave">{EJEMPLO_OPERADOR[b.clave]}</p>
+          </div>
+        ))}
         {bloquesActivos(d.campos).map((b) => (
           <div key={b.titulo} className="border border-borde">
             <p className="bg-[#1E3A8A] px-1.5 py-0.5 font-bold uppercase text-white">{b.titulo}</p>
@@ -273,9 +320,15 @@ function VistaPrevia({ d }: { d: DatosPlantilla }) {
           </div>
         )}
       </div>
-      {d.incluirFirma && <p className="mx-auto mb-2 mt-6 w-32 border-t border-[#0F172A] pt-0.5 text-center text-tinta-suave">Nombre y firma</p>}
+      {d.incluirFirma && (
+        <div className="mb-2 mt-6 flex justify-around gap-3 px-3 text-center text-tinta-suave">
+          {(operador ? ['Nombre y firma del operador', 'Nombre y firma del coordinador'] : ['Nombre y firma']).map((t) => (
+            <p key={t} className="w-32 border-t border-[#0F172A] pt-0.5">{t}</p>
+          ))}
+        </div>
+      )}
       <div className="mt-auto flex justify-between gap-2 border-t border-borde px-3 py-1.5 text-[6.5px] text-tinta-suave">
-        <span className="min-w-0 break-words">{d.textoPie}</span><span className="shrink-0">INC-0000 · Página 1 de 1</span>
+        <span className="min-w-0 break-words">{d.textoPie}</span><span className="shrink-0">{referencia}{operador && ' · Documento generado por TrackView'} · Página 1 de 1</span>
       </div>
     </div>
   );
