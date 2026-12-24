@@ -9,6 +9,7 @@ import { PanelSeguimiento } from './PanelSeguimiento';
 import { CajaTiempoArea } from './TiempoArea';
 import { OtrasAlertas } from './OtrasAlertas';
 import type { IncidenciaConAlerta } from './CentroControl';
+import { BotonReportePdf } from '@/components/reportes/BotonReportePdf';
 import { formatearNombreOperador } from '@/lib/utils/nombres';
 
 const CAJA_ALERTA: Record<TipoAlerta, { caja: string; titulo: string; texto: string; encabezado: string }> = {
@@ -93,9 +94,12 @@ export function DetalleIncidencia({ incidencia: i, ahora, puedeEditar, versionDa
     >
       {/* Contenido: se desplaza dentro de la tarjeta si no cabe; el botón queda siempre visible abajo. */}
       <div className="min-h-0 flex-1 overflow-y-auto px-3.5 pb-3 pt-4">
-        <h2 className="text-[19px] font-bold leading-tight tracking-[-0.01em] xl:text-[21px]">
-          {i.folio ?? 'Sin folio'}{i.tipo ? ` · ${i.tipo}` : ''}
-        </h2>
+        <div className="flex items-start justify-between gap-2">
+          <h2 className="min-w-0 text-[19px] font-bold leading-tight tracking-[-0.01em] xl:text-[21px]">
+            {i.folio ?? 'Sin folio'}{i.tipo ? ` · ${i.tipo}` : ''}
+          </h2>
+          <BotonReportePdf key={i.id} incidenciaId={i.id} folio={i.folio} />
+        </div>
         <div className="mt-1.5">
           <Pildora tono={tonoEstado[i.estadoVisual]} className="rounded-lg px-2 py-0.5 text-[13px]">{i.estadoVisual}</Pildora>
         </div>

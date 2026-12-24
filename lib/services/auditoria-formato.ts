@@ -16,6 +16,7 @@ export type EventoCambio =
   | 'usuario_creado' | 'usuario_editado' | 'usuario_baja' | 'usuario_reactivado' | 'permisos'
   | 'tipo_creado' | 'tipo_editado' | 'tipo_eliminado' | 'regla_transferencia'
   | 'estado_creado' | 'estado_editado' | 'estado_eliminado'
+  | 'plantilla_creada' | 'plantilla_editada' | 'plantilla_eliminada'
   | 'viaje_creado' | 'viaje_editado'
   | 'otro';
 
@@ -60,6 +61,9 @@ export const EVENTOS: Record<EventoCambio, DefinicionEvento> = {
   estado_creado: { modulo: 'Administrar', accion: 'Creación', tono: 'exito', sql: 'INSERT' },
   estado_editado: { modulo: 'Administrar', accion: 'Edición', tono: 'marca', sql: 'UPDATE' },
   estado_eliminado: { modulo: 'Administrar', accion: 'Eliminación', tono: 'critico', sql: 'DELETE' },
+  plantilla_creada: { modulo: 'Administrar', accion: 'Creación', tono: 'exito', sql: 'INSERT' },
+  plantilla_editada: { modulo: 'Administrar', accion: 'Edición', tono: 'marca', sql: 'UPDATE' },
+  plantilla_eliminada: { modulo: 'Administrar', accion: 'Eliminación', tono: 'critico', sql: 'DELETE' },
   viaje_creado: { modulo: 'Viajes', accion: 'Creación', tono: 'exito', sql: 'INSERT' },
   viaje_editado: { modulo: 'Viajes', accion: 'Edición', tono: 'marca', sql: 'UPDATE' },
   otro: { modulo: 'Sistema', accion: 'Movimiento', tono: 'neutro', sql: 'OTRO' }
@@ -196,7 +200,7 @@ export function moduloDeTabla(tabla: string): ModuloAuditoria {
     case 'OPERADORES': return 'Operadores';
     case 'MATERIAL': return 'Material';
     case 'UNIDADES': case 'REMOLQUES': return 'Unidades';
-    case 'PERFILES': case 'cat_tipos_incidencia': case 'cat_opciones': return 'Administrar';
+    case 'PERFILES': case 'cat_tipos_incidencia': case 'cat_opciones': case 'plantillas_reporte': return 'Administrar';
     case 'viajes': return 'Viajes';
     default: return 'Sistema';
   }

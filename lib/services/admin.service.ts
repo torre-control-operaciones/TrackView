@@ -98,7 +98,7 @@ function reglaCeroRechazada(e: PostgrestError | null): boolean {
   return e?.code === '23514' && (e.message ?? '').includes('cat_tipos_incidencia_tiempo_check');
 }
 
-function limpiar(v: unknown, nombre: string, min: number, max: number): string {
+export function limpiar(v: unknown, nombre: string, min: number, max: number): string {
   if (typeof v !== 'string') throw new ErrorServicio('DATOS_INVALIDOS', `${nombre} no es válido.`);
   const t = v.trim().replace(/\s+/g, ' ');
   if (t.length < min) throw new ErrorServicio('DATOS_INVALIDOS', `${nombre} es obligatorio.`);

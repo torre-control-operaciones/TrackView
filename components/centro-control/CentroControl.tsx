@@ -10,6 +10,7 @@ import { Pildora, tonoEstado, tonoPrioridad } from './Pildoras';
 import { DetalleIncidencia } from './DetalleIncidencia';
 import { TiempoAreaCompacto } from './TiempoArea';
 import type { FiltroRapido, IncidenciaCentro } from './tipos';
+import { BotonReportePdf } from '@/components/reportes/BotonReportePdf';
 import { formatearNombreOperador } from '@/lib/utils/nombres';
 import { compararIncidenciasRecientes } from '@/lib/utils/fechas';
 
@@ -253,7 +254,8 @@ export function CentroControl({ incidencias, areas, generadoEn, puedeEditar }: P
                     <th scope="col" className="px-1 font-medium">Unidad</th>
                     <th scope="col" className="px-1 font-medium">Área</th>
                     <th scope="col" className="px-1 text-center font-medium">Prioridad</th>
-                    <th scope="col" className="pl-1 pr-3 text-center font-medium">Estado</th>
+                    <th scope="col" className="px-1 text-center font-medium">Estado</th>
+                    <th scope="col" className="pl-1 pr-3"><span className="sr-only">Reporte PDF</span></th>
                   </tr>
                 </thead>
                 <tbody>
@@ -281,13 +283,14 @@ export function CentroControl({ incidencias, areas, generadoEn, puedeEditar }: P
                           <TiempoAreaCompacto incidencia={i} ahora={ahora} />
                         </td>
                         <td className="px-1 text-center"><Pildora tono={tonoPrioridad[i.prioridad]}>{i.prioridad}</Pildora></td>
-                        <td className="pl-1 pr-3 text-center"><Pildora tono={tonoEstado[i.estadoVisual]}>{i.estadoVisual}</Pildora></td>
+                        <td className="px-1 text-center"><Pildora tono={tonoEstado[i.estadoVisual]}>{i.estadoVisual}</Pildora></td>
+                        <td className="pl-1 pr-3 text-right"><BotonReportePdf incidenciaId={i.id} folio={i.folio} /></td>
                       </tr>
                     );
                   })}
                   {!visibles.length && (
                     <tr>
-                      <td colSpan={7} className="px-4 py-14 text-center text-tinta-suave">
+                      <td colSpan={8} className="px-4 py-14 text-center text-tinta-suave">
                         {incidencias.length ? 'Ninguna incidencia coincide con los filtros.' : 'No hay incidencias abiertas.'}
                       </td>
                     </tr>

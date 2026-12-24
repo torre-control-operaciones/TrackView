@@ -4,10 +4,11 @@ import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { crearClienteOperacion } from '@/lib/supabase/operacion';
 import {
-  CACHE, ErrorServicio, invalidarCache, listarSeguimientos, opcionesSeguimiento, requerirContexto, registrarSeguimiento,
+  CACHE, ErrorServicio, datosReporteIncidencia, invalidarCache, listarSeguimientos, opcionesSeguimiento, requerirContexto, registrarSeguimiento,
   type NuevoSeguimiento, type OpcionesSeguimiento
 } from '@/lib/services';
 import type { Seguimiento } from '@/lib/types/dominio';
+import type { DatosReporte, PlantillaReporte } from '@/lib/reportes/plantillas';
 
 export type Resultado<T> = { ok: true; datos: T } | { ok: false; error: string };
 
@@ -62,6 +63,20 @@ export async function historialSeguimientos(idIncidencia: string): Promise<Resul
   }
   try {
     return { ok: true, datos: await listarSeguimientos(idIncidencia) };
+  } catch (e) {
+    return fallo(e);
+  }
+}
+
+/** Datos del reporte PDF: incidencia, SEGUIMIENTOS (del primero al último) y plantillas aplicables. */
+export async function reporteIncidencia(
+  idIncidencia: string
+): Promise<Resultado<{ datos: DatosReporte; plantillas: PlantillaReporte[] }>> {
+  if (typeof idIncidencia !== 'string' || !UUID_O_ID.test(idIncidencia)) {
+    return { ok: false, error: 'Incidencia no válida.' };
+  }
+  try {
+    return { ok: true, datos: await datosReporteIncidencia(idIncidencia) };
   } catch (e) {
     return fallo(e);
   }

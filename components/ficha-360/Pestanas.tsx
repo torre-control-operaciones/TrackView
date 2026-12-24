@@ -19,6 +19,7 @@ import {
   claseBotonPrimario, claseCampo, claveMes, fechaIncidencia, formatoFecha, hoyLocal, tiempo, tonoEstadoIncidencia,
   tonoMaterial, tonoPrioridad, tonoViaje
 } from './comunes';
+import { BotonReportePdf } from '@/components/reportes/BotonReportePdf';
 import { GraficaTendencia } from '@/components/graficas/GraficaTendencia';
 
 /** Marca discreta para registros anteriores al corte operativo (FECHA_CORTE_OPERACION). */
@@ -539,9 +540,12 @@ export function PestanaIncidencias({
                   <td className="px-4 pb-1.5 pt-3"><Pildora tono={tonoEstadoIncidencia(i.estadoVisual)}>{i.estadoVisual}</Pildora></td>
                   <td className="whitespace-nowrap px-4 pb-1.5 pt-3"><PildoraAlerta estatus={i.estatus} alerta={i.alerta} soloRegistro={i.soloRegistro} /></td>
                   <td className="whitespace-nowrap px-4 pb-1.5 pt-3 text-right">
-                    {abierta && puedeEditar && (
-                      <button type="button" onClick={() => onSeguimiento(i)} className={claseBotonFila}>Registrar seguimiento</button>
-                    )}
+                    <div className="flex items-center justify-end gap-2">
+                      {abierta && puedeEditar && (
+                        <button type="button" onClick={() => onSeguimiento(i)} className={claseBotonFila}>Registrar seguimiento</button>
+                      )}
+                      <BotonReportePdf incidenciaId={i.id} folio={i.folio} />
+                    </div>
                   </td>
                 </tr>
                 <tr>

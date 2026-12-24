@@ -1,6 +1,6 @@
 import { redirect } from 'next/navigation';
 import {
-  listarAreasAcceso, listarAreasTransferencia, listarEstadosConfigurados, listarHistorialCambios, listarReglasTransferencia,
+  listarAreasAcceso, listarAreasTransferencia, listarEstadosConfigurados, listarHistorialCambios, listarPlantillasReporte, listarReglasTransferencia,
   listarTiposIncidencia, listarUsuarios, obtenerSesion
 } from '@/lib/services';
 import { MODULOS_APP, RUTA_INICIO, esCuentaPanelesPropios, esDesarrollador, esRolTotal } from '@/lib/auth/modulos';
@@ -10,6 +10,7 @@ import { MatrizAcceso } from '@/components/administrar/MatrizAcceso';
 import { TiposIncidenciaAdmin } from '@/components/administrar/TiposIncidenciaAdmin';
 import { EstadosIncidenciaAdmin } from '@/components/administrar/EstadosIncidenciaAdmin';
 import { HistorialCambios } from '@/components/administrar/HistorialCambios';
+import { PlantillasReporteAdmin } from '@/components/administrar/PlantillasReporteAdmin';
 import { ReglasTransferenciaAdmin } from '@/components/administrar/ReglasTransferenciaAdmin';
 
 export const dynamic = 'force-dynamic';
@@ -20,7 +21,8 @@ const PESTANAS = [
   { clave: 'tipos', titulo: 'Tipos de incidencia y reglas de tiempo' },
   { clave: 'estados', titulo: 'Estados por tipo' },
   { clave: 'historial', titulo: 'Historial de cambios' },
-  { clave: 'transferencia', titulo: 'Reglas de transferencia' }
+  { clave: 'transferencia', titulo: 'Reglas de transferencia' },
+  { clave: 'plantillas', titulo: 'Plantillas de reporte' }
 ] as const;
 type Pestana = (typeof PESTANAS)[number]['clave'];
 
@@ -41,20 +43,21 @@ export default async function Administrar({ searchParams }: { searchParams: Busq
 
   const necesitaUsuarios = pestana === 'usuarios' || pestana === 'acceso';
   const transferencia = pestana === 'transferencia';
-  const [usuarios, tipos, estados, historial, reglas, areas] = await Promise.all([
+  const [usuarios, tipos, estados, historial, reglas, areas, plantillas] = await Promise.all([
     necesitaUsuarios ? listarUsuarios() : Promise.resolve([]),
-    pestana === 'tipos' || pestana === 'estados' ? listarTiposIncidencia() : Promise.resolve([]),
+    ['tipos', 'estados', 'plantillas'].includes(pestana) ? listarTiposIncidencia() : Promise.resolve([]),
     pestana === 'estados' ? listarEstadosConfigurados() : Promise.resolve([]),
     pestana === 'historial' ? listarHistorialCambios() : Promise.resolve([]),
     transferencia ? listarReglasTransferencia() : Promise.resolve([]),
-    transferencia ? listarAreasTransferencia() : pestana === 'acceso' ? listarAreasAcceso() : Promise.resolve([])
+    transferencia ? listarAreasTransferencia() : pestana === 'acceso' ? listarAreasAcceso() : Promise.resolve([]),
+    pestana === 'plantillas' ? listarPlantillasReporte() : Promise.resolve([])
   ]);
 
   return (
     <main className="px-4 py-5 lg:px-5">
       <header>
         <h1 className="text-[30px] font-bold leading-tight tracking-tight">Administrar</h1>
-        <p className="mt-0.5 text-[15px] text-tinta-suave">Usuarios, acceso a paneles, catálogos de incidencias, reglas de transferencia e historial de cambios</p>
+        <p className="mt-0.5 text-[15px] text-tinta-suave">Usuarios, acceso a paneles, catálogos de incidencias, reglas de transferencia, plantillas de reporte e historial de cambios</p>
       </header>
 
       <nav aria-label="Secciones de Administrar" className="mt-5 flex flex-wrap gap-2">
@@ -87,6 +90,7 @@ export default async function Administrar({ searchParams }: { searchParams: Busq
         {pestana === 'estados' && <EstadosIncidenciaAdmin tipos={tipos} estados={estados} />}
         {pestana === 'historial' && <HistorialCambios registros={historial} />}
         {transferencia && <ReglasTransferenciaAdmin tipos={reglas} areas={areas} />}
+        {pestana === 'plantillas' && <PlantillasReporteAdmin plantillas={plantillas} tipos={tipos} />}
       </div>
     </main>
   );

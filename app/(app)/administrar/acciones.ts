@@ -2,10 +2,11 @@
 
 import { revalidatePath } from 'next/cache';
 import {
-  ErrorServicio, cambiarEstatusUsuario, crearEstadoIncidencia, crearTipoIncidencia, crearUsuario,
-  editarEstadoIncidencia, editarTipoIncidencia, editarUsuario, eliminarEstadoIncidencia, eliminarTipoIncidencia,
-  guardarAreasIncidencias, guardarReglaTransferencia, guardarSecciones, type DatosEstadoIncidencia, type DatosReglaTransferencia, type DatosTipoIncidencia, type DatosUsuario
+  ErrorServicio, activarPlantillaReporte, cambiarEstatusUsuario, crearEstadoIncidencia, crearTipoIncidencia, crearUsuario,
+  editarEstadoIncidencia, editarTipoIncidencia, editarUsuario, eliminarEstadoIncidencia, eliminarPlantillaReporte, eliminarTipoIncidencia,
+  guardarAreasIncidencias, guardarPlantillaReporte, guardarReglaTransferencia, guardarSecciones, type DatosEstadoIncidencia, type DatosReglaTransferencia, type DatosTipoIncidencia, type DatosUsuario
 } from '@/lib/services';
+import type { DatosPlantilla } from '@/lib/reportes/plantillas';
 
 /**
  * Acciones del módulo Administrar. El permiso "administrar" se valida en
@@ -88,4 +89,17 @@ export async function accionEliminarEstado(estadoId: string) {
 
 export async function accionGuardarReglaTransferencia(codigo: string, d: DatosReglaTransferencia) {
   return ejecutar(async () => guardarReglaTransferencia(id(codigo), d));
+}
+
+/** Alta (plantillaId null) o edición. */
+export async function accionGuardarPlantilla(plantillaId: string | null, d: DatosPlantilla) {
+  return ejecutar(async () => guardarPlantillaReporte(plantillaId === null ? null : id(plantillaId), d));
+}
+
+export async function accionActivarPlantilla(plantillaId: string, activa: boolean) {
+  return ejecutar(async () => activarPlantillaReporte(id(plantillaId), activa === true));
+}
+
+export async function accionEliminarPlantilla(plantillaId: string) {
+  return ejecutar(async () => eliminarPlantillaReporte(id(plantillaId)));
 }

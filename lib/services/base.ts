@@ -14,6 +14,7 @@ export const TABLAS = {
   bitacora: 'bitacora_eventos',
   entregasTurno: 'entregas_turno',
   auditoria: 'auditoria_eventos',
+  plantillasReporte: 'plantillas_reporte',
   // supabaseFlotaStorage
   unidades: 'UNIDADES',
   remolques: 'REMOLQUES',

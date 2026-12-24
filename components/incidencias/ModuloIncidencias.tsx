@@ -11,6 +11,7 @@ import { alertaSeguimiento } from '@/lib/services/reglas';
 import { PRIORIDADES } from '@/lib/types/operacion';
 import { normalizarBusqueda, type CatalogosNuevaIncidencia } from '@/lib/types/bitacoras';
 import { ESTADOS_MODULO, estadoModulo, type IncidenciaModulo } from './estado';
+import { BotonReportePdf } from '@/components/reportes/BotonReportePdf';
 import { formatearNombreOperador } from '@/lib/utils/nombres';
 import { compararIncidenciasRecientes } from '@/lib/utils/fechas';
 import { AREA_SIN_ASIGNAR } from '@/lib/auth/areas';
@@ -216,7 +217,8 @@ export function ModuloIncidencias({ incidencias, catalogos, areas, generadoEn, p
                     <th scope="col" className="px-1 font-medium">Unidad</th>
                     <th scope="col" className="px-1 font-medium">Área</th>
                     <th scope="col" className="px-1 text-center font-medium">Prioridad</th>
-                    <th scope="col" className="pl-1 pr-3 text-center font-medium">Estado</th>
+                    <th scope="col" className="px-1 text-center font-medium">Estado</th>
+                    <th scope="col" className="pl-1 pr-3"><span className="sr-only">Reporte PDF</span></th>
                   </tr>
                 </thead>
                 <tbody>
@@ -244,13 +246,14 @@ export function ModuloIncidencias({ incidencias, catalogos, areas, generadoEn, p
                           <TiempoAreaCompacto incidencia={i} ahora={ahora} />
                         </td>
                         <td className="px-1 text-center"><Pildora tono={tonoPrioridad[i.prioridad]}>{i.prioridad}</Pildora></td>
-                        <td className="pl-1 pr-3 text-center"><Pildora tono={tonoEstado[i.estadoVisual]}>{i.estadoVisual}</Pildora></td>
+                        <td className="px-1 text-center"><Pildora tono={tonoEstado[i.estadoVisual]}>{i.estadoVisual}</Pildora></td>
+                        <td className="pl-1 pr-3 text-right"><BotonReportePdf incidenciaId={i.id} folio={i.folio} /></td>
                       </tr>
                     );
                   })}
                   {!visibles.length && (
                     <tr>
-                      <td colSpan={7} className="px-4 py-14 text-center text-tinta-suave">
+                      <td colSpan={8} className="px-4 py-14 text-center text-tinta-suave">
                         {incidencias.length ? 'Ninguna incidencia coincide con la búsqueda o los filtros.' : 'Aún no hay incidencias registradas.'}
                       </td>
                     </tr>

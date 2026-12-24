@@ -1,0 +1,141 @@
+/**
+ * Plantillas de reporte PDF (tabla plantillas_reporte). Lógica pura: la usan
+ * Administrar, el servicio y el generador del PDF en el navegador.
+ */
+
+/** Bloques de "Información inicial" con sus campos; las claves se guardan en campos_iniciales. */
+export const BLOQUES_REPORTE = [
+  {
+    titulo: 'Datos del evento',
+    campos: [
+      { clave: 'tipo', nombre: 'Tipo de incidencia' },
+      { clave: 'fecha_hora', nombre: 'Fecha y hora' },
+      { clave: 'prioridad', nombre: 'Prioridad' },
+      { clave: 'area', nombre: 'Área asignada' },
+      { clave: 'reporta', nombre: 'Reportado por' },
+      { clave: 'contesto', nombre: '¿Operador contestó?' }
+    ]
+  },
+  {
+    titulo: 'Operador y equipo',
+    campos: [
+      { clave: 'operador', nombre: 'Operador' },
+      { clave: 'no_empleado', nombre: 'No. de empleado' },
+      { clave: 'tracto', nombre: 'Tracto' },
+      { clave: 'remolques', nombre: 'Remolque(s)' }
+    ]
+  },
+  {
+    titulo: 'Ubicación',
+    campos: [
+      { clave: 'ubicacion', nombre: 'Ubicación', ancho: true },
+      { clave: 'coordenadas', nombre: 'Coordenadas', ancho: true }
+    ]
+  },
+  {
+    titulo: 'Aseguradora / siniestro',
+    campos: [
+      { clave: 'no_siniestro', nombre: 'No. de siniestro' },
+      { clave: 'ajustador', nombre: 'Ajustador' },
+      { clave: 'responsabilidad', nombre: 'Responsabilidad' },
+      { clave: 'genero_costo', nombre: 'Generó costo' }
+    ]
+  },
+  {
+    titulo: 'Comentario inicial',
+    campos: [{ clave: 'comentarios', nombre: 'Descripción', ancho: true }]
+  }
+] as const satisfies readonly { titulo: string; campos: readonly { clave: string; nombre: string; ancho?: boolean }[] }[];
+
+export type ClaveCampo = (typeof BLOQUES_REPORTE)[number]['campos'][number]['clave'];
+export interface CampoReporte { clave: ClaveCampo; nombre: string; ancho?: boolean }
+
+const TODOS_LOS_CAMPOS: ClaveCampo[] = BLOQUES_REPORTE.flatMap((b) => b.campos.map((c) => c.clave));
+
+/** Campos que elige el formulario de Administrar. */
+export interface DatosPlantilla {
+  nombre: string;
+  /** cat_tipos_incidencia.codigo; null = todos los tipos (por defecto). */
+  tipoCodigo: string | null;
+  titulo: string;
+  subtitulo: string;
+  campos: ClaveCampo[];
+  mostrarSeguimientos: boolean;
+  textoPie: string;
+  incluirFirma: boolean;
+  activa: boolean;
+}
+
+export interface PlantillaReporte extends DatosPlantilla { id: string }
+
+/** Se usa si ninguna plantilla activa aplica o si aún no existe la tabla. Igual a la precargada en el SQL. */
+export const PLANTILLA_ESTANDAR: PlantillaReporte = {
+  id: 'estandar',
+  nombre: 'Plantilla Ejecutiva Estándar',
+  tipoCodigo: null,
+  titulo: 'Reporte de incidencia',
+  subtitulo: 'Seguridad Patrimonial · Torre de Control',
+  campos: TODOS_LOS_CAMPOS,
+  mostrarSeguimientos: true,
+  textoPie: 'Documento de uso interno y confidencial.',
+  incluirFirma: false,
+  activa: true
+};
+
+/** Solo claves conocidas, sin repetir y en el orden del reporte. */
+export function normalizarCampos(v: unknown): ClaveCampo[] {
+  return Array.isArray(v) ? TODOS_LOS_CAMPOS.filter((c) => v.includes(c)) : [];
+}
+
+/** Bloques con al menos un campo activo en la plantilla. */
+export function bloquesActivos(campos: readonly ClaveCampo[]): { titulo: string; campos: CampoReporte[] }[] {
+  return BLOQUES_REPORTE
+    .map((b) => ({ titulo: b.titulo, campos: (b.campos as readonly CampoReporte[]).filter((c) => campos.includes(c.clave)) }))
+    .filter((b) => b.campos.length);
+}
+
+/** Activas del tipo; si no tiene, las generales activas; si tampoco hay, la estándar integrada. */
+export function plantillasAplicables(plantillas: PlantillaReporte[], tipoCodigo: string | null): PlantillaReporte[] {
+  const activas = plantillas.filter((p) => p.activa);
+  const propias = tipoCodigo ? activas.filter((p) => p.tipoCodigo === tipoCodigo) : [];
+  if (propias.length) return propias;
+  const generales = activas.filter((p) => !p.tipoCodigo);
+  return generales.length ? generales : [PLANTILLA_ESTANDAR];
+}
+
+export interface FilaCronologia { fecha: string; estado: string | null; usuario: string | null; detalle: string | null }
+
+/** Todo lo que imprime el PDF, ya con formato (sin datos personales adicionales del operador). */
+export interface DatosReporte {
+  folio: string;
+  estado: string;
+  /** Fecha y hora de la consulta (hora de México). */
+  emitido: string;
+  operador: string | null;
+  valores: Record<ClaveCampo, string | null>;
+  /** Del primero al último. */
+  seguimientos: FilaCronologia[];
+}
+
+/** SEGUIMIENTOS.siguiente_paso guarda el estado al inicio: "[Cerrada] texto". */
+export function separarEstado(paso: string | null): { estado: string | null; detalle: string | null } {
+  const m = (paso ?? '').match(/^\s*\[([^\]]+)\]\s*([\s\S]*)$/);
+  return { estado: m ? m[1].trim() : null, detalle: (m ? m[2] : paso)?.trim() || null };
+}
+
+/** Reporte_INC-0579_JORGE_PEREZ.pdf */
+export function nombreArchivo(folio: string, operador: string | null): string {
+  const limpio = (v: string) => v.normalize('NFD').replace(/\p{M}/gu, '').replace(/[^A-Za-z0-9-]+/g, '_').replace(/^_+|_+$/g, '');
+  return `Reporte_${limpio(folio) || 'SIN_FOLIO'}_${limpio(operador ?? '') || 'SIN_OPERADOR'}.pdf`;
+}
+
+/**
+ * Las fuentes integradas del PDF solo tienen caracteres latinos (WinAnsi): un
+ * emoji pegado de WhatsApp volvería ilegible todo el renglón, así que se omite.
+ */
+export function textoPdf(v: string | null | undefined): string {
+  return (v ?? '').normalize('NFC')
+    .replace(/\r\n?/g, '\n').replace(/[\t\u00a0\u2000-\u200a\u202f]/g, ' ').replace(/[→⇒]/g, '->').replace(/≥/g, '>=').replace(/≤/g, '<=')
+    .replace(/[^\n\x20-\x7e\u00a1-\u00ff€‚ƒ„…†‡ˆ‰Š‹ŒŽ‘’“”•–—˜™š›œžŸ]/gu, '')
+    .trim();
+}
