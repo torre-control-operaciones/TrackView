@@ -51,7 +51,7 @@ function rutaDeUrlPropia(valor: string): { bucket: string; ruta: string } | null
 /**
  * Devuelve una URL firmada temporal (15 min) para un archivo de Storage. Los
  * buckets son privados: nunca se entregan enlaces públicos permanentes. Una
- * URL absoluta de otro sitio (p. ej. "URL IMAGEN" capturada a mano) se
+ * URL absoluta de otro sitio (p. ej. un enlace capturado a mano) se
  * devuelve igual; una URL de Storage de este proyecto se vuelve a firmar.
  */
 export async function urlFirmadaFlota(

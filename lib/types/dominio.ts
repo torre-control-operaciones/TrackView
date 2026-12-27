@@ -56,7 +56,6 @@ export interface Unidad {
   poliza: string | null;
   tarjetaCirculacion: string | null;
   urlDocumentos: string | null;
-  urlImagen: string | null;
   estatus: string | null;
   capacidad: string | null;
   operadorNoEmpleado: string | null;

@@ -5,7 +5,7 @@ import { BUCKET_DOCUMENTOS, BUCKET_FOTOS, urlFirmadaFlota } from '@/lib/supabase
 import type { FilaUnidad, FotoGaleria } from '@/lib/types/flota';
 import type { Remolque, Unidad, Viaje } from '@/lib/types/dominio';
 import { claveEco, claveEmpleado } from '@/lib/utils/claves';
-import { ErrorServicio, TABLAS, col, sinIndefinidos, verificar } from './base';
+import { ErrorServicio, TABLAS, sinIndefinidos, verificar } from './base';
 import { requerirContexto } from './contexto';
 import { cargarIndiceFlota, conFotos, listarRemolques, listarUnidades, type FiltrosUnidades } from './flota.service';
 import { aUnidad } from './mapeos';
@@ -328,7 +328,7 @@ export interface ViajeVista {
 export interface VistaPreviaUnidad {
   eco: string;
   tipo: 'tracto' | 'remolque';
-  /** Foto principal ("URL IMAGEN") seguida de la galería, ya firmadas. */
+  /** Galería firmada, con la foto principal primero. */
   fotos: string[];
   datos: DatosVistaFlota;
   /** Enlace utilizable de "URL DOCUMENTOS" (externo o firmado). */
@@ -361,7 +361,7 @@ export async function vistaPreviaUnidad(eco: string): Promise<VistaPreviaUnidad 
   const viaje = elegirViajeActual(viajes);
   const noEmpleado = u.operadorNoEmpleado ?? viaje?.noEmpleado ?? null;
   const galeria = [...u.fotosGaleria].sort((a, b) => Number(!!b.principal) - Number(!!a.principal));
-  const fotos = [...new Set([u.urlImagen, ...galeria.map((g) => g.url)].filter((x): x is string => !!x))];
+  const fotos = galeria.map((g) => g.url).filter((x): x is string => !!x);
   return {
     eco: u.eco,
     tipo: 'tracto',
@@ -461,11 +461,11 @@ export async function subirFotoUnidad(eco: string, archivo: File, descripcion?: 
 
   // Se relee la fila para no perder metadatos (subida_en) que el modelo de dominio omite.
   const fila = verificar(
-    await ctx.flota.from(TABLAS.unidades).select(`${col('URL IMAGEN')},fotos_galeria`).eq('id', u.id).single(),
+    await ctx.flota.from(TABLAS.unidades).select('fotos_galeria').eq('id', u.id).single(),
     `Leer galería de ${u.eco}`
-  ) as Pick<FilaUnidad, 'URL IMAGEN' | 'fotos_galeria'>;
+  ) as Pick<FilaUnidad, 'fotos_galeria'>;
   const galeria: FotoGaleria[] = Array.isArray(fila.fotos_galeria) ? fila.fotos_galeria : [];
-  const sinPrincipal = !(fila['URL IMAGEN'] ?? '').trim() && !galeria.some((g) => g.principal);
+  const sinPrincipal = !galeria.some((g) => g.principal);
   galeria.push({
     ruta,
     descripcion: (descripcion ?? '').trim().slice(0, 200) || undefined,
@@ -475,7 +475,7 @@ export async function subirFotoUnidad(eco: string, archivo: File, descripcion?: 
 
   const r = await ctx.flota
     .from(TABLAS.unidades)
-    .update(sinIndefinidos({ fotos_galeria: galeria, 'URL IMAGEN': sinPrincipal ? ruta : undefined }))
+    .update({ fotos_galeria: galeria })
     .eq('id', u.id);
   if (r.error) {
     await ctx.flota.storage.from(BUCKET_FOTOS).remove([ruta]);

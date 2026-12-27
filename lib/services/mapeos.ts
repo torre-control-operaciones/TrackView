@@ -209,7 +209,6 @@ export function aUnidad(f: FilaUnidad): Unidad {
     poliza: texto(f['POLIZA']),
     tarjetaCirculacion: texto(f['T.P']),
     urlDocumentos: texto(f['URL DOCUMENTOS']),
-    urlImagen: texto(f['URL IMAGEN']),
     estatus: texto(f['Estatus']),
     capacidad: texto(f.capacidad),
     operadorNoEmpleado: normalizarNumeroEmpleado(f.operador_no_empleado) || null,

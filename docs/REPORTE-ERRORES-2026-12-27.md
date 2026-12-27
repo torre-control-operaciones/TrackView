@@ -5,17 +5,15 @@
 | Problema | Estado | Qué falta |
 |---|---|---|
 | Préstamos de manivelas | Causa reproducida en una copia local; corrección lista y probada ahí | Ejecutar `supabase/corregir_prestamos_material.sql` en **Operación** |
-| Fotos de unidades | **Causa exacta sin confirmar**: no hubo acceso al proyecto Flota | Ejecutar `supabase/diagnostico_fotos_flota.sql` en **Flota** y revisar el resultado |
+| Fotos de unidades | Causa confirmada; código corregido en la rama | Publicar la rama y ligar las 35 fotos ya subidas |
 
 Son dos fallas distintas, en dos proyectos de Supabase distintos.
 
 ## Los 33 errores de la gráfica
 
-- La gráfica parece ser del proyecto **Flota**: marca 0 solicitudes de Auth, y el inicio de sesión vive en
-  Operación. Si es así, los 33 errores corresponden a Flota (fotos) y no incluyen los préstamos.
-- Casi todos caen en la barra de las 6 p. m. aproximadamente, la misma hora del pico de Storage.
-- No se pudieron leer los registros de Postgres de ninguno de los dos proyectos, así que no hay un desglose
-  error por error.
+La gráfica corresponde a **Flota**. En sus 24 horas hay 32 fotos que llegaron a Storage pero no quedaron ligadas a
+su unidad: cada una es una subida fallida con un error de Postgres. Queda 1 error sin identificar, porque no hubo
+acceso a los registros. Los préstamos fallan en Operación y no están incluidos en esos 33.
 
 ## 1. Préstamos de manivelas
 
@@ -40,20 +38,22 @@ faltaran, que es la otra causa posible.
 
 ## 2. Fotos de unidades
 
-**Lo que se sabe.**
-- Sí funcionaba: la auditoría registra 6 fotos guardadas el 25/12 entre 6:50 y 6:53 p. m. (hora de México).
-  El código no ha cambiado desde el 24/12, así que lo más probable es un cambio en Flota o en su configuración.
-- Editar unidades funcionó el 26/12 a las 6:06 y 6:09 p. m. La conexión y el permiso para modificar `UNIDADES`
-  están bien.
-- El mensaje de la pantalla descarta tamaño, formato, sesión y permisos del usuario: esos casos muestran otro texto.
-- Queda como sospechoso el registro del archivo en Storage o el guardado de la galería.
+**Qué ocurrió.** La columna `"URL IMAGEN"` de `UNIDADES` se eliminó del proyecto Flota. La app guardaba el archivo en
+Storage y después consultaba esa columna; Postgres respondía `42703: column "URL IMAGEN" does not exist` y la foto
+quedaba sin ligar.
 
-**Siguiente paso.** `supabase/diagnostico_fotos_flota.sql` repite cada paso de la subida, muestra el error exacto y
-deshace todo. No se escribió una corrección porque sería adivinar.
+**Cuándo.** El 25/12 entre las 6:53 y las 6:54 p. m. (hora de México): la última foto correcta es de las 6:53:16
+(T-509) y la primera fallida, de las 6:54:26. No se sabe quién la eliminó ni qué valores contenía.
+
+**Solución.** La app ya no usa esa columna: `fotos_galeria` ya indica cuál es la foto principal. No hace falta cambiar
+la base. Probado con una base simulada que tiene las mismas columnas: la primera foto queda como principal y la
+segunda se agrega a la galería.
+
+**Fotos por recuperar.** Hay 35 fotos en Storage sin ligar, una por unidad, en 35 unidades. Además, 1 foto registrada
+en una galería ya no tiene archivo en Storage.
 
 ## Cambios en la aplicación
 
+- Fotos: se quitó el uso de `"URL IMAGEN"` en `lib/services` y `lib/types`.
 - `lib/acciones/ficha360.ts`: el mensaje de error incluye el código, por ejemplo `(código 42501)`.
 - `app/api/unidades/[eco]/archivos/route.ts`: el mensaje dice qué etapa falló, por ejemplo `Falló: Subir foto.`
-
-No se cambió la lógica de guardado ni se eliminó código.

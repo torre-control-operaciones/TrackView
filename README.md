@@ -60,7 +60,7 @@ Las llaves se normalizan (`lib/utils/claves.ts`): `"024"`, `"24"`, `"24.0"` → 
 
 Los demás scripts reparan bases ya existentes y no se usan en una instalación nueva: `crear_tabla_viajes.sql`,
 `corregir_funciones_perfiles.sql`, `corregir_errores_postgres.sql`, `permisos_service_role_p1.sql`,
-`corregir_prestamos_material.sql`, `diagnostico_fotos_flota.sql` (solo diagnóstico, en **Flota**),
+`corregir_prestamos_material.sql`,
 `tipos_sin_seguimiento.sql` y `cerrar_incidencias_abiertas.sql` (este último **cierra todas las incidencias abiertas**).
 
 Todos los scripts corren en una transacción (si algo falla no se aplica nada) y se pueden repetir

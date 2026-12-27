@@ -13,7 +13,6 @@ export interface FilaUnidad {
   'POLIZA': string | null;
   'T.P': string | null;
   'URL DOCUMENTOS': string | null;
-  'URL IMAGEN': string | null;
   'Estatus': string | null;
   capacidad: string | null;
   operador_no_empleado: string | null;

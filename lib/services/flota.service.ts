@@ -57,13 +57,12 @@ async function leerIndiceFlota(): Promise<IndiceFlota> {
   };
 }
 
-/** Resuelve URLs firmadas de la foto principal y la galería. */
+/** Resuelve URLs firmadas de la galería. */
 export async function conFotos(u: Unidad): Promise<Unidad> {
-  const [principal, galeria] = await Promise.all([
-    urlFirmadaFlota(BUCKET_FOTOS, u.urlImagen),
-    Promise.all(u.fotosGaleria.map(async (g) => ({ ...g, url: await urlFirmadaFlota(BUCKET_FOTOS, g.ruta) })))
-  ]);
-  return { ...u, urlImagen: principal, fotosGaleria: galeria };
+  const fotosGaleria = await Promise.all(
+    u.fotosGaleria.map(async (g) => ({ ...g, url: await urlFirmadaFlota(BUCKET_FOTOS, g.ruta) }))
+  );
+  return { ...u, fotosGaleria };
 }
 
 export interface FiltrosUnidades {
@@ -117,7 +116,6 @@ export interface CambiosUnidad {
   estatus?: string | null;
   capacidad?: string | null;
   operadorNoEmpleado?: string | null;
-  urlImagen?: string | null;
   urlDocumentos?: string | null;
   fotosGaleria?: FotoGaleria[];
 }
@@ -139,7 +137,6 @@ export async function actualizarUnidad(eco: string, cambios: CambiosUnidad): Pro
     operador_no_empleado: cambios.operadorNoEmpleado === undefined
       ? undefined
       : (normalizarNumeroEmpleado(cambios.operadorNoEmpleado) || null),
-    'URL IMAGEN': cambios.urlImagen,
     'URL DOCUMENTOS': cambios.urlDocumentos,
     fotos_galeria: cambios.fotosGaleria
   });
