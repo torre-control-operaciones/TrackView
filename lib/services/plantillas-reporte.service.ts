@@ -222,13 +222,17 @@ export async function datosReporteIncidencia(idIncidencia: string): Promise<{ da
         no_siniestro: i.noSiniestro,
         ajustador: i.ajustador,
         responsabilidad: i.responsabilidad,
-        genero_costo: i.generoCosto,
-        comentarios: i.comentarios
+        genero_costo: i.generoCosto
       },
-      seguimientos: seguimientos.toReversed().map((s) => {
-        const { estado, detalle: actualizacion } = separarEstado(s.siguientePaso);
-        return { fecha: fechaHoraCompletaOperacion(s.fechaHora) ?? '—', estado, usuario: s.coordinador, detalle: actualizacion };
-      })
+      seguimientos: [
+        ...(i.comentarios?.trim()
+          ? [{ fecha: fechaIncidencia(i.fecha, i.hora, i.creadoEn), estado: 'Comentario inicial', usuario: i.reporta, detalle: i.comentarios.trim() }]
+          : []),
+        ...seguimientos.toReversed().map((s) => {
+          const { estado, detalle: actualizacion } = separarEstado(s.siguientePaso);
+          return { fecha: fechaHoraCompletaOperacion(s.fechaHora) ?? '—', estado, usuario: s.coordinador, detalle: actualizacion };
+        })
+      ]
     }
   };
 }

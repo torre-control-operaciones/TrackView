@@ -58,9 +58,7 @@ export function crearPdfIncidencia(datos: DatosReporte, plantilla: PlantillaRepo
 function filasDatos(campos: CampoReporte[], datos: DatosReporte): RowInput[] {
   const filas: CellInput[][] = [];
   const etiqueta = (c: CampoReporte): CellInput => ({ content: c.nombre, styles: { fillColor: SUAVE, textColor: GRIS, fontSize: 8.5 } });
-  const dato = (c: CampoReporte, colSpan = 1): CellInput => ({
-    content: valor(datos.valores[c.clave]), colSpan, styles: { fontStyle: c.clave === 'comentarios' ? 'normal' : 'bold' }
-  });
+  const dato = (c: CampoReporte, colSpan = 1): CellInput => ({ content: valor(datos.valores[c.clave]), colSpan, styles: { fontStyle: 'bold' } });
   for (let i = 0; i < campos.length; i++) {
     const [a, b] = [campos[i], campos[i + 1]];
     if (a.ancho || !b || b.ancho) { filas.push([etiqueta(a), dato(a, 3)]); continue; }

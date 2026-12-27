@@ -257,8 +257,7 @@ const EJEMPLO: Record<ClaveCampo, string> = {
   tipo: 'Percance', fecha_hora: '8 dic 2026, 03:30', prioridad: 'Crítica', area: 'Seguridad', reporta: 'Operador', contesto: 'Sí',
   operador: 'NOMBRE DEL OPERADOR', no_empleado: '0000', tracto: 'T-000', remolques: 'R-0000',
   ubicacion: 'Carretera, municipio', coordenadas: '19.0000, -99.0000',
-  no_siniestro: 'KA00L000000', ajustador: 'Nombre del ajustador', responsabilidad: 'Afectado', genero_costo: 'Sin costo',
-  comentarios: 'Descripción inicial de lo ocurrido.'
+  no_siniestro: 'KA00L000000', ajustador: 'Nombre del ajustador', responsabilidad: 'Afectado', genero_costo: 'Sin costo'
 };
 
 const EJEMPLO_OPERADOR: Record<BloqueOperador, string> = {
@@ -313,8 +312,9 @@ function VistaPrevia({ d }: { d: DatosPlantilla }) {
                 <tr>{['#', 'Fecha y hora', 'Estado', 'Usuario', 'Detalle'].map((t) => <th key={t} className="px-1 py-0.5">{t}</th>)}</tr>
               </thead>
               <tbody>
-                <tr><td className="px-1 py-0.5">1</td><td className="px-1">8 dic, 03:40</td><td className="px-1">En sitio</td><td className="px-1">Coordinador</td><td className="px-1">Primer contacto</td></tr>
-                <tr className="bg-superficie-suave"><td className="px-1 py-0.5">2</td><td className="px-1">8 dic, 06:10</td><td className="px-1">Cerrada</td><td className="px-1">Coordinador</td><td className="px-1">Cierre</td></tr>
+                <tr><td className="px-1 py-0.5">1</td><td className="px-1">8 dic, 03:15</td><td className="px-1">Comentario inicial</td><td className="px-1">Coordinador</td><td className="px-1">Descripción inicial de lo ocurrido</td></tr>
+                <tr className="bg-superficie-suave"><td className="px-1 py-0.5">2</td><td className="px-1">8 dic, 03:40</td><td className="px-1">En sitio</td><td className="px-1">Coordinador</td><td className="px-1">Primer contacto</td></tr>
+                <tr><td className="px-1 py-0.5">3</td><td className="px-1">8 dic, 06:10</td><td className="px-1">Cerrada</td><td className="px-1">Coordinador</td><td className="px-1">Cierre</td></tr>
               </tbody>
             </table>
           </div>
