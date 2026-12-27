@@ -40,7 +40,7 @@ export function SubirArchivo({ eco, clase, tipo, etiqueta, accept, limiteMb, cla
       const r = await fetch(`/api/unidades/${encodeURIComponent(eco)}/archivos`, { method: 'POST', body: datos });
       if (!r.ok) {
         const j = (await r.json().catch(() => null)) as { error?: string } | null;
-        setError(j?.error ?? 'No se pudo subir el archivo.');
+        setError(j?.error ?? `No se pudo subir el archivo (HTTP ${r.status}).`);
         return;
       }
       onSubido?.();

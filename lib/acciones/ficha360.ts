@@ -17,6 +17,10 @@ function mensajeDe(error: unknown): string {
   if (error instanceof ErrorServicio) {
     if (error.codigo === 'BASE_DE_DATOS') {
       console.error('[ficha360]', error.message, error.detalle);
+      // 42501 = permiso denegado: reintentar no lo resuelve.
+      if ((error.detalle as { code?: string } | undefined)?.code === '42501') {
+        return 'La base de datos no permite guardar este registro (código 42501). Avisa al administrador.';
+      }
       return 'No se pudo guardar en la base de datos. Intenta de nuevo.';
     }
     return error.message;

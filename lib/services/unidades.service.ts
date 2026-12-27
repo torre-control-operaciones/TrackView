@@ -457,7 +457,7 @@ export async function subirFotoUnidad(eco: string, archivo: File, descripcion?: 
     contentType: archivo.type,
     upsert: false
   });
-  if (subida.error) throw new ErrorServicio('BASE_DE_DATOS', `Subir foto: ${subida.error.message}`);
+  if (subida.error) throw new ErrorServicio('BASE_DE_DATOS', `Subir foto: ${subida.error.message}`, { code: subida.error.statusCode });
 
   // Se relee la fila para no perder metadatos (subida_en) que el modelo de dominio omite.
   const fila = verificar(
@@ -479,7 +479,7 @@ export async function subirFotoUnidad(eco: string, archivo: File, descripcion?: 
     .eq('id', u.id);
   if (r.error) {
     await ctx.flota.storage.from(BUCKET_FOTOS).remove([ruta]);
-    throw new ErrorServicio('BASE_DE_DATOS', `Guardar galería de ${u.eco}: ${r.error.message}`);
+    throw new ErrorServicio('BASE_DE_DATOS', `Guardar galería de ${u.eco}: ${r.error.message}`, { code: r.error.code });
   }
   await registrarCambio('unidad_foto', `Nueva foto en la galería de la unidad ${u.eco}${sinPrincipal ? ' (foto principal)' : ''}`, {
     tabla: TABLAS.unidades, registroId: u.eco, datos: { eco: u.eco }
@@ -500,12 +500,12 @@ export async function subirDocumentoUnidad(eco: string, tipo: TipoDocumento, arc
     contentType: archivo.type,
     upsert: false
   });
-  if (subida.error) throw new ErrorServicio('BASE_DE_DATOS', `Subir documento: ${subida.error.message}`);
+  if (subida.error) throw new ErrorServicio('BASE_DE_DATOS', `Subir documento: ${subida.error.message}`, { code: subida.error.statusCode });
 
   const r = await ctx.flota.from(TABLAS.unidades).update({ [def.columna]: ruta }).eq('id', u.id);
   if (r.error) {
     await ctx.flota.storage.from(BUCKET_DOCUMENTOS).remove([ruta]);
-    throw new ErrorServicio('BASE_DE_DATOS', `Guardar ${def.etiqueta}: ${r.error.message}`);
+    throw new ErrorServicio('BASE_DE_DATOS', `Guardar ${def.etiqueta}: ${r.error.message}`, { code: r.error.code });
   }
   await registrarCambio('unidad_documento', `Carga de ${def.etiqueta} de la unidad ${u.eco}`, {
     tabla: TABLAS.unidades, registroId: u.eco, datos: { eco: u.eco, documento: tipo }

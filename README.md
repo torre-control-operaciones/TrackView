@@ -59,6 +59,7 @@ Las llaves se normalizan (`lib/utils/claves.ts`): `"024"`, `"24"`, `"24.0"` → 
 9. `npm install && npm run dev`
 
 Los demás scripts reparan bases ya existentes y no se usan en una instalación nueva: `crear_tabla_viajes.sql`,
+`corregir_prestamos_material.sql`,
 `corregir_funciones_perfiles.sql`, `corregir_errores_postgres.sql`, `permisos_service_role_p1.sql`,
 `tipos_sin_seguimiento.sql` y `cerrar_incidencias_abiertas.sql` (este último **cierra todas las incidencias abiertas**).
 
