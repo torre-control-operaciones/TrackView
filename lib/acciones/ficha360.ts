@@ -17,7 +17,8 @@ function mensajeDe(error: unknown): string {
   if (error instanceof ErrorServicio) {
     if (error.codigo === 'BASE_DE_DATOS') {
       console.error('[ficha360]', error.message, error.detalle);
-      return 'No se pudo guardar en la base de datos. Intenta de nuevo.';
+      const { code } = (error.detalle ?? {}) as { code?: string };
+      return `No se pudo guardar en la base de datos${code ? ` (código ${code})` : ''}. Intenta de nuevo.`;
     }
     return error.message;
   }

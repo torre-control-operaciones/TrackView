@@ -48,6 +48,8 @@ export async function POST(request: Request, ctx: { params: Promise<{ eco: strin
       codigo === 'NO_AUTENTICADO' ? 401 : codigo === 'SIN_PERMISO' ? 403 : codigo === 'NO_ENCONTRADO' ? 404 :
       codigo === 'DATOS_INVALIDOS' ? 400 : 500;
     if (status === 500) console.error('[unidades/archivos]', e);
-    return Response.json({ error: status === 500 ? 'No se pudo subir el archivo.' : (e as Error).message }, { status });
+    // Solo la etapa ("Subir foto", "Guardar galería de T-436"); el detalle técnico queda en el log.
+    const etapa = e instanceof ErrorServicio ? ` Falló: ${e.message.split(':')[0]}.` : '';
+    return Response.json({ error: status === 500 ? `No se pudo subir el archivo.${etapa}` : (e as Error).message }, { status });
   }
 }
