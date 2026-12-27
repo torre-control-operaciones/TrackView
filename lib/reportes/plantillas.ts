@@ -40,10 +40,6 @@ export const BLOQUES_REPORTE = [
       { clave: 'responsabilidad', nombre: 'Responsabilidad' },
       { clave: 'genero_costo', nombre: 'Generó costo' }
     ]
-  },
-  {
-    titulo: 'Comentario inicial',
-    campos: [{ clave: 'comentarios', nombre: 'Descripción', ancho: true }]
   }
 ] as const satisfies readonly { titulo: string; campos: readonly { clave: string; nombre: string; ancho?: boolean }[] }[];
 
@@ -155,7 +151,7 @@ export interface DatosReporte {
   emitido: string;
   operador: string | null;
   valores: Record<ClaveCampo, string | null>;
-  /** Del primero al último. */
+  /** Del primero al último; el comentario inicial de la incidencia va como primera fila. */
   seguimientos: FilaCronologia[];
 }
 
