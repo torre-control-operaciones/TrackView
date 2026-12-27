@@ -62,6 +62,15 @@ export function mesesEntre(desde: Date, hasta: Date): string[] {
   return salida;
 }
 
+/** Meses completos cumplidos entre dos fechas (edad, antigüedad). null si falta alguna o están invertidas. */
+export function mesesCumplidos(desde: unknown, hasta: unknown): number | null {
+  const [a, b] = [leerFecha(desde), leerFecha(hasta)];
+  if (!a || !b) return null;
+  const [p, q] = [partesFecha(a.fecha), partesFecha(b.fecha)];
+  const meses = (q.anio - p.anio) * 12 + q.mes - p.mes - (q.dia < p.dia ? 1 : 0);
+  return meses < 0 ? null : meses;
+}
+
 /** Desfase de la hora de México (UTC-6, sin horario de verano desde 2022). */
 const DESFASE_MX_MS = 6 * 3_600_000;
 

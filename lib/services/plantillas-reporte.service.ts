@@ -7,7 +7,8 @@ import {
   normalizarBloques, normalizarCampos, plantillasAplicables, plantillasOperador, separarEstado,
   type DatosExpediente, type DatosPlantilla, type DatosReporte, type PlantillaReporte
 } from '@/lib/reportes/plantillas';
-import { compararIncidenciasRecientes } from '@/lib/utils/fechas';
+import type { DatosEvento } from '@/lib/reportes/excel-evento';
+import { compararIncidenciasRecientes, mesesCumplidos } from '@/lib/utils/fechas';
 import { PERIODOS_EVALUACION, esSancion, evaluarOperador } from '@/lib/utils/evaluacion-operador';
 import { etiquetaEmpleado } from '@/lib/types/bitacoras';
 import type { IncidenciaCruzada } from '@/lib/types/dominio';
@@ -19,6 +20,7 @@ import { buscarTipoIncidencia } from './catalogos.service';
 import { limpiar } from './admin.service';
 import { obtenerFicha360 } from './ficha360.service';
 import { obtenerIncidencia } from './incidencias.service';
+import { obtenerViaje } from './viajes.service';
 
 /** Plantillas de los reportes PDF por incidencia y por operador (supabase/plantillas_reporte.sql). */
 
@@ -231,4 +233,69 @@ export async function datosReporteIncidencia(idIncidencia: string): Promise<{ da
       })
     }
   };
+}
+
+/** Datos del formato de evento en Excel. Lo que el sistema no guarda (color, colonia, responsable KCM…) va en null. */
+export async function datosReporteEvento(idIncidencia: string): Promise<DatosEvento> {
+  const detalle = await obtenerIncidencia(idIncidencia);
+  if (!detalle) throw new ErrorServicio('NO_ENCONTRADO', 'La incidencia no existe.');
+  const { incidencia: i, seguimientos } = detalle;
+  const viaje = i.viajeCodigo ? await obtenerViaje(i.viajeCodigo) : null;
+  const { operadorFicha: o, unidadFicha: u } = i;
+  const dia = aFechaInput(i.fecha ?? i.creadoEn);
+  const mayusculas = (v: string | null | undefined) => v?.trim().toUpperCase() || null;
+  // "2026-04-25" -> "25/04/2026"; si no se puede leer, el texto tal como está guardado.
+  const corta = (v: string | null | undefined) => aFechaInput(v).split('-').reverse().join('/') || v?.trim() || null;
+  const edad = mesesCumplidos(o?.fechaNacimiento, dia);
+  const antiguedad = mesesCumplidos(o?.fechaIngreso, dia);
+  const vigencia = aFechaInput(o?.vigenciaLicencia);
+  const remolque = (eco: string | null, r: IncidenciaCruzada['remolque1Ficha']): DatosEvento['remolque1'] => (r || eco ? {
+    eco: r?.eco ?? eco, placas: r?.placas ?? null, serie: r?.noSerie ?? null, color: null, marca: r?.marca ?? null,
+    tipo: r?.tipo ?? null, modelo: r?.modelo ?? null, motor: 'N/A', poliza: r?.polizas ?? null
+  } : null);
+  const remolque1 = remolque(i.remolque1, i.remolque1Ficha);
+  const remolque2 = remolque(i.remolque2, i.remolque2Ficha);
+
+  return {
+    folio: i.folio ?? 'Sin folio',
+    operador: {
+      noEmpleado: o?.noEmpleado ?? i.noEmpleado,
+      nombre: mayusculas(formatearNombreOperador(o?.nombre ?? i.operador)),
+      nacimiento: corta(o?.fechaNacimiento),
+      edad: edad === null ? null : String(Math.floor(edad / 12)),
+      licencia: o?.licenciaFederal ?? null,
+      vigencia: corta(o?.vigenciaLicencia),
+      licenciaVigente: vigencia && dia ? vigencia >= dia : null,
+      nss: o?.nss ?? null,
+      ingreso: corta(o?.fechaIngreso),
+      anios: antiguedad === null ? null : String(Math.floor(antiguedad / 12)),
+      meses: antiguedad === null ? null : String(antiguedad % 12)
+    },
+    tracto: u || i.unidad ? {
+      eco: u?.eco ?? i.unidad, placas: u?.placas ?? null, serie: u?.noSerie ?? null, color: null, marca: u?.marca ?? null,
+      tipo: 'N/A', modelo: u?.modelo ?? null, motor: u?.noMotor ?? null, poliza: u?.poliza ?? null
+    } : null,
+    remolque1,
+    remolque2,
+    fecha: fechaEvento(dia),
+    tipo: mayusculas(i.tipo),
+    origen: mayusculas(viaje?.origen),
+    destino: mayusculas(viaje?.destino),
+    configuracion: remolque1 || remolque2 ? [remolque1 && remolque2 ? 'Full' : 'Sencillo', (remolque1 ?? remolque2)?.tipo].filter(Boolean).join(' ') : null,
+    descripcion: mayusculas(i.comentarios),
+    acciones: seguimientos.toReversed().map((s) => mayusculas(separarEstado(s.siguientePaso).detalle)).filter(Boolean).join('\n') || null,
+    situacion: mayusculas(i.estadoOperativo ?? i.estadoVisual),
+    ubicacion: mayusculas(i.ubicacion),
+    coordenadas: i.coordenadas,
+    noSiniestro: i.noSiniestro,
+    ajustador: i.ajustador
+  };
+}
+
+/** "2026-12-03" -> "JUEVES 03 DE DICIEMBRE 2026". */
+function fechaEvento(dia: string): string | null {
+  if (!dia) return null;
+  const f = new Date(`${dia}T12:00:00Z`);
+  const parte = (o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat('es-MX', { ...o, timeZone: 'UTC' }).format(f);
+  return `${parte({ weekday: 'long' })} ${dia.slice(8)} de ${parte({ month: 'long' })} ${dia.slice(0, 4)}`.toUpperCase();
 }

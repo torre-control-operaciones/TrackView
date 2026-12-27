@@ -4,10 +4,11 @@ import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { crearClienteOperacion } from '@/lib/supabase/operacion';
 import {
-  CACHE, ErrorServicio, datosReporteIncidencia, datosReporteOperador, invalidarCache, listarSeguimientos, opcionesSeguimiento, requerirContexto, registrarSeguimiento,
+  CACHE, ErrorServicio, datosReporteEvento, datosReporteIncidencia, datosReporteOperador, invalidarCache, listarSeguimientos, opcionesSeguimiento, requerirContexto, registrarSeguimiento,
   type NuevoSeguimiento, type OpcionesSeguimiento
 } from '@/lib/services';
 import type { Seguimiento } from '@/lib/types/dominio';
+import type { DatosEvento } from '@/lib/reportes/excel-evento';
 import type { DatosExpediente, DatosReporte, PlantillaReporte } from '@/lib/reportes/plantillas';
 
 export type Resultado<T> = { ok: true; datos: T } | { ok: false; error: string };
@@ -77,6 +78,18 @@ export async function reporteIncidencia(
   }
   try {
     return { ok: true, datos: await datosReporteIncidencia(idIncidencia) };
+  } catch (e) {
+    return fallo(e);
+  }
+}
+
+/** Datos del formato de evento en Excel (Sodisa / Kimberly-Clark). */
+export async function reporteEvento(idIncidencia: string): Promise<Resultado<DatosEvento>> {
+  if (typeof idIncidencia !== 'string' || !UUID_O_ID.test(idIncidencia)) {
+    return { ok: false, error: 'Incidencia no válida.' };
+  }
+  try {
+    return { ok: true, datos: await datosReporteEvento(idIncidencia) };
   } catch (e) {
     return fallo(e);
   }
