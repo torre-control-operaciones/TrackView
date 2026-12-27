@@ -5,7 +5,7 @@
 import type { jsPDF } from 'jspdf';
 import { autoTable, type CellInput, type RowInput } from 'jspdf-autotable';
 import { AZUL, BLANCO, GRIS, LINEA, MARGEN, MARINO, SUAVE, crearDocumento, encabezado, finTabla, firmas, pies, valor } from './pdf-base';
-import { bloquesActivos, textoPdf, type CampoReporte, type DatosReporte, type PlantillaReporte } from './plantillas';
+import { bloquesTabla, filasCronologia, textoPdf, type CampoReporte, type DatosReporte, type PlantillaReporte } from './plantillas';
 
 export function crearPdfIncidencia(datos: DatosReporte, plantilla: PlantillaReporte): jsPDF {
   const { doc, ancho, alto, util, margen } = crearDocumento(`${plantilla.titulo} ${datos.folio}`, plantilla);
@@ -14,7 +14,7 @@ export function crearPdfIncidencia(datos: DatosReporte, plantilla: PlantillaRepo
   ]);
 
   /* ── Parte 1: información inicial ── */
-  for (const bloque of bloquesActivos(plantilla.campos)) {
+  for (const bloque of bloquesTabla(plantilla.campos)) {
     autoTable(doc, {
       startY: y, margin: margen, theme: 'grid', rowPageBreak: 'avoid',
       head: [[{ content: bloque.titulo.toUpperCase(), colSpan: 4 }]],
@@ -27,19 +27,20 @@ export function crearPdfIncidencia(datos: DatosReporte, plantilla: PlantillaRepo
   }
 
   /* ── Parte 2: cronología de seguimientos ── */
-  if (plantilla.mostrarSeguimientos) {
+  const cronologia = filasCronologia(datos, plantilla);
+  if (plantilla.mostrarSeguimientos || cronologia.length) {
     // El título no se queda solo al final de la página.
     if (y + 28 > alto - margen.bottom) { doc.addPage(); y = MARGEN; }
     doc.setFont('helvetica', 'bold').setFontSize(11.5).setTextColor(...MARINO);
     doc.text('Cronología de seguimientos', MARGEN, y + 5);
-    const n = datos.seguimientos.length;
+    const n = cronologia.length;
     doc.setFont('helvetica', 'normal').setFontSize(8.5).setTextColor(...GRIS);
     doc.text(`${n} ${n === 1 ? 'registro' : 'registros'}`, ancho - MARGEN, y + 5, { align: 'right' });
     autoTable(doc, {
       startY: y + 8, margin: margen, theme: 'striped', rowPageBreak: 'avoid',
       head: [['#', 'Fecha y hora', 'Estado', 'Coordinador / Usuario', 'Detalle de la actualización']],
       body: n
-        ? datos.seguimientos.map((s, i) => [i + 1, textoPdf(s.fecha), valor(s.estado), valor(s.usuario), valor(s.detalle)])
+        ? cronologia.map((s, i) => [i + 1, textoPdf(s.fecha), valor(s.estado), valor(s.usuario), valor(s.detalle)])
         : [[{ content: 'Sin seguimientos registrados.', colSpan: 5, styles: { halign: 'center', textColor: GRIS } }]],
       styles: { font: 'helvetica', fontSize: 8.5, cellPadding: 1.9, textColor: MARINO, lineColor: LINEA, lineWidth: 0.2 },
       headStyles: { fillColor: MARINO, textColor: BLANCO, fontStyle: 'bold' },
@@ -59,7 +60,7 @@ function filasDatos(campos: CampoReporte[], datos: DatosReporte): RowInput[] {
   const filas: CellInput[][] = [];
   const etiqueta = (c: CampoReporte): CellInput => ({ content: c.nombre, styles: { fillColor: SUAVE, textColor: GRIS, fontSize: 8.5 } });
   const dato = (c: CampoReporte, colSpan = 1): CellInput => ({
-    content: valor(datos.valores[c.clave]), colSpan, styles: { fontStyle: c.clave === 'comentarios' ? 'normal' : 'bold' }
+    content: valor(datos.valores[c.clave]), colSpan, styles: { fontStyle: 'bold' }
   });
   for (let i = 0; i < campos.length; i++) {
     const [a, b] = [campos[i], campos[i + 1]];

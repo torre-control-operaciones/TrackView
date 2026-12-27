@@ -159,6 +159,21 @@ export interface DatosReporte {
   seguimientos: FilaCronologia[];
 }
 
+/** Bloques que se imprimen como tabla: el comentario inicial va en la cronología. */
+export function bloquesTabla(campos: readonly ClaveCampo[]) {
+  return bloquesActivos(campos.filter((c) => c !== 'comentarios'));
+}
+
+/** Cronología del reporte: el comentario inicial (si la plantilla lo incluye) y después los seguimientos. */
+export function filasCronologia(datos: DatosReporte, p: Pick<DatosPlantilla, 'campos' | 'mostrarSeguimientos'>): FilaCronologia[] {
+  const detalle = p.campos.includes('comentarios') ? datos.valores.comentarios?.trim() : null;
+  return [
+    // Sin usuario: la incidencia no guarda el nombre de quien la capturó.
+    ...(detalle ? [{ fecha: datos.valores.fecha_hora ?? '—', estado: 'Comentario inicial', usuario: null, detalle }] : []),
+    ...(p.mostrarSeguimientos ? datos.seguimientos : [])
+  ];
+}
+
 /** SEGUIMIENTOS.siguiente_paso guarda el estado al inicio: "[Cerrada] texto". */
 export function separarEstado(paso: string | null): { estado: string | null; detalle: string | null } {
   const m = (paso ?? '').match(/^\s*\[([^\]]+)\]\s*([\s\S]*)$/);

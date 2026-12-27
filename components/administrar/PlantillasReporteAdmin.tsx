@@ -5,7 +5,7 @@ import { LoaderCircle, Pencil, Plus, Trash2 } from 'lucide-react';
 import { accionActivarPlantilla, accionEliminarPlantilla, accionGuardarPlantilla } from '@/app/(app)/administrar/acciones';
 import type { TipoIncidencia } from '@/lib/services/catalogos-reglas';
 import {
-  BLOQUES_OPERADOR, BLOQUES_REPORTE, PLANTILLA_ESTANDAR, PLANTILLA_OPERADOR, bloquesActivos, type AlcancePlantilla, type BloqueOperador, type ClaveCampo, type DatosPlantilla, type PlantillaReporte
+  BLOQUES_OPERADOR, BLOQUES_REPORTE, PLANTILLA_ESTANDAR, PLANTILLA_OPERADOR, bloquesActivos, bloquesTabla, type AlcancePlantilla, type BloqueOperador, type ClaveCampo, type DatosPlantilla, type PlantillaReporte
 } from '@/lib/reportes/plantillas';
 import {
   EncabezadoTarjeta, Etiqueta, Interruptor, MensajeError, Modal, Pildora, Tarjeta, Vacio, claseBotonFila, claseBotonPrimario,
@@ -273,6 +273,10 @@ const EJEMPLO_OPERADOR: Record<BloqueOperador, string> = {
 /** Hoja en miniatura con la misma estructura que lib/reportes/pdf-incidencia.ts y pdf-operador.ts. */
 function VistaPrevia({ d }: { d: DatosPlantilla }) {
   const operador = d.alcance === 'operador';
+  const cronologia = [
+    ...(d.campos.includes('comentarios') ? [[EJEMPLO.fecha_hora, 'Comentario inicial', '—', EJEMPLO.comentarios]] : []),
+    ...(d.mostrarSeguimientos ? [['8 dic, 03:40', 'En sitio', 'Coordinador', 'Primer contacto'], ['8 dic, 06:10', 'Cerrada', 'Coordinador', 'Cierre']] : [])
+  ];
   const referencia = operador ? 'OP-000' : 'INC-0000';
   return (
     <div className="flex min-h-[430px] flex-col overflow-hidden border border-borde bg-white text-[8px] leading-tight text-[#0F172A] shadow-md">
@@ -293,7 +297,7 @@ function VistaPrevia({ d }: { d: DatosPlantilla }) {
             <p className="px-1.5 py-1 text-tinta-suave">{EJEMPLO_OPERADOR[b.clave]}</p>
           </div>
         ))}
-        {bloquesActivos(d.campos).map((b) => (
+        {bloquesTabla(d.campos).map((b) => (
           <div key={b.titulo} className="border border-borde">
             <p className="bg-[#1E3A8A] px-1.5 py-0.5 font-bold uppercase text-white">{b.titulo}</p>
             <dl className="grid grid-cols-2 gap-x-2 gap-y-0.5 px-1.5 py-1">
@@ -305,7 +309,7 @@ function VistaPrevia({ d }: { d: DatosPlantilla }) {
             </dl>
           </div>
         ))}
-        {d.mostrarSeguimientos && (
+        {cronologia.length > 0 && (
           <div>
             <p className="mb-0.5 text-[9.5px] font-bold">Cronología de seguimientos</p>
             <table className="w-full border border-borde text-left">
@@ -313,8 +317,11 @@ function VistaPrevia({ d }: { d: DatosPlantilla }) {
                 <tr>{['#', 'Fecha y hora', 'Estado', 'Usuario', 'Detalle'].map((t) => <th key={t} className="px-1 py-0.5">{t}</th>)}</tr>
               </thead>
               <tbody>
-                <tr><td className="px-1 py-0.5">1</td><td className="px-1">8 dic, 03:40</td><td className="px-1">En sitio</td><td className="px-1">Coordinador</td><td className="px-1">Primer contacto</td></tr>
-                <tr className="bg-superficie-suave"><td className="px-1 py-0.5">2</td><td className="px-1">8 dic, 06:10</td><td className="px-1">Cerrada</td><td className="px-1">Coordinador</td><td className="px-1">Cierre</td></tr>
+                {cronologia.map((fila, i) => (
+                  <tr key={fila[1]} className={i % 2 ? 'bg-superficie-suave' : ''}>
+                    {[i + 1, ...fila].map((v, j) => <td key={j} className="px-1 py-0.5">{v}</td>)}
+                  </tr>
+                ))}
               </tbody>
             </table>
           </div>
