@@ -71,8 +71,9 @@ export {
   type UsuarioAdmin, type DatosUsuario, type DatosTipoIncidencia, type DatosEstadoIncidencia
 } from './admin.service';
 export {
-  listarPlantillasReporte, guardarPlantillaReporte, activarPlantillaReporte, eliminarPlantillaReporte, datosReporteIncidencia, datosReporteOperador, datosReporteEvento
+  listarPlantillasReporte, guardarPlantillaReporte, activarPlantillaReporte, eliminarPlantillaReporte, listarPlantillasSancion, datosReporteIncidencia, datosReporteOperador, datosReporteEvento
 } from './plantillas-reporte.service';
+export { registrarSancion } from './sanciones.service';
 export { obtenerFicha360 } from './ficha360.service';
 export { obtenerAlertas, obtenerTableroBitacoras, catalogosNuevaIncidencia } from './tablero-bitacoras.service';
 export { obtenerFichaUnidad, obtenerFichaRemolque } from './fichas-flota.service';

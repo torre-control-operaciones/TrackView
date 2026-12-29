@@ -4,8 +4,9 @@ import { crearAdminOperacion } from '@/lib/supabase/operacion';
 import { fechaHoraCompletaOperacion } from '@/lib/utils/formato';
 import { formatearNombreOperador } from '@/lib/utils/nombres';
 import {
-  normalizarBloques, normalizarCampos, plantillasAplicables, plantillasOperador, separarEstado,
-  type DatosExpediente, type DatosPlantilla, type DatosReporte, type PlantillaReporte
+  FIRMANTES_SANCION, PLANTILLA_ESTANDAR, PLANTILLA_OPERADOR, PLANTILLA_SANCION,
+  normalizarBloques, normalizarCampos, plantillasAplicables, plantillasOperador, plantillasSancion, separarEstado,
+  type DatosExpediente, type DatosPlantilla, type DatosReporte, type Firmantes, type PlantillaReporte
 } from '@/lib/reportes/plantillas';
 import type { DatosEvento } from '@/lib/reportes/excel-evento';
 import { compararIncidenciasRecientes, mesesCumplidos } from '@/lib/utils/fechas';
@@ -23,7 +24,7 @@ import { obtenerFicha360 } from './ficha360.service';
 import { obtenerIncidencia } from './incidencias.service';
 import { obtenerViaje } from './viajes.service';
 
-/** Plantillas de los reportes PDF por incidencia y por operador (supabase/plantillas_reporte.sql). */
+/** Plantillas de los reportes PDF por incidencia, por operador y de sanción laboral (supabase/plantillas_reporte.sql). */
 
 const MENSAJE_SQL = 'Falta ejecutar supabase/plantillas_reporte.sql en la base de Operación.';
 
@@ -36,18 +37,25 @@ function faltaAlcance(e: { code?: string } | null): boolean {
   return e?.code === 'PGRST204' || e?.code === '42703';
 }
 
+function aFirmantes(v: unknown): Firmantes {
+  const guardados = (v ?? {}) as Record<string, unknown>;
+  return Object.fromEntries(FIRMANTES_SANCION.map(({ clave }) => [clave, texto(guardados[clave]) ?? ''])) as Firmantes;
+}
+
 function aPlantilla(f: Record<string, unknown>): PlantillaReporte {
-  const operador = f.alcance === 'operador';
+  const base = [PLANTILLA_OPERADOR, PLANTILLA_SANCION].find((p) => p.alcance === f.alcance) ?? PLANTILLA_ESTANDAR;
+  const { alcance } = base;
   return {
     id: String(f.id),
-    alcance: operador ? 'operador' : 'incidencia',
+    alcance,
     nombre: texto(f.nombre) ?? 'Sin nombre',
     tipoCodigo: texto(f.tipo_incidencia_codigo),
-    titulo: texto(f.encabezado_titulo) ?? (operador ? 'Expediente del operador' : 'Reporte de incidencia'),
+    titulo: texto(f.encabezado_titulo) ?? base.titulo,
     subtitulo: texto(f.subtitulo_empresa) ?? '',
-    campos: operador ? [] : normalizarCampos(f.campos_iniciales),
-    bloques: operador ? normalizarBloques(f.campos_iniciales) : [],
-    mostrarSeguimientos: !operador && f.mostrar_seguimientos !== false,
+    campos: alcance === 'incidencia' ? normalizarCampos(f.campos_iniciales) : [],
+    bloques: alcance === 'operador' ? normalizarBloques(f.campos_iniciales) : [],
+    firmantes: aFirmantes(f.firmantes),
+    mostrarSeguimientos: alcance === 'incidencia' && f.mostrar_seguimientos !== false,
     textoPie: texto(f.texto_pie) ?? '',
     incluirFirma: f.incluir_firma === true,
     activa: f.activa === true
@@ -65,24 +73,30 @@ export async function listarPlantillasReporte(): Promise<PlantillaReporte[] | nu
 async function validar(d: DatosPlantilla) {
   const opcional = (v: unknown, nombre: string, max: number) => limpiar(v ?? '', nombre, 0, max) || null;
   const operador = d?.alcance === 'operador';
-  const tipo = !operador && d?.tipoCodigo ? await buscarTipoIncidencia(String(d.tipoCodigo)) : null;
-  if (!operador && d?.tipoCodigo && !tipo) throw new ErrorServicio('DATOS_INVALIDOS', 'El tipo de incidencia ya no existe. Elige otro.');
-  const campos = operador ? normalizarBloques(d?.bloques) : normalizarCampos(d?.campos);
+  const sancion = d?.alcance === 'sancion';
+  const incidencia = !operador && !sancion;
+  const tipo = incidencia && d?.tipoCodigo ? await buscarTipoIncidencia(String(d.tipoCodigo)) : null;
+  if (incidencia && d?.tipoCodigo && !tipo) throw new ErrorServicio('DATOS_INVALIDOS', 'El tipo de incidencia ya no existe. Elige otro.');
+  const campos = operador ? normalizarBloques(d?.bloques) : incidencia ? normalizarCampos(d?.campos) : [];
   if (operador && !campos.length) throw new ErrorServicio('DATOS_INVALIDOS', 'Elige al menos un bloque del expediente.');
-  if (!operador && !campos.length && d?.mostrarSeguimientos !== true) {
+  if (incidencia && !campos.length && d?.mostrarSeguimientos !== true) {
     throw new ErrorServicio('DATOS_INVALIDOS', 'Elige al menos un campo o incluye la cronología de seguimientos.');
   }
   return {
-    // Solo se envía en las de operador: las de incidencia se guardan aunque falte la columna.
+    // Solo se envían donde aplican: las demás se guardan aunque falten las columnas.
     ...(operador ? { alcance: 'operador' } : {}),
+    ...(sancion ? {
+      alcance: 'sancion',
+      firmantes: Object.fromEntries(FIRMANTES_SANCION.map((f) => [f.clave, opcional(d.firmantes?.[f.clave], f.puesto, 60) ?? '']))
+    } : {}),
     nombre: limpiar(d?.nombre, 'Nombre', 2, 80),
     tipo_incidencia_codigo: tipo?.codigo ?? null,
     encabezado_titulo: limpiar(d?.titulo, 'Título del documento', 2, 90),
     subtitulo_empresa: opcional(d?.subtitulo, 'Subtítulo', 120),
     campos_iniciales: campos,
-    mostrar_seguimientos: !operador && d?.mostrarSeguimientos === true,
+    mostrar_seguimientos: incidencia && d?.mostrarSeguimientos === true,
     texto_pie: opcional(d?.textoPie, 'Texto de pie de página', 300),
-    incluir_firma: d?.incluirFirma === true,
+    incluir_firma: sancion || d?.incluirFirma === true,
     activa: d?.activa === true
   };
 }
@@ -131,6 +145,11 @@ async function plantillasActivas(): Promise<PlantillaReporte[]> {
   const { op } = await requerirContexto();
   const r = await op.from(TABLAS.plantillasReporte).select('*').eq('activa', true).order('nombre');
   return faltaTabla(r.error) ? [] : (verificar(r, 'Leer plantillas de reporte') as Record<string, unknown>[]).map(aPlantilla);
+}
+
+/** Plantillas de sanción laboral que se pueden usar. */
+export async function listarPlantillasSancion(): Promise<PlantillaReporte[]> {
+  return plantillasSancion(await plantillasActivas());
 }
 
 const equipo = (i: IncidenciaCruzada) => ({

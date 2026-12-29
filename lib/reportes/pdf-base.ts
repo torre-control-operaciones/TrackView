@@ -79,7 +79,7 @@ export function firmas(doc: jsPDF, y: number, margenInf: number, textos: string[
   textos.forEach((t, i) => {
     const x = MARGEN + ((ancho - MARGEN * 2) / textos.length) * (i + 0.5);
     doc.setDrawColor(...MARINO).setLineWidth(0.3).line(x - 38, linea, x + 38, linea);
-    doc.setFont('helvetica', 'normal').setFontSize(9).setTextColor(...GRIS).text(t, x, linea + 5, { align: 'center' });
+    doc.setFont('helvetica', 'normal').setFontSize(9).setTextColor(...GRIS).text(t, x, linea + 5, { align: 'center', maxWidth: 84 });
   });
 }
 

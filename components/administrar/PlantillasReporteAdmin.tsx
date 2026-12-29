@@ -5,7 +5,7 @@ import { LoaderCircle, Pencil, Plus, Trash2 } from 'lucide-react';
 import { accionActivarPlantilla, accionEliminarPlantilla, accionGuardarPlantilla } from '@/app/(app)/administrar/acciones';
 import type { TipoIncidencia } from '@/lib/services/catalogos-reglas';
 import {
-  BLOQUES_OPERADOR, BLOQUES_REPORTE, PLANTILLA_ESTANDAR, PLANTILLA_OPERADOR, bloquesActivos, bloquesTabla, type AlcancePlantilla, type BloqueOperador, type ClaveCampo, type DatosPlantilla, type PlantillaReporte
+  BLOQUES_OPERADOR, BLOQUES_REPORTE, FIRMANTES_SANCION, PLANTILLA_ESTANDAR, PLANTILLA_OPERADOR, PLANTILLA_SANCION, bloquesActivos, bloquesTabla, type AlcancePlantilla, type BloqueOperador, type ClaveCampo, type DatosPlantilla, type PlantillaReporte
 } from '@/lib/reportes/plantillas';
 import {
   EncabezadoTarjeta, Etiqueta, Interruptor, MensajeError, Modal, Pildora, Tarjeta, Vacio, claseBotonFila, claseBotonPrimario,
@@ -14,9 +14,10 @@ import {
 
 const TODOS_LOS_TIPOS = 'Todos los tipos de incidencia (Por defecto)';
 const bloquesOperador = (claves: BloqueOperador[]) => BLOQUES_OPERADOR.filter((b) => claves.includes(b.clave));
+const BASES: Record<AlcancePlantilla, PlantillaReporte> = { incidencia: PLANTILLA_ESTANDAR, operador: PLANTILLA_OPERADOR, sancion: PLANTILLA_SANCION };
 const claseCasilla = 'size-4 shrink-0 accent-[var(--color-marca-500)]';
 
-/** Pestaña "Plantillas de reporte": diseño de los PDF de incidencia y del expediente del operador. */
+/** Pestaña "Plantillas de reporte": diseño de los PDF de incidencia, del expediente del operador y de la sanción laboral. */
 export function PlantillasReporteAdmin({ plantillas, tipos }: { plantillas: PlantillaReporte[] | null; tipos: TipoIncidencia[] }) {
   const [editando, setEditando] = useState<PlantillaReporte | 'nueva' | null>(null);
   const { error, pendiente, ejecutar } = useAccionAdmin();
@@ -64,15 +65,16 @@ export function PlantillasReporteAdmin({ plantillas, tipos }: { plantillas: Plan
                     <p className="text-[13px] text-tinta-suave">{p.titulo}</p>
                   </td>
                   <td className={claseTd}>
-                    {p.alcance === 'operador'
-                      ? <Pildora tono="exito">Operador</Pildora>
+                    {p.alcance !== 'incidencia'
+                      ? <Pildora tono={p.alcance === 'operador' ? 'exito' : 'critico'}>{p.alcance === 'operador' ? 'Operador' : 'Sanción laboral'}</Pildora>
                       : <Pildora tono={p.tipoCodigo ? 'marca' : 'neutro'}>{p.tipoCodigo ? nombreTipo(p.tipoCodigo) : 'Todos (por defecto)'}</Pildora>}
                   </td>
                   <td className={`${claseTd} text-[13.5px] text-tinta-suave`}>
                     {[
                       ...bloquesActivos(p.campos).map((b) => b.titulo),
                       ...bloquesOperador(p.bloques).map((b) => b.titulo),
-                      p.mostrarSeguimientos && 'Seguimientos', p.incluirFirma && 'Firma'
+                      p.alcance === 'sancion' && 'Datos de la sanción · Nota',
+                      p.mostrarSeguimientos && 'Seguimientos', p.incluirFirma && (p.alcance === 'sancion' ? 'Firmas' : 'Firma')
                     ].filter(Boolean).join(' · ')}
                   </td>
                   <td className={claseTd}>
@@ -101,9 +103,9 @@ export function PlantillasReporteAdmin({ plantillas, tipos }: { plantillas: Plan
         </div>
       )}
       <p className="border-t border-borde px-5 py-3 text-[12.5px] text-tinta-suave">
-        Si hay varias plantillas activas para la misma incidencia o para operadores, al generar el PDF se elige cuál usar. Si ninguna aplica, se usa la estándar.
-        {plantillas && !plantillas.some((p) => p.alcance === 'operador') && (
-          <> No hay plantillas de operador guardadas; para precargarla, ejecuta supabase/plantillas_reporte.sql en la base de Operación.</>
+        Si hay varias plantillas activas para la misma incidencia, para operadores o para sanciones, al generar el PDF se elige cuál usar. Si ninguna aplica, se usa la estándar.
+        {plantillas && (['operador', 'sancion'] as const).some((a) => !plantillas.some((p) => p.alcance === a)) && (
+          <> Falta guardar la plantilla de operador o la de sanción laboral; para precargarlas, ejecuta supabase/plantillas_reporte.sql en la base de Operación.</>
         )}
       </p>
       <Modal
@@ -128,9 +130,10 @@ function FormularioPlantilla({ plantilla, tipos, onCerrar }: {
     return datos;
   });
   const operador = d.alcance === 'operador';
+  const sancion = d.alcance === 'sancion';
   /** Al crear, cambiar el documento parte de su plantilla estándar y conserva el nombre escrito. */
   function cambiarAlcance(alcance: AlcancePlantilla) {
-    const { id: _, ...datos } = alcance === 'operador' ? PLANTILLA_OPERADOR : PLANTILLA_ESTANDAR;
+    const { id: _, ...datos } = BASES[alcance];
     setD((v) => ({ ...datos, nombre: v.nombre }));
   }
   const cambiar = (c: Partial<DatosPlantilla>) => setD((v) => ({ ...v, ...c }));
@@ -166,9 +169,10 @@ function FormularioPlantilla({ plantilla, tipos, onCerrar }: {
             <select id={`${ids}-alcance`} value={d.alcance} disabled={!!plantilla} onChange={(e) => cambiarAlcance(e.target.value as AlcancePlantilla)} className={claseCampo}>
               <option value="incidencia">Reporte de incidencia</option>
               <option value="operador">Expediente de operador</option>
+              <option value="sancion">Sanción laboral</option>
             </select>
           </div>
-          {!operador && <div>
+          {d.alcance === 'incidencia' && <div>
             <Etiqueta htmlFor={`${ids}-tipo`} requerido>Aplica a</Etiqueta>
             <select id={`${ids}-tipo`} value={d.tipoCodigo ?? ''} onChange={(e) => cambiar({ tipoCodigo: e.target.value || null })} className={claseCampo}>
               <option value="">{TODOS_LOS_TIPOS}</option>
@@ -176,10 +180,24 @@ function FormularioPlantilla({ plantilla, tipos, onCerrar }: {
               {tipos.map((t) => <option key={t.codigo} value={t.codigo}>{t.descripcion}</option>)}
             </select>
           </div>}
-          {texto('titulo', 'Título del documento', 90, true, operador ? PLANTILLA_OPERADOR.titulo : PLANTILLA_ESTANDAR.titulo)}
+          {texto('titulo', 'Título del documento', 90, true, BASES[d.alcance].titulo)}
           {texto('subtitulo', 'Subtítulo / empresa', 120, false, 'Opcional')}
 
-          <fieldset>
+          {sancion ? <fieldset>
+            <legend className="mb-1.5 text-sm font-semibold">Personas que firman</legend>
+            <div className="grid gap-3 rounded-lg border border-borde bg-superficie-suave p-3 sm:grid-cols-2">
+              {FIRMANTES_SANCION.map((f) => (
+                <div key={f.clave}>
+                  <Etiqueta htmlFor={`${ids}-${f.clave}`}>{f.puesto}</Etiqueta>
+                  <input id={`${ids}-${f.clave}`} maxLength={60} value={d.firmantes[f.clave]} placeholder="Nombre completo"
+                    onChange={(e) => cambiar({ firmantes: { ...d.firmantes, [f.clave]: e.target.value } })} className={claseCampo} />
+                </div>
+              ))}
+            </div>
+            <p className="mt-1.5 text-[12.5px] text-tinta-suave">
+              El nombre del trabajador se toma del operador. El jefe inmediato también aparece como “Nombre del jefe”.
+            </p>
+          </fieldset> : <fieldset>
             <legend className="mb-1.5 text-sm font-semibold">{operador ? 'Bloques a incluir' : 'Información inicial'}</legend>
             <div className="grid gap-2 sm:grid-cols-2">
               {operador ? BLOQUES_OPERADOR.map((b) => (
@@ -221,16 +239,16 @@ function FormularioPlantilla({ plantilla, tipos, onCerrar }: {
                 );
               })}
             </div>
-          </fieldset>
+          </fieldset>}
 
           <div>
-            <Etiqueta htmlFor={`${ids}-pie`}>Texto de pie de página</Etiqueta>
+            <Etiqueta htmlFor={`${ids}-pie`}>{sancion ? 'Nota al final del documento' : 'Texto de pie de página'}</Etiqueta>
             <textarea id={`${ids}-pie`} rows={2} maxLength={300} value={d.textoPie} placeholder="Opcional"
               onChange={(e) => cambiar({ textoPie: e.target.value })} className={`${claseCampo} h-auto py-2`} />
           </div>
           <div className="grid gap-2">
-            {!operador && opcion('mostrarSeguimientos', 'Incluir la cronología de seguimientos')}
-            {opcion('incluirFirma', operador ? 'Incluir espacio para firma del operador y del coordinador' : 'Incluir espacio para firma al final')}
+            {d.alcance === 'incidencia' && opcion('mostrarSeguimientos', 'Incluir la cronología de seguimientos')}
+            {!sancion && opcion('incluirFirma', operador ? 'Incluir espacio para firma del operador y del coordinador' : 'Incluir espacio para firma al final')}
             {opcion('activa', 'Plantilla activa')}
           </div>
         </div>
@@ -270,9 +288,16 @@ const EJEMPLO_OPERADOR: Record<BloqueOperador, string> = {
   incidencias: 'Folio · Tipo · Fecha y hora · Tracto / Remolques · Ubicación · Prioridad · Estado · No. Siniestro / Costo'
 };
 
-/** Hoja en miniatura con la misma estructura que lib/reportes/pdf-incidencia.ts y pdf-operador.ts. */
+const EJEMPLO_SANCION = [
+  ['Nombre', 'NOMBRE DEL OPERADOR'], ['Unidad asignada', '000'], ['Número de empleado', '00000'], ['Fecha de ingreso', '22/08/2021'],
+  ['Puesto', 'Operador Tractocamión Full'], ['Departamento', 'Transportación'], ['Fecha de evaluación', 'Agosto 06 2026'],
+  ['Fecha de inicio', 'Agosto 06 2026'], ['Fecha de término', 'Agosto 09 2026'], ['Número de días', 'Tres'], ['Motivo', 'Motivo de la sanción']
+];
+
+/** Hoja en miniatura con la misma estructura que lib/reportes/pdf-incidencia.ts, pdf-operador.ts y pdf-sancion.ts. */
 function VistaPrevia({ d }: { d: DatosPlantilla }) {
   const operador = d.alcance === 'operador';
+  const sancion = d.alcance === 'sancion';
   const cronologia = [
     ...(d.campos.includes('comentarios') ? [[EJEMPLO.fecha_hora, 'Comentario inicial', '—', EJEMPLO.comentarios]] : []),
     ...(d.mostrarSeguimientos ? [['8 dic, 03:40', 'En sitio', 'Coordinador', 'Primer contacto'], ['8 dic, 06:10', 'Cerrada', 'Coordinador', 'Cierre']] : [])
@@ -285,12 +310,25 @@ function VistaPrevia({ d }: { d: DatosPlantilla }) {
           <p className="break-words text-[13px] font-bold">{d.titulo || 'Título del documento'}</p>
           {d.subtitulo && <p className="mt-0.5 break-words text-[#BFCDEB]">{d.subtitulo}</p>}
         </div>
-        <p className="shrink-0 rounded bg-white px-2 py-1 text-center text-[11px] font-bold text-[#1E3A8A]">
+        {sancion ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src="/reportes/sodisa.png" alt="Sodisa" width={64} height={20} className="shrink-0 rounded bg-white p-0.5" />
+        ) : <p className="shrink-0 rounded bg-white px-2 py-1 text-center text-[11px] font-bold text-[#1E3A8A]">
           <span className="block text-[6px] font-normal text-tinta-suave">{operador ? 'NO. DE EMPLEADO' : 'FOLIO'}</span>{referencia}
-        </p>
+        </p>}
       </div>
-      <div className="flex justify-between bg-[#1E3A8A] px-3 py-1 text-white"><b>{operador ? 'NOMBRE DEL OPERADOR' : 'Estado actual: Cerrada'}</b><span>Emitido: 8 dic 2026, 12:00</span></div>
+      <div className="flex justify-between bg-[#1E3A8A] px-3 py-1 text-white"><b>{d.alcance !== 'incidencia' ? 'NOMBRE DEL OPERADOR' : 'Estado actual: Cerrada'}</b><span>Emitido: 8 dic 2026, 12:00</span></div>
       <div className="grid gap-1.5 px-3 py-2">
+        {sancion && (
+          <div className="border border-borde">
+            <p className="bg-[#1E3A8A] px-1.5 py-0.5 font-bold uppercase text-white">Datos de la sanción</p>
+            <dl className="grid gap-y-0.5 px-1.5 py-1">
+              {[...EJEMPLO_SANCION, ['Nombre del jefe', d.firmantes.jefe || '—']].map(([nombre, v]) => (
+                <div key={nombre} className="grid grid-cols-[90px_1fr]"><dt className="text-tinta-suave">{nombre}</dt><dd className="font-semibold">{v}</dd></div>
+              ))}
+            </dl>
+          </div>
+        )}
         {bloquesOperador(d.bloques).map((b) => (
           <div key={b.clave} className="border border-borde">
             <p className="bg-[#1E3A8A] px-1.5 py-0.5 font-bold uppercase text-white">{b.titulo}</p>
@@ -327,7 +365,17 @@ function VistaPrevia({ d }: { d: DatosPlantilla }) {
           </div>
         )}
       </div>
-      {d.incluirFirma && (
+      {sancion && (
+        <>
+          <div className="mb-2 flex flex-wrap justify-around gap-x-3 px-3 text-center text-tinta-suave">
+            {[['NOMBRE DEL OPERADOR', 'Trabajador'], ...FIRMANTES_SANCION.map((f) => [d.firmantes[f.clave], f.puesto])].map(([nombre, puesto]) => (
+              <p key={puesto} className="mt-5 w-32 border-t border-[#0F172A] pt-0.5">{nombre && <span className="block break-words">{nombre}</span>}{puesto}</p>
+            ))}
+          </div>
+          {d.textoPie && <p className="break-words px-3 pb-2">Nota: {d.textoPie}</p>}
+        </>
+      )}
+      {!sancion && d.incluirFirma && (
         <div className="mb-2 mt-6 flex justify-around gap-3 px-3 text-center text-tinta-suave">
           {(operador ? ['Nombre y firma del operador', 'Nombre y firma del coordinador'] : ['Nombre y firma']).map((t) => (
             <p key={t} className="w-32 border-t border-[#0F172A] pt-0.5">{t}</p>
@@ -335,7 +383,7 @@ function VistaPrevia({ d }: { d: DatosPlantilla }) {
         </div>
       )}
       <div className="mt-auto flex justify-between gap-2 border-t border-borde px-3 py-1.5 text-[6.5px] text-tinta-suave">
-        <span className="min-w-0 break-words">{d.textoPie}</span><span className="shrink-0">{referencia}{operador && ' · Documento generado por TrackView'} · Página 1 de 1</span>
+        <span className="min-w-0 break-words">{!sancion && d.textoPie}</span><span className="shrink-0">{referencia}{d.alcance !== 'incidencia' && ' · Documento generado por TrackView'} · Página 1 de 1</span>
       </div>
     </div>
   );
