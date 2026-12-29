@@ -20,9 +20,9 @@ export const MODULOS_APP: readonly Modulo[] = [
   { clave: 'centro-control', nombre: 'Centro de control', ruta: '/centro-control' },
   { clave: 'entrega-turno', nombre: 'Entrega de turno', ruta: '/entrega-turno' },
   { clave: 'bitacoras', nombre: 'Bitácoras', ruta: '/bitacoras' },
-  { clave: 'incidencias', nombre: 'Incidencias', ruta: '/incidencias' },
   { clave: 'unidades', nombre: 'Unidades', ruta: '/unidades' },
   { clave: 'analisis', nombre: 'Análisis', ruta: '/analisis' },
+  { clave: 'incidencias', nombre: 'Incidencias', ruta: '/incidencias' },
   { clave: CLAVE_ADMINISTRAR, nombre: 'Administrar', ruta: '/administrar' }
 ] as const;
 
