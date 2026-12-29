@@ -90,7 +90,7 @@ const ETIQUETAS: Record<string, string> = {
   'OPERADOR': 'operador', 'NO. EMPLEADO': 'número de empleado', 'FECHA': 'fecha', 'HORA': 'hora',
   'INCIDENCIA': 'tipo de incidencia', 'UNIDAD': 'unidad', 'REMOLQUE 1': 'remolque 1', 'REMOLQUE 2': 'remolque 2',
   'UBICACION': 'ubicación', 'COORDENADAS': 'coordenadas', '¿OP CONTESTO?': '¿el operador contestó?',
-  'REPORTA': 'quién reporta', 'COMENTARIOS': 'comentarios', 'NO. DE SINIESTRO': 'número de siniestro',
+  'REPORTA': 'quién reporta', reporta_nombre: 'nombre de quien reporta', cerrada_en: 'fecha de cierre', 'COMENTARIOS': 'comentarios', 'NO. DE SINIESTRO': 'número de siniestro',
   'AJUSTADOR': 'ajustador', 'RESPONSABILIDAD': 'responsabilidad', 'GENERO COSTO': '¿generó costo?',
   estatus: 'estatus', area_escalamiento: 'área de escalamiento', prioridad: 'prioridad',
   viaje_codigo: 'viaje', proximo_seguimiento: 'hora límite de seguimiento', estado_operativo: 'estado',

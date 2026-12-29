@@ -121,6 +121,10 @@ export interface Incidencia {
   atendidaAreaEn?: string | null;
   /** INCIDENCIAS.resuelta_area_en: el área la resolvió (o se cerró). */
   resueltaAreaEn?: string | null;
+  /** INCIDENCIAS.reporta_nombre: nombre de la sesión que registró la incidencia; null en las anteriores a la columna. */
+  reportaNombre?: string | null;
+  /** INCIDENCIAS.cerrada_en: lo escribe la base al cerrar; null en cierres anteriores a la columna. */
+  cerradaEn?: string | null;
   /** Metas del área vigentes al asignarla; undefined = falta supabase/tiempos_area.sql. */
   metaRespuestaAreaMin?: number | null;
   metaResolucionAreaMin?: number | null;

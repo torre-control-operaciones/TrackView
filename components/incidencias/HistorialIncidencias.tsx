@@ -185,6 +185,7 @@ export function HistorialIncidencias({ incidencias, pestanas }: { incidencias: I
           {texto('origen', 'Origen')}
           {texto('destino', 'Destino')}
           {lista('reporta', 'Reportado por')}
+          {texto('reportaNombre', 'Nombre de quien reporta')}
           {lista('estado', 'Estado')}
         </div>
         {error && <p role="alert" className="mt-3 rounded-lg bg-critico-fondo px-3 py-2 text-sm text-critico-texto">{error}</p>}

@@ -21,9 +21,13 @@ import { esSinSeguimiento, minutosDeSituacion, tipoConSituacion } from './catalo
 import { accionesArea, mismaArea, textoDuracion, tiemposArea } from './transferencia-reglas';
 import { faltantesCierreAseguradora } from '@/components/centro-control/tipos';
 
-/** Columna aún no creada (falta ejecutar supabase/reglas_transferencia.sql). */
-function faltaColumnaTransferencia(e: { code?: string; message?: string } | null): boolean {
-  return !!e && (e.code === 'PGRST204' || e.code === '42703') && /transferida_en|atendida_area_en/.test(e.message ?? '');
+/** Columnas sin las que el alta se guarda de todos modos, y el script que las crea. */
+const COLUMNAS_OPCIONALES_ALTA = { transferida_en: 'reglas_transferencia.sql', reporta_nombre: 'reporta_nombre_y_cierre.sql' } as const;
+
+/** Columna opcional que la base todavía no tiene (falta ejecutar su script). */
+function columnaFaltante(e: { code?: string; message?: string } | null) {
+  if (e?.code !== 'PGRST204' && e?.code !== '42703') return undefined;
+  return (Object.keys(COLUMNAS_OPCIONALES_ALTA) as (keyof typeof COLUMNAS_OPCIONALES_ALTA)[]).find((c) => e.message?.includes(c));
 }
 
 const claveTipo = (v: unknown) =>
@@ -114,8 +118,10 @@ const SELECT_LISTA_COMPLETA = `${SELECT_LISTA_ESTADO},transferida_en,atendida_ar
 const SELECT_LISTA_SITUACION = `${SELECT_LISTA_COMPLETA},situacion`;
 /** Con resolución y metas aplicadas (supabase/tiempos_area.sql). */
 const SELECT_LISTA_TIEMPOS = `${SELECT_LISTA_SITUACION},resuelta_area_en,meta_respuesta_aplicada_min,meta_resolucion_aplicada_min`;
-type NivelSelect = 'tiempos' | 'situacion' | 'completa' | 'estado' | 'base';
-const SELECTS: Record<NivelSelect, string> = { tiempos: SELECT_LISTA_TIEMPOS, situacion: SELECT_LISTA_SITUACION, completa: SELECT_LISTA_COMPLETA, estado: SELECT_LISTA_ESTADO, base: SELECT_LISTA };
+/** Con nombre de quien reporta y fecha de cierre (supabase/reporta_nombre_y_cierre.sql). */
+const SELECT_LISTA_CIERRE = `${SELECT_LISTA_TIEMPOS},reporta_nombre,cerrada_en`;
+type NivelSelect = 'cierre' | 'tiempos' | 'situacion' | 'completa' | 'estado' | 'base';
+const SELECTS: Record<NivelSelect, string> = { cierre: SELECT_LISTA_CIERRE, tiempos: SELECT_LISTA_TIEMPOS, situacion: SELECT_LISTA_SITUACION, completa: SELECT_LISTA_COMPLETA, estado: SELECT_LISTA_ESTADO, base: SELECT_LISTA };
 
 /**
  * Consulta base con filtros que PostgREST puede resolver en la base.
@@ -164,11 +170,12 @@ async function leerIncidencias(filtros: FiltrosIncidencias): Promise<IncidenciaC
     if ((e as { detalle?: { code?: string } })?.detalle?.code !== '42703') throw e;
     return leer(nivel);
   };
+  // reporta_nombre y cerrada_en: supabase/reporta_nombre_y_cierre.sql;
   // resuelta_area_en y metas aplicadas: supabase/tiempos_area.sql;
   // situacion: supabase/situaciones_incidencia.sql;
   // transferida_en / atendida_area_en: supabase/reglas_transferencia.sql;
   // estado_operativo: supabase/administrar_y_reglas_tiempo.sql.
-  const filas = await leer('tiempos').catch(sinColumna('situacion')).catch(sinColumna('completa')).catch(sinColumna('estado')).catch(sinColumna('base'));
+  const filas = await leer('cierre').catch(sinColumna('tiempos')).catch(sinColumna('situacion')).catch(sinColumna('completa')).catch(sinColumna('estado')).catch(sinColumna('base'));
 
   let lista = await cruzarIncidencias(filas.map(aIncidencia));
   // Estatus normalizado (incluye estado operativo "Cerrada" y mayúsculas/minúsculas).
@@ -276,12 +283,13 @@ export async function crearIncidencia(
     // Hora límite automática: no se captura a mano.
     proximoSeguimiento: estatus === 'abierta' ? await calcularProximoSeguimiento(datos.tipo, datos.situacion) : null
   });
+  // Siempre la persona de la sesión: no se captura ni se acepta desde el formulario.
+  fila.reporta_nombre = ctx.sesion.nombre;
 
   let alta = await ctx.op.from(TABLAS.incidencias).insert(fila).select('*').single();
-  if (faltaColumnaTransferencia(alta.error)) {
-    // Sin supabase/reglas_transferencia.sql: se asigna el área, sin cronómetro.
-    console.error('[incidencias] Falta ejecutar supabase/reglas_transferencia.sql: se registra sin transferida_en.');
-    delete (fila as Record<string, unknown>).transferida_en;
+  for (let falta = columnaFaltante(alta.error); falta && falta in fila; falta = columnaFaltante(alta.error)) {
+    console.error(`[incidencias] Falta ejecutar supabase/${COLUMNAS_OPCIONALES_ALTA[falta]}: se registra sin ${falta}.`);
+    delete fila[falta];
     alta = await ctx.op.from(TABLAS.incidencias).insert(fila).select('*').single();
   }
   const creada = verificar(alta, 'Registrar incidencia') as FilaIncidencia;

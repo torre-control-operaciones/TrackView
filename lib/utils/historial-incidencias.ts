@@ -35,10 +35,13 @@ export interface IncidenciaHistorial {
   urlMapa: string | null;
   origen: string | null;
   destino: string | null;
+  /** Área o función que reporta (catálogo) y nombre de la sesión que la registró. */
   reporta: string | null;
+  reportaNombre: string | null;
   comentarios: string | null;
   estado: EstadoHistorial;
   soloRegistro: boolean;
+  cerradaEn: string | null;
   /** Solo en la ficha. */
   operador: string | null;
   creadoEn: string | null;
@@ -83,11 +86,13 @@ export function filaHistorial(i: IncidenciaCruzada, viaje: Viaje | null): Incide
     origen: viaje?.origen ?? null,
     destino: viaje?.destino ?? null,
     reporta: i.reporta,
+    reportaNombre: i.reportaNombre ?? null,
     comentarios: i.comentarios,
     estado: i.estatus === 'cerrada' ? 'Cerrada' : i.estatus === 'cancelada' ? 'Cancelada'
       // En proceso / Resuelta (avance del área) también son seguimiento, aunque no haya notas.
       : i.ultimoSeguimientoFecha || i.estadoVisual !== 'Por atender' ? 'En seguimiento' : 'Abierta',
     soloRegistro: i.soloRegistro ?? false,
+    cerradaEn: i.cerradaEn ?? null,
     operador: i.operadorFicha?.nombre ?? i.operador,
     creadoEn: i.creadoEn,
     viajeCodigo: i.viajeCodigo,
@@ -117,14 +122,14 @@ export const COLUMNAS_HISTORIAL = [
   { clave: 'coordenadas', titulo: 'Coordenadas', valor: (i) => i.coordenadas },
   { clave: 'origen', titulo: 'Origen', valor: (i) => i.origen },
   { clave: 'destino', titulo: 'Destino', valor: (i) => i.destino },
-  { clave: 'reporta', titulo: 'Reportado por', valor: (i) => i.reporta },
+  { clave: 'reporta', titulo: 'Reportado por', valor: (i) => [i.reporta, i.reportaNombre].filter(Boolean).join(' · ') || null },
   { clave: 'comentarios', titulo: 'Comentarios', valor: (i) => i.comentarios }
 ] as const satisfies readonly { clave: string; titulo: string; valor: (i: IncidenciaHistorial) => string | null }[];
 export type ColumnaHistorial = (typeof COLUMNAS_HISTORIAL)[number]['clave'];
 
 export const FILTROS_VACIOS = {
   busqueda: '', desde: '', hasta: '', folio: '', tipo: '', tracto: '', remolque: '',
-  ubicacion: '', origen: '', destino: '', reporta: '', estado: ''
+  ubicacion: '', origen: '', destino: '', reporta: '', reportaNombre: '', estado: ''
 };
 export type FiltrosHistorial = typeof FILTROS_VACIOS;
 
@@ -137,7 +142,8 @@ export function filtrarHistorial(lista: IncidenciaHistorial[], f: FiltrosHistori
     [f.remolque, (i) => i.remolques.join('|')],
     [f.ubicacion, (i) => i.ubicacion],
     [f.origen, (i) => i.origen],
-    [f.destino, (i) => i.destino]
+    [f.destino, (i) => i.destino],
+    [f.reportaNombre, (i) => i.reportaNombre]
   ] satisfies [string, (i: IncidenciaHistorial) => string | null][])
     .map(([q, valor]) => [normalizarBusqueda(q), valor] as const).filter(([q]) => q);
   return lista.filter((i) =>
@@ -185,7 +191,8 @@ export function cronologiaHistorial(
   ].sort((a, b) => Date.parse(a.fecha) - Date.parse(b.fecha));
 }
 
-/** INCIDENCIAS no guarda la fecha de cierre: es la del último evento "Cerrada". null = no consta. */
-export function fechaCierre(estado: EstadoHistorial, eventos: Pick<EventoHistorial, 'fecha' | 'estado'>[]): string | null {
-  return estado === 'Cerrada' ? eventos.findLast((e) => esCerrada(e.estado))?.fecha ?? null : null;
+/** cerrada_en; en cierres anteriores a esa columna, la del último evento "Cerrada". null = no consta. */
+export function fechaCierre({ estado, cerradaEn }: Pick<IncidenciaHistorial, 'estado' | 'cerradaEn'>, eventos: Pick<EventoHistorial, 'fecha' | 'estado'>[]): string | null {
+  if (estado !== 'Cerrada') return null;
+  return cerradaEn ?? eventos.findLast((e) => esCerrada(e.estado))?.fecha ?? null;
 }

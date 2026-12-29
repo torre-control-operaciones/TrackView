@@ -130,7 +130,7 @@ export async function obtenerAlertas(): Promise<IncidenciaCentro[]> {
  * unidad/viaje para el botón "Cambiar".
  */
 export async function catalogosNuevaIncidencia(): Promise<CatalogosNuevaIncidencia> {
-  await requerirContexto();
+  const { sesion } = await requerirContexto();
   const [tipos, situaciones, reporta, flota, base] = await Promise.all([
     listarTiposIncidencia(),
     listarSituaciones(),
@@ -143,6 +143,7 @@ export async function catalogosNuevaIncidencia(): Promise<CatalogosNuevaIncidenc
       ({ noEmpleado, etiqueta, nombre, unidad, viaje, remolque1, remolque2 }))
     .sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
   return {
+    quienReporta: sesion.nombre,
     tipos,
     situaciones,
     reporta,

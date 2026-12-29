@@ -75,6 +75,8 @@ export interface OpcionUnidad {
 }
 
 export interface CatalogosNuevaIncidencia {
+  /** Nombre de la sesión: queda como quien reporta (lo guarda el servidor; aquí solo se muestra). */
+  quienReporta: string;
   tipos: OpcionTipoIncidencia[];
   /** Deciden si el campo "Situación" aparece para el tipo elegido. */
   situaciones: SituacionIncidencia[];

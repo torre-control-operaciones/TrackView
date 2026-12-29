@@ -68,6 +68,8 @@ export function aIncidencia(f: FilaIncidencia): Incidencia {
     transferidaEn: texto(f.transferida_en),
     atendidaAreaEn: texto(f.atendida_area_en),
     resueltaAreaEn: texto(f.resuelta_area_en),
+    reportaNombre: texto(f.reporta_nombre),
+    cerradaEn: texto(f.cerrada_en),
     metaRespuestaAreaMin: f.meta_respuesta_aplicada_min,
     metaResolucionAreaMin: f.meta_resolucion_aplicada_min
   };

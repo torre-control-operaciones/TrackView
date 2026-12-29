@@ -627,6 +627,10 @@ function Formulario({
           </div>
         </div>
 
+        <p className="text-[13px] leading-4 text-tinta-suave">
+          Quien reporta: <span className="font-semibold text-tinta">{catalogos.quienReporta}</span> (tu sesión)
+        </p>
+
         {/* Comentarios */}
         <div>
           <Etiqueta htmlFor={`${ids}-coment`} requerido>Comentarios</Etiqueta>
