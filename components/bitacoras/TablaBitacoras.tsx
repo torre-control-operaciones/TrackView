@@ -16,7 +16,6 @@ import { usePermisos } from '@/components/layout/SesionCliente';
 import { tipoConSituacion } from '@/lib/services/catalogos-reglas';
 import { formatearNombreOperador } from '@/lib/utils/nombres';
 import { ModalOperadores, type PestanaOperadores } from './ModalOperadores';
-import { PanelAlertasLateral } from './PanelAlertasLateral';
 
 /** Cambios que alteran KPIs, estados, unidades o viajes de la tabla. */
 const TABLAS_TIEMPO_REAL = ['INCIDENCIAS', 'SEGUIMIENTOS', 'bitacora_eventos', 'viajes'] as const;
@@ -296,11 +295,6 @@ export function TablaBitacoras({ tablero, catalogos }: { tablero: TableroBitacor
           )}
         />
       )}
-
-      <PanelAlertasLateral
-        incidencias={tablero.activas}
-        generadoEn={tablero.generadoEn}
-      />
 
       <ModalOperadores
         pestana={modalOperadores}

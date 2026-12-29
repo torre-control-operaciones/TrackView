@@ -13,26 +13,32 @@ export type EstadoConexion = 'conectando' | 'en_vivo' | 'reconectando';
  *
  * `relecturaMs` fuerza una relectura periódica del servidor: se usa para los
  * datos de supabaseFlotaStorage, que no tiene cliente de navegador.
+ *
+ * `releer` sustituye a router.refresh: solo se actualiza el componente, no la página.
  */
 export function useTiempoReal(
   canal: string,
   tablas: readonly string[],
   alCambiar: () => void,
-  relecturaMs?: number
+  relecturaMs?: number,
+  releer?: () => void
 ): EstadoConexion {
   const router = useRouter();
   const [estado, setEstado] = useState<EstadoConexion>('conectando');
   const ref = useRef(alCambiar);
   ref.current = alCambiar;
+  const refReleer = useRef(releer);
+  refReleer.current = releer;
   const claveTablas = tablas.join('|');
 
   useEffect(() => {
+    const pedir = () => (refReleer.current ? refReleer.current() : router.refresh());
     let espera: ReturnType<typeof setTimeout> | undefined;
     const refrescar = () => {
       clearTimeout(espera);
       // Agrupa ráfagas de cambios (p. ej. INSERT en SEGUIMIENTOS + UPDATE del trigger en INCIDENCIAS).
       espera = setTimeout(() => {
-        router.refresh();
+        pedir();
         ref.current();
       }, 350);
     };
@@ -53,8 +59,8 @@ export function useTiempoReal(
       setEstado('reconectando');
     }
 
-    const intervalo = relecturaMs ? setInterval(() => router.refresh(), relecturaMs) : undefined;
-    const alVolver = () => document.visibilityState === 'visible' && router.refresh();
+    const intervalo = relecturaMs ? setInterval(pedir, relecturaMs) : undefined;
+    const alVolver = () => document.visibilityState === 'visible' && pedir();
     document.addEventListener('visibilitychange', alVolver);
 
     return () => {

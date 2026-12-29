@@ -10,7 +10,7 @@ import { claveEmpleado, indexarPor } from '@/lib/utils/claves';
 import { areaPermitida } from '@/lib/auth/areas';
 import { esHistorico } from '@/lib/config/operacion';
 import { compararIncidenciasRecientes, marcaIncidencia } from '@/lib/utils/fechas';
-import { aIncidenciaCentro } from '@/components/centro-control/tipos';
+import { aIncidenciaCentro, type IncidenciaCentro } from '@/components/centro-control/tipos';
 import { requerirContexto } from './contexto';
 import { cargarIndiceFlota } from './flota.service';
 import { listarIncidencias } from './incidencias.service';
@@ -41,7 +41,6 @@ function esActivo(estatus: string) {
 
 interface DatosBase {
   filas: FilaBitacora[];
-  abiertas: IncidenciaCruzada[];
   vencidas: number;
 }
 
@@ -96,24 +95,33 @@ const construirFilas = cache(async (): Promise<DatosBase> => {
     a.nombre.localeCompare(b.nombre, 'es')
   );
 
-  return { filas, abiertas, vencidas: abiertas.filter((i) => i.alerta?.tipo === 'vencido').length };
+  return { filas, vencidas: abiertas.filter((i) => i.alerta?.tipo === 'vencido').length };
 });
 
 /** KPIs + tabla de la pantalla Bitácoras. */
 export async function obtenerTableroBitacoras(): Promise<TableroBitacoras> {
-  const { sesion } = await requerirContexto();
-  const { filas, abiertas, vencidas } = await construirFilas();
+  await requerirContexto();
+  const { filas, vencidas } = await construirFilas();
   return {
     kpis: {
       operadoresActivos: filas.length,
       requierenAtencion: filas.filter((f) => f.estado !== 'Atendido').length,
       seguimientosVencidos: vencidas
     },
-    filas,
-    // Mismo filtro por áreas del usuario que el módulo Incidencias.
-    activas: abiertas.filter((i) => areaPermitida(i.areaEscalamiento, sesion.areasIncidencias)).map(aIncidenciaCentro),
-    generadoEn: new Date().toISOString()
+    filas
   };
+}
+
+/**
+ * Panel global de Alertas: las mismas incidencias activas que el módulo Incidencias (corte
+ * operativo y áreas del usuario), tengan o no operador en el catálogo.
+ */
+export async function obtenerAlertas(): Promise<IncidenciaCentro[]> {
+  const { sesion } = await requerirContexto();
+  const abiertas = await listarIncidencias({ estatus: 'abierta', limite: 5000 });
+  return abiertas
+    .filter((i) => !esHistorico(i.creadoEn) && areaPermitida(i.areaEscalamiento, sesion.areasIncidencias))
+    .map(aIncidenciaCentro);
 }
 
 /**

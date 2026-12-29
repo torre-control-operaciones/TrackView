@@ -1,12 +1,18 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, X } from 'lucide-react';
 import { duracion } from '@/lib/services/reglas';
 import { tipoConSituacion } from '@/lib/services/catalogos-reglas';
 import { formatearNombreOperador } from '@/lib/utils/nombres';
 import { avisosNuevos, claveAviso, semaforo, type ColorSemaforo } from '@/lib/utils/semaforo';
 import type { IncidenciaCentro } from '@/components/centro-control/tipos';
+import { useTiempoReal } from '@/components/tiempo-real/TiempoReal';
+
+const TABLAS_TIEMPO_REAL = ['INCIDENCIAS', 'SEGUIMIENTOS'] as const;
+/** Respaldo de Realtime: relectura periódica. */
+const RELECTURA_MS = 60_000;
+const nada = () => {};
 
 const TICK_RELOJ_MS = 1_000;
 const DURACION_AVISO_MS = 7_000;
@@ -31,7 +37,7 @@ const ESTILO = {
 
 type Alerta = IncidenciaCentro & { color: ColorSemaforo; ms: number | null };
 
-// Fuera del componente: volver a entrar a Bitácoras no repite los avisos ya mostrados.
+// Fuera del componente: volver a montar el panel no repite los avisos ya mostrados.
 const vistos = new Set<string>();
 let evaluado = false;
 
@@ -44,17 +50,47 @@ function textoTiempo({ color, ms }: Alerta): string {
 }
 
 /**
- * Alertas de Bitácoras: panel flotante de SOLO LECTURA con las incidencias activas
- * separadas por semáforo, y avisos al pasar a "por vencer" o "vencida".
+ * Alertas en todas las pantallas (layout principal): lee sus propios datos, en vivo,
+ * sin recargar la página que se está viendo.
  */
-export function PanelAlertasLateral({ incidencias, generadoEn }: { incidencias: IncidenciaCentro[]; generadoEn: string }) {
+export function PanelAlertas() {
+  const [incidencias, setIncidencias] = useState<IncidenciaCentro[] | null>(null);
+  const [error, setError] = useState(false);
+  const turno = useRef(0);
+
+  const releer = useCallback(async () => {
+    const mio = ++turno.current;
+    try {
+      const r = await fetch('/api/alertas', { cache: 'no-store' });
+      if (!r.ok) throw new Error(String(r.status));
+      const datos = (await r.json()) as IncidenciaCentro[];
+      // Una respuesta atrasada no pisa a otra más reciente.
+      if (mio !== turno.current) return;
+      setIncidencias(datos);
+      setError(false);
+    } catch {
+      if (mio === turno.current) setError(true);
+    }
+  }, []);
+
+  useEffect(() => void releer(), [releer]);
+  useTiempoReal('alertas', TABLAS_TIEMPO_REAL, nada, RELECTURA_MS, releer);
+
+  // Sin la primera lectura no se muestra: los contadores en 0 serían falsos.
+  return incidencias && <PanelLateral incidencias={incidencias} error={error} />;
+}
+
+/**
+ * Panel flotante de SOLO LECTURA con las incidencias activas separadas por
+ * semáforo, y avisos al pasar a "por vencer" o "vencida".
+ */
+function PanelLateral({ incidencias, error }: { incidencias: IncidenciaCentro[]; error: boolean }) {
   const [abierto, setAbierto] = useState(false);
   const [elegido, setElegido] = useState<ColorSemaforo | null>(null);
   const [avisos, setAvisos] = useState<string[]>([]);
-  const [ahora, setAhora] = useState(() => Date.parse(generadoEn));
+  const [ahora, setAhora] = useState(() => Date.now());
 
   useEffect(() => {
-    setAhora(Date.now());
     const t = setInterval(() => setAhora(Date.now()), TICK_RELOJ_MS);
     return () => clearInterval(t);
   }, []);
@@ -82,15 +118,16 @@ export function PanelAlertasLateral({ incidencias, generadoEn }: { incidencias: 
 
   return (
     <>
+      {/* Encima de tablas, gráficas y encabezados fijos (z-30); debajo del menú móvil (z-40) y los modales (z-50+). */}
       <aside
         aria-label="Alertas de seguimiento"
-        className={`fixed right-0 top-16 z-40 w-80 max-w-[calc(100vw-3rem)] transition-transform duration-300 ${abierto ? '' : 'translate-x-full'}`}
+        className={`fixed right-0 top-16 z-[35] w-80 max-w-[calc(100vw-3rem)] transition-transform duration-300 ${abierto ? '' : 'translate-x-full'}`}
       >
         <button
           type="button"
           onClick={() => setAbierto((a) => !a)}
           aria-expanded={abierto}
-          aria-controls="panel-alertas-bitacoras"
+          aria-controls="panel-alertas"
           aria-label={`${abierto ? 'Contraer' : 'Desplegar'} panel de alertas: ${cuenta.rojo} vencidas, ${cuenta.amarillo} próximas a vencer, ${cuenta.verde} dentro de plazo`}
           className={`absolute right-full top-0 flex flex-col items-center gap-1 rounded-l-lg border border-r-0 px-1.5 py-2.5 shadow-lg ${
             urgente ? ESTILO[urgente].boton : 'border-borde bg-superficie text-marca-500 hover:bg-marca-50'
@@ -102,7 +139,7 @@ export function PanelAlertasLateral({ incidencias, generadoEn }: { incidencias: 
         </button>
 
         <div
-          id="panel-alertas-bitacoras"
+          id="panel-alertas"
           inert={!abierto}
           className={`flex max-h-[calc(100dvh-10rem)] flex-col rounded-bl-tarjeta border border-r-0 border-borde bg-superficie ${abierto ? 'shadow-2xl' : ''}`}
         >
@@ -120,6 +157,7 @@ export function PanelAlertasLateral({ incidencias, generadoEn }: { incidencias: 
               </button>
             ))}
           </div>
+          {error && <p role="status" className="shrink-0 px-3 pt-2 text-xs font-medium text-alerta-texto">Sin conexión: se muestran los últimos datos recibidos.</p>}
           {visibles.length ? (
             <ul tabIndex={0} aria-label={ESTILO[color].titulo} className="min-h-0 space-y-2 overflow-y-auto p-2.5">
               {visibles.map((a) => (
@@ -136,7 +174,7 @@ export function PanelAlertasLateral({ incidencias, generadoEn }: { incidencias: 
         </div>
       </aside>
 
-      <div role="status" className={`pointer-events-none fixed right-12 top-4 z-[60] flex w-72 max-w-[calc(100vw-4rem)] flex-col gap-2 ${abierto ? 'sm:right-[23rem]' : ''}`}>
+      <div role="status" className={`pointer-events-none fixed right-12 top-4 z-[45] flex w-72 max-w-[calc(100vw-4rem)] flex-col gap-2 ${abierto ? 'sm:right-[23rem]' : ''}`}>
         {avisosVisibles.map((a) => {
           const clave = claveAviso(a);
           return (

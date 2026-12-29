@@ -73,7 +73,7 @@ export {
   listarPlantillasReporte, guardarPlantillaReporte, activarPlantillaReporte, eliminarPlantillaReporte, datosReporteIncidencia, datosReporteOperador, datosReporteEvento
 } from './plantillas-reporte.service';
 export { obtenerFicha360 } from './ficha360.service';
-export { obtenerTableroBitacoras, catalogosNuevaIncidencia } from './tablero-bitacoras.service';
+export { obtenerAlertas, obtenerTableroBitacoras, catalogosNuevaIncidencia } from './tablero-bitacoras.service';
 export { obtenerFichaUnidad, obtenerFichaRemolque } from './fichas-flota.service';
 export {
   resumenUnidades, buscarUnidades, exportarUnidadesCsv, crearUnidad, editarUnidad, documentosUnidad,

@@ -5,6 +5,7 @@ import { MenuLateral } from '@/components/layout/MenuLateral';
 import { ProveedorSesion, type SesionCliente } from '@/components/layout/SesionCliente';
 import { AsistenteGlobal } from '@/components/asistente/AsistenteGlobal';
 import { NavegacionRapida } from '@/components/layout/NavegacionRapida';
+import { PanelAlertas } from '@/components/layout/PanelAlertas';
 import { MonitorInactividad } from '@/components/layout/MonitorInactividad';
 import { obtenerSesion, type Sesion } from '@/lib/services';
 import { modulosPermitidos, puedeVerRuta, rutaInicial } from '@/lib/auth/modulos';
@@ -62,6 +63,7 @@ export default async function LayoutPrincipal({ children }: { children: React.Re
       <div className="min-h-screen">
         <MenuLateral perfil={{ nombre: cliente.nombre, rol: cliente.rol, usuario: cliente.usuario }} permitidos={cliente.modulos} />
         <div className="lg:pl-[210px]">{children}</div>
+        <PanelAlertas />
         <AsistenteGlobal nombre={cliente.nombre} />
         <Suspense fallback={null}><NavegacionRapida /></Suspense>
         <MonitorInactividad />

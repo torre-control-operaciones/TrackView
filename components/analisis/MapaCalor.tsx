@@ -128,7 +128,8 @@ export default function MapaCalor({ puntos, marcadores = [], colorMarcador = '#d
     ? <TarjetaAlPasar m={m} color={colorMarcador} />
     : <Popup maxWidth={detalleAlPasar ? 220 : 300} autoPanPaddingTopLeft={detalleAlPasar ? [48, 6] : undefined}><Contenido m={m} color={colorMarcador} /></Popup>);
   return (
-    <div className="relative overflow-hidden rounded-xl border border-borde" style={{ height: alto }}>
+    // isolate: los z-index internos de Leaflet (hasta 1000) no tapan el panel de Alertas ni los modales.
+    <div className="relative isolate overflow-hidden rounded-xl border border-borde" style={{ height: alto }}>
       <MapContainer center={CENTRO_MX} zoom={5} minZoom={4} zoomSnap={zoomFino ? 0.25 : 1} zoomDelta={zoomFino ? 0.5 : 1} scrollWheelZoom={false} className="h-full w-full" attributionControl>
         <TileLayer
           url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"

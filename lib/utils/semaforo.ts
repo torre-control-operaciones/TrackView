@@ -1,4 +1,4 @@
-/** Semáforo de seguimientos de Bitácoras → Alertas. Lógica pura: ver semaforo.test.mjs. */
+/** Semáforo de seguimientos del panel global de Alertas. Lógica pura: ver semaforo.test.mjs. */
 
 export type ColorSemaforo = 'rojo' | 'amarillo' | 'verde';
 
