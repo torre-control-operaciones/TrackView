@@ -82,6 +82,10 @@ export interface MarcadorMapa {
   color?: string;
   /** Punto crítico: se dibuja más grande y siempre encima de los demás. */
   critico?: boolean;
+  /** Duración de la estadía en minutos, para ubicar la más larga entre las visibles. */
+  duracionMin?: number | null;
+  /** Parada de mayor duración: se dibuja con estrella y resplandor. */
+  destacado?: boolean;
 }
 
 export interface FilaRanking {
@@ -866,9 +870,15 @@ const COLOR_ESTADIA_OTRA = '#2563EB';
 const hmm = (min: number | null) =>
   min === null ? '—' : `${Math.floor(Math.round(min) / 60)}:${String(Math.round(min) % 60).padStart(2, '0')} h`;
 
+/** "DD/MM/YYYY HH:mm" a partir de las columnas de fecha y hora (ya en hora de México). */
+function momentoEstadia(fecha: unknown, hora: unknown): string {
+  const h = String(hora ?? '').trim().match(/^(\d{1,2}):(\d{2})/);
+  return `${fechaCorta(fechaFlexible(fecha))}${h ? ` ${h[1].padStart(2, '0')}:${h[2]}` : ''}`;
+}
+
 /** Marcador de una estadía (con coordenadas) y el detalle de su popup. */
 function marcadorEstadia(r: {
-  x: FilaAnalisis; t: number; op: { nombre: string } | null; p: { lat: number; lng: number } | null;
+  x: FilaAnalisis; op: { nombre: string } | null; p: { lat: number; lng: number } | null;
   estado: string | null; min: number | null; noAut: boolean; unidad: string | null; distancia: number | null;
 }, riesgoso: boolean): MarcadorMapa {
   return {
@@ -876,14 +886,16 @@ function marcadorEstadia(r: {
     titulo: riesgoso ? 'Estadía en zona de riesgo' : r.noAut ? 'Estadía no autorizada' : 'Estadía',
     color: riesgoso ? COLOR_ESTADIA_RIESGO : COLOR_ESTADIA_OTRA,
     critico: riesgoso,
+    duracionMin: r.min,
     lineas: [
       `Operador: ${r.op?.nombre ?? '—'}`,
       `Unidad: ${r.unidad ?? '—'}`,
       `Tipo de zona: ${textoCampo(campo(r.x, 'Tipo de Zona', 'tipo_zona', 'Zona')) ?? '—'}`,
+      `Inicio de la parada: ${momentoEstadia(campo(r.x, 'Fecha Inicio', 'Fecha'), campo(r.x, 'Hora Inicio'))}`,
+      `Término de la parada: ${momentoEstadia(campo(r.x, 'Fecha Fin'), campo(r.x, 'Hora Fin'))}`,
       `Duración: ${hmm(r.min)}`,
       `Estado: ${nombreEstado(r.estado) ?? '—'}`,
-      ...(r.distancia === null ? [] : [`Distancia al sitio: ${Math.round(r.distancia)} m`]),
-      `Fecha y hora: ${fechaHora(r.t)}`
+      ...(r.distancia === null ? [] : [`Distancia al sitio: ${Math.round(r.distancia)} m`])
     ]
   };
 }
@@ -954,7 +966,9 @@ async function calcularEstadias(f: FiltrosOperativos): Promise<DatosEstadias> {
   const enRiesgo: MarcadorMapa[] = [];
   const otras: MarcadorMapa[] = [];
   let totalRiesgo = 0, sinCoord = 0, sinCoordMapa = 0;
-  for (const r of registros) {
+  // De mayor a menor duración: si se llega al tope de marcadores, se conservan las más largas.
+  const porDuracion = (a: Reg, b: Reg) => (b.min ?? -1) - (a.min ?? -1);
+  for (const r of [...registros].sort(porDuracion)) {
     const riesgoso = RE_RIESGO.test(r.zonaTipo);
     if (riesgoso) totalRiesgo += 1;
     if (!riesgoso && !todas && !r.noAut) continue;
@@ -983,7 +997,7 @@ async function calcularEstadias(f: FiltrosOperativos): Promise<DatosEstadias> {
   const topCercanas = cercanas.top(10);
   const seleccionables = new Set([...topReincidencia, ...topIndividuales, ...topAcumuladas, ...topCercanas].map((r) => r.operador));
   const porOperador: Record<string, MarcadorMapa[]> = {};
-  for (const r of universo) {
+  for (const r of [...universo].sort(porDuracion)) {
     const nombre = r.op?.nombre;
     if (!nombre || !r.p || !seleccionables.has(nombre)) continue;
     const lista = (porOperador[nombre] ??= []);

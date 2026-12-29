@@ -138,3 +138,18 @@
 .leaflet-tile-pane .tiles-claros {
   filter: grayscale(0.85) brightness(1.06) contrast(0.9);
 }
+
+/* Parada de mayor duración en el mapa de Estadías (el color es COLOR_MAYOR_DURACION de formato.ts) */
+.leaflet-marker-icon.marcador-destacado {
+  display: grid;
+  place-items: center;
+  border: 2px solid #fff;
+  border-radius: 9999px;
+  background: #7c3aed;
+  color: #fff;
+  animation: pulso-mapa 1.8s ease-out infinite;
+}
+@keyframes pulso-mapa {
+  from { box-shadow: 0 0 0 0 rgb(124 58 237 / 0.65); }
+  to { box-shadow: 0 0 0 18px rgb(124 58 237 / 0); }
+}
