@@ -2,9 +2,11 @@ import type { Metadata } from 'next';
 import { unstable_rethrow } from 'next/navigation';
 import { TriangleAlert } from 'lucide-react';
 import { ModuloIncidencias } from '@/components/incidencias/ModuloIncidencias';
+import { HistorialIncidencias } from '@/components/incidencias/HistorialIncidencias';
+import { PestanaEnlace } from '@/components/analisis/PestanaEnlace';
 import { aIncidenciaCentro } from '@/components/centro-control/tipos';
 import {
-  ErrorServicio, exigirRuta, catalogosNuevaIncidencia, listarIncidencias, listarOpciones, obtenerSesion
+  ErrorServicio, exigirRuta, catalogosNuevaIncidencia, listarHistorialIncidencias, listarIncidencias, listarOpciones, obtenerSesion
 } from '@/lib/services';
 import { FECHA_CORTE_OPERACION } from '@/lib/config/operacion';
 import { AREA_SIN_ASIGNAR, areaPermitida } from '@/lib/auth/areas';
@@ -16,9 +18,22 @@ export const dynamic = 'force-dynamic';
 /** Máximo de registros que acepta listarIncidencias. */
 const LIMITE_INCIDENCIAS = 5000;
 
-export default async function Incidencias() {
+function Pestanas({ historial }: { historial: boolean }) {
+  return (
+    <nav aria-label="Secciones de Incidencias" className="mt-3 flex flex-wrap gap-2">
+      <PestanaEnlace href="/incidencias" activa={!historial}>Incidencias activas</PestanaEnlace>
+      <PestanaEnlace href="/incidencias?vista=historial" activa={historial}>Historial de incidencias</PestanaEnlace>
+    </nav>
+  );
+}
+
+export default async function Incidencias({ searchParams }: { searchParams: Promise<{ vista?: string | string[] }> }) {
   await exigirRuta('/incidencias');
+  const historial = (await searchParams).vista === 'historial';
   try {
+    if (historial) {
+      return <HistorialIncidencias incidencias={await listarHistorialIncidencias()} pestanas={<Pestanas historial />} />;
+    }
     const [sesion, incidencias, catalogos, catalogoAreas] = await Promise.all([
       obtenerSesion(),
       // supabaseOperacion · INCIDENCIAS (todas) cruzadas con OPERADORES y UNIDADES.
@@ -43,6 +58,7 @@ export default async function Incidencias() {
         generadoEn={new Date().toISOString()}
         puedeEditar={sesion?.permisos.editar ?? false}
         truncado={incidencias.length >= LIMITE_INCIDENCIAS}
+        pestanas={<Pestanas historial={false} />}
       />
     );
   } catch (error) {
@@ -52,6 +68,7 @@ export default async function Incidencias() {
       <main className="px-4 py-5 lg:px-5">
         <h1 className="text-[30px] font-bold leading-tight tracking-tight">Incidencias</h1>
         <p className="mt-0.5 text-[15px] text-tinta-suave">Registro, atención y cierre</p>
+        <Pestanas historial={historial} />
         <div role="alert" className="mt-6 flex max-w-xl items-start gap-3 rounded-tarjeta border border-critico-borde bg-critico-fondo p-5 text-critico-texto">
           <TriangleAlert className="mt-0.5 size-5 shrink-0" aria-hidden />
           <p>

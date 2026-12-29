@@ -70,6 +70,20 @@ export async function obtenerViaje(codigo: string): Promise<Viaje | null> {
   return fila ? aViaje(fila) : null;
 }
 
+/** Viajes por código (Historial de incidencias), en lotes para no exceder la longitud de URL de PostgREST. */
+export async function listarViajesPorCodigo(codigos: string[]): Promise<Viaje[]> {
+  if (!codigos.length) return [];
+  const ctx = await requerirContexto();
+  const lotes: string[][] = [];
+  for (let i = 0; i < codigos.length; i += 150) lotes.push(codigos.slice(i, i + 150));
+  const respuestas = await Promise.all(lotes.map((lote) => ctx.op.from(TABLAS.viajes).select('*').in('codigo', lote)));
+  if (respuestas.some((r) => tablaViajesFalta(r.error))) {
+    avisarTablaFaltante();
+    return [];
+  }
+  return respuestas.flatMap((r) => (verificar(r, 'Leer viajes') as FilaViaje[]).map(aViaje));
+}
+
 export type DatosViaje = Partial<Omit<Viaje, 'id'>> & { codigo?: string };
 
 function aFila(d: DatosViaje) {

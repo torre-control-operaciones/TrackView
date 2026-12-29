@@ -29,6 +29,7 @@ export {
   resumenIncidencias, type FiltrosIncidencias, type NuevaIncidencia, type DetalleIncidencia,
   type DatosCierre
 } from './incidencias.service';
+export { listarHistorialIncidencias } from './historial-incidencias.service';
 export type { DatosIncidencia } from './mapeos';
 
 export {

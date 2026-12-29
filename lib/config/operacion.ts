@@ -14,3 +14,6 @@ export function esHistorico(fecha: string | null | undefined): boolean {
   const t = fecha ? Date.parse(fecha) : NaN;
   return !(t >= CORTE_MS);
 }
+
+/** Inicio del Historial de incidencias: 1 de diciembre de 2026, 00:00 hora de México. */
+export const FECHA_INICIO_HISTORIAL = '2026-12-01T00:00:00-06:00';

@@ -143,7 +143,7 @@ export async function listarIncidencias(filtros: FiltrosIncidencias = {}): Promi
 
 async function leerIncidencias(filtros: FiltrosIncidencias): Promise<IncidenciaCruzada[]> {
   const ctx = await requerirContexto();
-  const limite = Math.min(Math.max(filtros.limite ?? 500, 1), 5000);
+  const limite = Math.min(Math.max(filtros.limite ?? 500, 1), 50_000);
   // Por páginas: la base entrega como máximo 1000 filas por petición.
   const leer = (nivel: NivelSelect) => leerTodo<FilaIncidencia>(
     (a, b) => consultaIncidencias(ctx, filtros, nivel)

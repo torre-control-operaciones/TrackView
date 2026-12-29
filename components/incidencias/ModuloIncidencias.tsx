@@ -33,7 +33,7 @@ const ESTILO_KPI = {
   alerta: { caja: 'border-[#ecd28e] bg-alerta-fondo', titulo: 'text-alerta-texto', valor: 'text-alerta-texto' }
 };
 
-function Kpi({ titulo, valor, tono, ayuda }: { titulo: string; valor: number; tono: keyof typeof ESTILO_KPI; ayuda: string }) {
+export function Kpi({ titulo, valor, tono, ayuda }: { titulo: string; valor: number; tono: keyof typeof ESTILO_KPI; ayuda: string }) {
   const e = ESTILO_KPI[tono];
   return (
     <div className={`rounded-[10px] border px-4 pb-3.5 pt-3 shadow-[0_1px_3px_rgba(6,18,36,0.06)] ${e.caja}`} title={ayuda}>
@@ -82,9 +82,11 @@ export interface PropsModuloIncidencias {
   puedeEditar: boolean;
   /** true si se alcanzó el límite de lectura. */
   truncado: boolean;
+  /** Pestañas Incidencias activas / Historial. */
+  pestanas: React.ReactNode;
 }
 
-export function ModuloIncidencias({ incidencias, catalogos, areas, generadoEn, puedeEditar, truncado }: PropsModuloIncidencias) {
+export function ModuloIncidencias({ incidencias, catalogos, areas, generadoEn, puedeEditar, truncado, pestanas }: PropsModuloIncidencias) {
   const [ahora, setAhora] = useState(() => new Date(generadoEn));
   const [versionDatos, setVersionDatos] = useState(0);
   const conexion = useTiempoReal('incidencias', TABLAS_TIEMPO_REAL, () => setVersionDatos((v) => v + 1), RELECTURA_FLOTA_MS);
@@ -179,6 +181,7 @@ export function ModuloIncidencias({ incidencias, catalogos, areas, generadoEn, p
             </div>
             <p className="text-[16.5px] leading-snug text-tinta-suave">Registro, atención y cierre</p>
           </header>
+          {pestanas}
 
           <section aria-label="Indicadores" className="mt-4 grid grid-cols-3 gap-3 xl:max-w-[600px]">
             <Kpi titulo="Abiertas" valor={kpis.abiertas} tono="neutro" ayuda="Incidencias con estatus abierta" />
