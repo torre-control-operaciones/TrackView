@@ -16,7 +16,7 @@ import { BotonReportePdf } from '@/components/reportes/BotonReportePdf';
 import { formatearNombreOperador } from '@/lib/utils/nombres';
 import { compararIncidenciasRecientes } from '@/lib/utils/fechas';
 import { AREA_SIN_ASIGNAR } from '@/lib/auth/areas';
-import { mismaArea } from '@/lib/services/transferencia-reglas';
+import { metasVencidas, mismaArea, textoDuracion, tiemposArea } from '@/lib/services/transferencia-reglas';
 
 
 /* ------------------------------------------------------------------ */
@@ -27,6 +27,8 @@ const RELECTURA_FLOTA_MS = 60_000;
 /** Recalcula "Vence en / Vencido hace" con la hora actual. */
 const TICK_RELOJ_MS = 30_000;
 const POR_PAGINA = 100;
+
+const FUERA_DE_META = 'Fuera de meta';
 
 const ESTILO_KPI = {
   neutro: { caja: 'border-borde bg-superficie', titulo: 'text-tinta-suave', valor: 'text-tinta' },
@@ -81,13 +83,17 @@ export interface PropsModuloIncidencias {
   /** Hora del servidor al generar la página (evita diferencias de hidratación). */
   generadoEn: string;
   puedeEditar: boolean;
+  /** Abre con el filtro «Fuera de meta» aplicado. */
+  fueraDeMeta?: boolean;
   /** true si se alcanzó el límite de lectura. */
   truncado: boolean;
   /** Pestañas Incidencias activas / Historial. */
   pestanas: React.ReactNode;
 }
 
-export function ModuloIncidencias({ incidencias, catalogos, areas, generadoEn, puedeEditar, truncado, pestanas }: PropsModuloIncidencias) {
+export function ModuloIncidencias({
+  incidencias, catalogos, areas, generadoEn, puedeEditar, fueraDeMeta = false, truncado, pestanas
+}: PropsModuloIncidencias) {
   const [ahora, setAhora] = useState(() => new Date(generadoEn));
   const [versionDatos, setVersionDatos] = useState(0);
   const conexion = useTiempoReal('incidencias', TABLAS_TIEMPO_REAL, () => setVersionDatos((v) => v + 1), RELECTURA_FLOTA_MS);
@@ -97,6 +103,7 @@ export function ModuloIncidencias({ incidencias, catalogos, areas, generadoEn, p
   const [area, setArea] = useState('');
   const [prioridad, setPrioridad] = useState('');
   const [estado, setEstado] = useState('');
+  const [meta, setMeta] = useState(fueraDeMeta ? FUERA_DE_META : '');
   const [limite, setLimite] = useState(POR_PAGINA);
   const [seleccionId, setSeleccionId] = useState<string | null>(null);
   const panelRef = useRef<HTMLDivElement>(null);
@@ -112,7 +119,7 @@ export function ModuloIncidencias({ incidencias, catalogos, areas, generadoEn, p
   useEffect(() => {
     setLimite(POR_PAGINA);
     setSeleccionId(null);
-  }, [q, tipo, area, prioridad, estado]);
+  }, [q, tipo, area, prioridad, estado, meta]);
 
   // Orden cronológico estricto: de la más reciente a la más antigua (fecha/hora del evento).
   const ordenadas = useMemo(() => [...incidencias].sort(compararIncidenciasRecientes), [incidencias]);
@@ -142,12 +149,13 @@ export function ModuloIncidencias({ incidencias, catalogos, areas, generadoEn, p
     if (tipo && i.tipo !== tipo) return false;
     if (area && (area === AREA_SIN_ASIGNAR ? !!i.areaEscalamiento?.trim() : !mismaArea(i.areaEscalamiento, area))) return false;
     if (prioridad && i.prioridad !== prioridad) return false;
+    if (meta && !metasVencidas(tiemposArea(i, ahora)).length) return false;
     // Por defecto ("Todos") se ocultan las cerradas; solo se ven al elegir Estado = Cerrada.
     if (estado ? i.estado !== estado : i.estatus.toLowerCase() === 'cerrada') return false;
     if (q && ![i.folio, i.operador, i.unidad, i.remolque1, i.remolque2, i.noSiniestro, i.ajustador, i.situacion]
       .some((v) => normalizarBusqueda(v).includes(q))) return false;
     return true;
-  }), [lista, tipo, area, prioridad, estado, q]);
+  }), [lista, tipo, area, prioridad, estado, meta, ahora, q]);
 
   // La selección puede venir de "Otra alerta" aunque no pase los filtros.
   const seleccion = (seleccionId && lista.find((i) => i.id === seleccionId)) || visibles[0] || null;
@@ -207,6 +215,7 @@ export function ModuloIncidencias({ incidencias, catalogos, areas, generadoEn, p
             <Selector etiqueta="Área" valor={area} alCambiar={setArea} opciones={areas} textoTodos="Todas" />
             <Selector etiqueta="Prioridad" valor={prioridad} alCambiar={setPrioridad} opciones={[...PRIORIDADES]} />
             <Selector etiqueta="Estado" valor={estado} alCambiar={setEstado} opciones={ESTADOS_MODULO} />
+            <Selector etiqueta="Meta" valor={meta} alCambiar={setMeta} opciones={[FUERA_DE_META]} textoTodos="Todas" />
           </div>
 
           {/* Tabla (misma presentación que Centro de control) */}
@@ -217,10 +226,15 @@ export function ModuloIncidencias({ incidencias, catalogos, areas, generadoEn, p
                   <tr className="h-[47px] border-b border-borde bg-superficie-suave text-[13px] font-medium text-tinta">
                     <th scope="col" className="pl-3 pr-1.5 font-medium">Folio</th>
                     <th scope="col" className="px-1 font-medium">Incidencia</th>
-                    <th scope="col" className="px-1 font-medium">Operador</th>
-                    <th scope="col" className="px-1 font-medium">Unidad</th>
+                    {/* Fuera de meta: los tiempos ocupan el lugar de operador, unidad y prioridad (siguen en el panel de detalle). */}
+                    {!meta && <th scope="col" className="px-1 font-medium">Operador</th>}
+                    {!meta && <th scope="col" className="px-1 font-medium">Unidad</th>}
                     <th scope="col" className="px-1 font-medium">Área</th>
-                    <th scope="col" className="px-1 text-center font-medium">Prioridad</th>
+                    {meta ? <>
+                      <th scope="col" className="px-1 font-medium">Transcurrido</th>
+                      <th scope="col" className="px-1 font-medium">Meta excedida</th>
+                      <th scope="col" className="px-1 font-medium">Retraso</th>
+                    </> : <th scope="col" className="px-1 text-center font-medium">Prioridad</th>}
                     <th scope="col" className="px-1 text-center font-medium">Estado</th>
                     <th scope="col" className="pl-1 pr-3 font-medium">Reportes</th>
                     <th scope="col" className="sticky right-0 bg-superficie-suave pl-2 pr-3 font-medium">Acciones</th>
@@ -229,6 +243,7 @@ export function ModuloIncidencias({ incidencias, catalogos, areas, generadoEn, p
                 <tbody>
                   {visibles.slice(0, limite).map((i) => {
                     const activa = seleccion?.id === i.id;
+                    const vencidas = meta ? metasVencidas(tiemposArea(i, ahora)) : [];
                     return (
                       <tr
                         key={i.id}
@@ -247,13 +262,25 @@ export function ModuloIncidencias({ incidencias, catalogos, areas, generadoEn, p
                           {i.tipo ?? '—'}
                           {i.situacion && <span className="block text-[12px] text-tinta-suave">{i.situacion}</span>}
                         </td>
-                        <td className="whitespace-nowrap px-1">{formatearNombreOperador(i.operador) ?? '—'}</td>
-                        <td className="whitespace-nowrap px-1">{i.unidad ?? '—'}</td>
+                        {!meta && <td className="whitespace-nowrap px-1">{formatearNombreOperador(i.operador) ?? '—'}</td>}
+                        {!meta && <td className="whitespace-nowrap px-1">{i.unidad ?? '—'}</td>}
                         <td className="whitespace-nowrap px-1">
                           {i.areaEscalamiento ?? 'Sin asignar'}
-                          <TiempoAreaCompacto incidencia={i} ahora={ahora} />
+                          {!meta && <TiempoAreaCompacto incidencia={i} ahora={ahora} />}
                         </td>
-                        <td className="px-1 text-center"><Pildora tono={tonoPrioridad[i.prioridad]}>{i.prioridad}</Pildora></td>
+                        {meta ? <>
+                          <td className="whitespace-nowrap px-1 tabular-nums">{textoDuracion(vencidas[0].minutos)}</td>
+                          <td className="whitespace-nowrap px-1">
+                            {vencidas.map((v) => (
+                              <span key={v.hito} className="block">{v.hito === 'respuesta' ? 'Respuesta' : 'Resolución'} · {textoDuracion(v.meta)}</span>
+                            ))}
+                          </td>
+                          <td className="whitespace-nowrap px-1 font-semibold tabular-nums text-critico-texto">
+                            {vencidas.map((v) => (
+                              <span key={v.hito} className="block">{Math.floor(v.minutos - v.meta).toLocaleString('es-MX')} min</span>
+                            ))}
+                          </td>
+                        </> : <td className="px-1 text-center"><Pildora tono={tonoPrioridad[i.prioridad]}>{i.prioridad}</Pildora></td>}
                         <td className="px-1 text-center"><Pildora tono={tonoEstado[i.estadoVisual]}>{i.estadoVisual}</Pildora></td>
                         <td className="pl-1 pr-3"><BotonReportePdf incidenciaId={i.id} folio={i.folio} /></td>
                         {/* Fija a la derecha: en teléfono se actualiza sin desplazar la tabla. */}

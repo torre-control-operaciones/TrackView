@@ -202,7 +202,7 @@ export function LineaTendencia({
         yAxis: {
           type: 'value', min, max,
           splitLine: { lineStyle: { color: COLORES.rejilla } },
-          axisLabel: { color: COLORES.tintaSuave, formatter: (v: number) => (formato === 'pct' ? `${v}%` : formatear(v)) }
+          axisLabel: { color: COLORES.tintaSuave, formatter: (v: number) => (formato === 'pct' ? `${v}%` : formatear(v, formato === 'min' ? 'min' : 'numero')) }
         },
         series: [{
           name: nombre, type: 'line', smooth: 0.35, data: valores, connectNulls: false,

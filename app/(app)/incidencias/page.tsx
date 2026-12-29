@@ -27,9 +27,12 @@ function Pestanas({ historial }: { historial: boolean }) {
   );
 }
 
-export default async function Incidencias({ searchParams }: { searchParams: Promise<{ vista?: string | string[] }> }) {
+export default async function Incidencias({ searchParams }: { searchParams: Promise<{ vista?: string | string[]; meta?: string | string[] }> }) {
   await exigirRuta('/incidencias');
-  const historial = (await searchParams).vista === 'historial';
+  const { vista, meta } = await searchParams;
+  const historial = vista === 'historial';
+  // Enlace de la tarjeta «Incidencias fuera de meta» (Análisis › Seguimiento).
+  const fueraDeMeta = meta === 'fuera';
   try {
     if (historial) {
       return <HistorialIncidencias incidencias={await listarHistorialIncidencias()} pestanas={<Pestanas historial />} />;
@@ -57,6 +60,7 @@ export default async function Incidencias({ searchParams }: { searchParams: Prom
         catalogos={catalogos}
         generadoEn={new Date().toISOString()}
         puedeEditar={sesion?.permisos.editar ?? false}
+        fueraDeMeta={fueraDeMeta}
         truncado={incidencias.length >= LIMITE_INCIDENCIAS}
         pestanas={<Pestanas historial={false} />}
       />

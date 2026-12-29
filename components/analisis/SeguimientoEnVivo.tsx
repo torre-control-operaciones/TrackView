@@ -1,10 +1,13 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
 import type { DatosSeguimiento } from '@/lib/services/analisis-operativo.service';
 import { Kpi, Panel } from './Desglose';
 import { BarrasAgrupadas, BarrasHorizontales, Dona, LineaTendencia } from './Graficas';
 import { COLORES, formatear } from './formato';
+import { TiemposAreaEnVivo } from './TiemposAreaEnVivo';
+import { useSesion } from '@/components/layout/SesionCliente';
 
 const INTERVALO_MS = 20_000;
 const pct = (n: number | null) => (n === null ? '—' : `${new Intl.NumberFormat('es-MX', { maximumFractionDigits: 1 }).format(n)}%`);
@@ -74,7 +77,8 @@ export function SeguimientoEnVivo({ inicial }: { inicial: DatosSeguimiento }) {
     return () => { clearInterval(t); document.removeEventListener('visibilitychange', visible); };
   }, [actualizar]);
 
-  const { kpis, atencion, sla, contesto } = datos;
+  const { kpis, atencion, sla, contesto, fueraDeMeta } = datos;
+  const abreIncidencias = useSesion()?.modulos.includes('incidencias') ?? false;
   const contestaron = contesto.find((c) => c.etiqueta === 'Sí')?.valor ?? 0;
   const noContestaron = contesto.find((c) => c.etiqueta === 'No')?.valor ?? 0;
   const tasa = contestaron + noContestaron ? (contestaron / (contestaron + noContestaron)) * 100 : null;
@@ -83,12 +87,12 @@ export function SeguimientoEnVivo({ inicial }: { inicial: DatosSeguimiento }) {
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm text-tinta-suave">
-          Estado operativo global actual de incidencias y seguimientos · sin filtros · se actualiza cada {INTERVALO_MS / 1000} s
+          Estado operativo global actual de incidencias y seguimientos · los filtros solo aplican a «Tiempos por área» · se actualiza cada {INTERVALO_MS / 1000} s
         </p>
         <IndicadorEnVivo actualizado={datos.actualizado} error={error} actualizando={actualizando} />
       </div>
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
         <Kpi
           titulo="Incidencias activas"
           valor={formatear(kpis.activas)}
@@ -104,7 +108,7 @@ export function SeguimientoEnVivo({ inicial }: { inicial: DatosSeguimiento }) {
           clase="border-marca-100 bg-marca-50"
         />
         <Kpi
-          titulo="Cumplimiento de SLA"
+          titulo="Cumplimiento de SLA de seguimiento"
           valor={pct(sla.cumplimiento)}
           detalle={`${formatear(sla.vencidos)} vencidos ahora · ${formatear(sla.porVencer)} por vencer (≤ 60 min)`}
           clase={sla.cumplimiento !== null && sla.cumplimiento < 80
@@ -117,6 +121,7 @@ export function SeguimientoEnVivo({ inicial }: { inicial: DatosSeguimiento }) {
           detalle={`Operador contestó: ${formatear(contestaron)} sí · ${formatear(noContestaron)} no`}
           clase="border-borde bg-superficie"
         />
+        <TarjetaFueraDeMeta datos={fueraDeMeta} enlace={abreIncidencias} />
       </div>
 
       {/* Fila 1: SLA · Reportadas por área · Carga por coordinador */}
@@ -154,8 +159,8 @@ export function SeguimientoEnVivo({ inicial }: { inicial: DatosSeguimiento }) {
         </Panel>
       </div>
 
-      {/* Fila 2: Transferidas vs. atendidas · Tiempo de respuesta por área · Tendencia de incidencias */}
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+      {/* Fila 2: Transferidas vs. atendidas · Tiempos por área · Tendencia de incidencias */}
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 xl:grid-cols-[minmax(0,3fr)_minmax(0,4fr)_minmax(0,3fr)]">
         <Panel titulo="Transferidas vs. atendidas" detalle="Con área de escalamiento (transferidas) frente a resueltas directamente">
           <BarrasAgrupadas
             horizontal
@@ -170,7 +175,7 @@ export function SeguimientoEnVivo({ inicial }: { inicial: DatosSeguimiento }) {
           <h4 className="mt-2 text-sm font-semibold uppercase tracking-wide text-tinta-suave">Transferidas por área</h4>
           <BarrasHorizontales datos={datos.transferencia.porArea} nombreValor="Incidencias" vacio="Sin incidencias escaladas." altoFila={26} />
         </Panel>
-        <RespuestaPorArea datos={datos.respuestaArea} />
+        <TiemposAreaEnVivo datos={datos.tiemposArea} actualizado={datos.actualizado} />
         <Panel titulo="Tendencia de incidencias" detalle="Incidencias registradas por día (últimos 14 días)">
           <LineaTendencia etiquetas={datos.tendencia.dias} valores={datos.tendencia.valores} nombre="Incidencias" alto={300}
             vacio="Sin incidencias en los últimos 14 días." />
@@ -180,72 +185,18 @@ export function SeguimientoEnVivo({ inicial }: { inicial: DatosSeguimiento }) {
   );
 }
 
-/**
- * Tiempo promedio que tarda cada área en atender lo que se le transfiere
- * (transferida_en -> atendida_area_en o cierre). Compacto para la cuadrícula de 3 columnas;
- * el detalle por área (mediana, esperando, meta) queda en un desplegable.
- */
-function RespuestaPorArea({ datos }: { datos: DatosSeguimiento['respuestaArea'] }) {
-  const conTiempo = datos.areas.filter((a) => a.promedioMin !== null);
-  const th = 'px-2 py-1.5 text-left text-[11.5px] font-semibold uppercase tracking-wide text-tinta-suave';
-  const td = 'px-2 py-1.5 text-[13px] tabular-nums';
-  return (
-    <Panel
-      titulo="Tiempo promedio de respuesta por área"
-      detalle={`Desde la transferencia al área hasta su atención o el cierre${
-        datos.atendidas ? ` · general ${formatear(datos.promedioGlobalMin, 'min')} (${formatear(datos.atendidas)} resp.)` : ''
-      }${datos.esperando ? ` · ${formatear(datos.esperando)} esperando` : ''}`}
-    >
-      {!datos.disponible ? (
-        <p className="py-8 text-center text-sm text-tinta-suave">
-          Falta ejecutar supabase/reglas_transferencia.sql para medir el tiempo de respuesta de las áreas.
-        </p>
-      ) : !datos.areas.length ? (
-        <p className="py-8 text-center text-sm text-tinta-suave">
-          Aún no hay incidencias transferidas con medición. Configura las reglas en Administrar › Reglas de transferencia.
-        </p>
-      ) : (
-        <>
-          <BarrasHorizontales
-            datos={conTiempo.map((a) => ({ etiqueta: a.area, valor: Math.round(a.promedioMin ?? 0) }))}
-            formato="min"
-            nombreValor="Promedio de respuesta"
-            vacio="Ninguna área ha registrado su atención todavía."
-          />
-          <details className="group mt-2">
-            <summary className="cursor-pointer text-sm font-semibold text-marca-500 hover:underline">Ver detalle por área</summary>
-            <div className="mt-2 overflow-x-auto">
-              <table className="w-full min-w-[420px]">
-                <thead className="border-b border-borde bg-superficie-suave">
-                  <tr>
-                    <th className={th}>Área</th>
-                    <th className={`${th} text-right`}>Atendidas</th>
-                    <th className={`${th} text-right`}>Mediana</th>
-                    <th className={`${th} text-right`}>Esperando</th>
-                    <th className={`${th} text-right`}>En meta</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-borde">
-                  {datos.areas.map((a) => (
-                    <tr key={a.area}>
-                      <td className={`${td} font-semibold`}>{a.area}</td>
-                      <td className={`${td} text-right`}>{formatear(a.atendidas)}</td>
-                      <td className={`${td} text-right`}>{formatear(a.medianaMin, 'min')}</td>
-                      <td className={`${td} text-right ${a.esperando ? 'font-semibold text-alerta-texto' : ''}`}
-                        title={a.esperaMaximaMin !== null ? `Espera más larga: ${formatear(a.esperaMaximaMin, 'min')}` : undefined}>
-                        {formatear(a.esperando)}
-                      </td>
-                      <td className={`${td} text-right`}>
-                        {a.conMeta ? `${pct((a.dentroMeta / a.conMeta) * 100)}` : '—'}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </details>
-        </>
-      )}
-    </Panel>
+/** Abiertas con una meta pendiente ya excedida; abre el listado de Incidencias con ese filtro aplicado. */
+function TarjetaFueraDeMeta({ datos, enlace }: { datos: DatosSeguimiento['fueraDeMeta']; enlace: boolean }) {
+  const tarjeta = (
+    <Kpi
+      titulo="Incidencias fuera de meta"
+      valor={formatear(datos.total)}
+      detalle={<>
+        {formatear(datos.sinAtender)} sin atender · {formatear(datos.sinResolver)} sin resolver
+        {enlace && <span className="mt-0.5 block font-semibold text-marca-500 group-hover:underline">Ver incidencias →</span>}
+      </>}
+      clase={`h-full ${datos.total ? 'border-critico-borde bg-critico-fondo text-critico-texto' : 'border-exito-borde bg-exito-fondo text-exito-texto'}`}
+    />
   );
+  return enlace ? <Link href="/incidencias?meta=fuera" className="group rounded-tarjeta">{tarjeta}</Link> : tarjeta;
 }

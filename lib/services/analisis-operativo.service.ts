@@ -2,6 +2,7 @@ import 'server-only';
 
 import type { FilaIncidencia, FilaSeguimiento } from '@/lib/types/operacion';
 import type { FilaAnalisis } from '@/lib/types/flota';
+import type { EstatusIncidencia } from '@/lib/types/dominio';
 import { claveEmpleado, firmaNombre } from '@/lib/utils/claves';
 import { MESES_CORTOS, claveMes, leerFecha, mesesEntre, nombreMes, partesFecha } from '@/lib/utils/fechas';
 import { formatearNombreOperador } from '@/lib/utils/nombres';
@@ -21,6 +22,9 @@ import { leerTablaAnalisis, type TablaAnalisis } from './flota.service';
 import { ubicarVarios } from './geocodificacion.service';
 import { cargarIndiceOperadores, type IndiceOperadores } from './operadores.service';
 import { FECHA_CORTE_OPERACION } from '@/lib/config/operacion';
+import { areaPermitida } from '@/lib/auth/areas';
+import { estadoVisual } from './reglas';
+import { metasVencidas, tiemposArea, type MedicionArea } from './transferencia-reglas';
 
 /**
  * Análisis operativo: cinco pestañas con datos reales de ambos proyectos.
@@ -1061,24 +1065,12 @@ const COLUMNAS_SEG_INC = [
 ] as const;
 /** Cronómetro del área (supabase/reglas_transferencia.sql). */
 const COLUMNAS_SEG_AREA = ['transferida_en', 'atendida_area_en'] as const;
+/** Resolución y metas aplicadas (supabase/tiempos_area.sql). */
+const COLUMNAS_SEG_TIEMPOS = ['resuelta_area_en', 'meta_respuesta_aplicada_min', 'meta_resolucion_aplicada_min'] as const;
+/** Periodo más amplio que ofrecen los filtros de tiempos por área (días). */
+const PERIODO_MAXIMO_MEDICION = 90;
 type FilaIncSeg = Pick<FilaIncidencia, (typeof COLUMNAS_SEG_INC)[number]>
-  & Partial<Pick<FilaIncidencia, (typeof COLUMNAS_SEG_AREA)[number] | 'meta_respuesta_aplicada_min'>>;
-
-/** Tiempo de respuesta de un área transferida (INCIDENCIAS.transferida_en -> atendida_area_en). */
-export interface RespuestaArea {
-  area: string;
-  /** Respuestas medidas (atendida_area_en registrada). */
-  atendidas: number;
-  promedioMin: number | null;
-  medianaMin: number | null;
-  /** Transferidas que siguen esperando atención del área (abiertas). */
-  esperando: number;
-  /** Espera más larga de las pendientes, en minutos. */
-  esperaMaximaMin: number | null;
-  /** Respuestas con meta configurada y cuántas la cumplieron. */
-  conMeta: number;
-  dentroMeta: number;
-}
+  & Partial<Pick<FilaIncidencia, (typeof COLUMNAS_SEG_AREA)[number] | (typeof COLUMNAS_SEG_TIEMPOS)[number]>>;
 
 export interface DatosSeguimiento {
   actualizado: string;
@@ -1088,8 +1080,10 @@ export interface DatosSeguimiento {
   contesto: Conteo[];
   reporta: Conteo[];
   transferencia: { categorias: string[]; abiertas: number[]; cerradas: number[]; porArea: Conteo[] };
-  /** Comparativa de tiempo promedio de respuesta por área transferida (mediciones reales). */
-  respuestaArea: { disponible: boolean; areas: RespuestaArea[]; promedioGlobalMin: number | null; atendidas: number; esperando: number };
+  /** Tiempos de cada incidencia asignada a un área; la pantalla los filtra y resume. false = falta ejecutar su SQL. */
+  tiemposArea: { cronometro: boolean; resolucion: boolean; mediciones: MedicionArea[] };
+  /** Incidencias abiertas con algún tiempo corriendo que ya excedió su meta. */
+  fueraDeMeta: { total: number; sinAtender: number; sinResolver: number };
   coordinadores: { nombre: string; mes: number; semana: number; hoy: number }[];
   /** Incidencias capturadas por día de alta (sus seguimientos no cuentan). */
   tendencia: { dias: string[]; valores: number[] };
@@ -1112,11 +1106,13 @@ export async function analisisSeguimiento(): Promise<DatosSeguimiento> {
     'Leer INCIDENCIAS'
   );
   let cronometroDisponible = true;
+  let resolucionDisponible = true;
   // Corte operativo fijo: esta pestaña arranca en cero; las demás de Análisis leen el histórico.
   const [incs, segsTodos, tipos] = await Promise.all([
-    leerIncs([...COLUMNAS_SEG_INC, ...COLUMNAS_SEG_AREA, 'meta_respuesta_aplicada_min']).catch((e: unknown) => {
-      // Sin supabase/tiempos_area.sql: se compara con la meta actual de la regla.
+    leerIncs([...COLUMNAS_SEG_INC, ...COLUMNAS_SEG_AREA, ...COLUMNAS_SEG_TIEMPOS]).catch((e: unknown) => {
+      // Sin supabase/tiempos_area.sql: no hay resolución y la respuesta se compara con la meta actual de la regla.
       if ((e as { detalle?: { code?: string } })?.detalle?.code !== '42703') throw e;
+      resolucionDisponible = false;
       return leerIncs([...COLUMNAS_SEG_INC, ...COLUMNAS_SEG_AREA]);
     }).catch((e: unknown) => {
       // Sin supabase/reglas_transferencia.sql todavía: se omite la comparativa por área.
@@ -1131,7 +1127,7 @@ export async function analisisSeguimiento(): Promise<DatosSeguimiento> {
     listarTiposIncidencia().catch(() => [])
   ]);
   const ahora = Date.now();
-  const estadoDe = (x: FilaIncSeg) =>
+  const estadoDe = (x: FilaIncSeg): EstatusIncidencia =>
     esCerrada(x.estatus) ? 'cerrada' : claveTexto(x.estatus).startsWith('CANCELAD') ? 'cancelada' : 'abierta';
   const incPorId = new Map(incs.map((x) => [String(x.id), x]));
   // Seguimientos nuevos de incidencias previas al corte tampoco cuentan.
@@ -1196,47 +1192,34 @@ export async function analisisSeguimiento(): Promise<DatosSeguimiento> {
     if (area) areas.push(area);
   }
 
-  // Tiempo de respuesta por área transferida: transferida_en -> atendida_area_en.
-  const metaDeTipo = new Map<string, { area: string | null; meta: number }>();
-  for (const t of tipos) {
-    if (!t.metaRespuestaAreaMinutos) continue;
-    for (const k of [claveTexto(t.descripcion), claveTexto(t.codigo)]) {
-      metaDeTipo.set(k, { area: t.areaTransferenciaAuto, meta: t.metaRespuestaAreaMinutos });
-    }
-  }
-  const porAreaResp = new Map<string, { area: string; tiempos: number[]; esperas: number[]; conMeta: number; dentroMeta: number }>();
+  // Tiempos por área: asignación -> En proceso (respuesta) y -> Resuelta (resolución).
+  const tipoPorClave = new Map(tipos.flatMap((t) => [claveTexto(t.descripcion), claveTexto(t.codigo)].map((k) => [k, t] as const)));
+  const nombreArea = new Map<string, string>();
+  const mediciones: MedicionArea[] = [];
   for (const x of incs) {
-    const area = x.area_escalamiento?.trim();
-    const inicio = x.transferida_en ? Date.parse(x.transferida_en) : NaN;
-    if (!area || Number.isNaN(inicio)) continue;
-    const k = claveTexto(area);
-    const r = porAreaResp.get(k) ?? { area, tiempos: [], esperas: [], conMeta: 0, dentroMeta: 0 };
-    const fin = x.atendida_area_en ? Date.parse(x.atendida_area_en) : NaN;
-    if (!Number.isNaN(fin)) {
-      const min = (fin - inicio) / 60_000;
-      if (min < 0 || min > 60 * 24 * 60) continue;
-      r.tiempos.push(min);
-      const regla = metaDeTipo.get(claveTexto(x['INCIDENCIA']));
-      const meta = x.meta_respuesta_aplicada_min !== undefined ? x.meta_respuesta_aplicada_min
-        : regla && (!regla.area || claveTexto(regla.area) === k) ? regla.meta : null;
-      if (meta) {
-        r.conMeta += 1;
-        if (min <= meta) r.dentroMeta += 1;
-      }
-    } else if (estadoDe(x) === 'abierta') {
-      r.esperas.push(Math.max(0, (ahora - inicio) / 60_000));
-    } else continue;
-    porAreaResp.set(k, r);
+    const estatus = estadoDe(x);
+    const areaFila = x.area_escalamiento?.trim();
+    const asignada = x.transferida_en ? Date.parse(x.transferida_en) : NaN;
+    if (estatus === 'cancelada' || !areaFila || !x.transferida_en || Number.isNaN(asignada)) continue;
+    // Las abiertas siempre cuentan; las cerradas, solo dentro del periodo más amplio de los filtros.
+    if (estatus === 'cerrada' && ahora - asignada > (PERIODO_MAXIMO_MEDICION + 1) * DIA) continue;
+    const area = nombreArea.get(claveTexto(areaFila)) ?? areaFila;
+    nombreArea.set(claveTexto(areaFila), area);
+    const regla = tipoPorClave.get(claveTexto(x['INCIDENCIA']));
+    const m = { estatus, transferidaEn: x.transferida_en, atendidaAreaEn: x.atendida_area_en ?? null, resueltaAreaEn: x.resuelta_area_en ?? null };
+    mediciones.push({
+      ...m, areaEscalamiento: area, tipo: regla?.descripcion ?? textoCampo(x['INCIDENCIA']) ?? 'Sin tipo',
+      estado: estadoVisual({ ...m, ultimoSeguimientoFecha: null }),
+      // Metas vigentes al asignarla; sin supabase/tiempos_area.sql, la de respuesta actual de la regla.
+      metaRespuestaAreaMin: x.meta_respuesta_aplicada_min !== undefined ? x.meta_respuesta_aplicada_min
+        : regla && (!regla.areaTransferenciaAuto || claveTexto(regla.areaTransferenciaAuto) === claveTexto(area)) ? regla.metaRespuestaAreaMinutos : null,
+      metaResolucionAreaMin: x.meta_resolucion_aplicada_min ?? null
+    });
   }
-  const respuestas = [...porAreaResp.values()].map<RespuestaArea>((r) => {
-    const e = estadistica(r.tiempos);
-    return {
-      area: r.area, atendidas: e.muestras, promedioMin: e.promedioMin, medianaMin: e.medianaMin,
-      esperando: r.esperas.length, esperaMaximaMin: r.esperas.length ? Math.max(...r.esperas) : null,
-      conMeta: r.conMeta, dentroMeta: r.dentroMeta
-    };
-  }).sort((a, b) => (b.promedioMin ?? -1) - (a.promedioMin ?? -1) || b.esperando - a.esperando);
-  const todosTiempos = [...porAreaResp.values()].flatMap((r) => r.tiempos);
+  // La tarjeta abre Incidencias, que solo muestra las áreas permitidas del usuario.
+  const fuera = mediciones.filter((m) => areaPermitida(m.areaEscalamiento, ctx.sesion.areasIncidencias ?? null)
+    && metasVencidas(tiemposArea(m, new Date(ahora))).length);
+  const sinAtender = fuera.filter((m) => !m.atendidaAreaEn).length;
 
   // Carga por coordinador y tendencia diaria (14 días).
   const hoy = partesFecha(new Date(ahora));
@@ -1298,13 +1281,8 @@ export async function analisisSeguimiento(): Promise<DatosSeguimiento> {
       cerradas: trans.cerradas,
       porArea: contar(areas, 10)
     },
-    respuestaArea: {
-      disponible: cronometroDisponible,
-      areas: respuestas.slice(0, 15),
-      promedioGlobalMin: estadistica(todosTiempos).promedioMin,
-      atendidas: todosTiempos.length,
-      esperando: respuestas.reduce((s, r) => s + r.esperando, 0)
-    },
+    tiemposArea: { cronometro: cronometroDisponible, resolucion: resolucionDisponible, mediciones },
+    fueraDeMeta: { total: fuera.length, sinAtender, sinResolver: fuera.length - sinAtender },
     coordinadores: [...coord.values()].sort((a, b) => b.mes - a.mes).slice(0, 12),
     tendencia: { dias: dias.map((d) => `${d.slice(8)}/${d.slice(5, 7)}`), valores: tendencia }
   };
