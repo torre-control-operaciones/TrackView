@@ -35,6 +35,7 @@ export function aTipoIncidencia(f: Record<string, unknown>): TipoIncidencia {
     descripcion: String(f.descripcion ?? f.codigo ?? ''),
     critica: f.critica === true || clave(f.severidad) === 'critico',
     severidad: String(f.severidad ?? (f.critica === true ? 'critico' : 'medio')),
+    area: String(f.area ?? '').trim() || null,
     tiempoSeguimientoMinutos: minutosRegla(f.tiempo_seguimiento_minutos),
     transferenciaAutomatica: f.transferencia_automatica === true && !!String(f.area_transferencia_auto ?? '').trim(),
     areaTransferenciaAuto: String(f.area_transferencia_auto ?? '').trim() || null,

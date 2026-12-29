@@ -64,11 +64,11 @@ export {
 } from './catalogos.service';
 export {
   listarUsuarios, crearUsuario, editarUsuario, cambiarEstatusUsuario, guardarSecciones, guardarAreasIncidencias, listarAreasAcceso,
-  crearTipoIncidencia, editarTipoIncidencia, eliminarTipoIncidencia,
+  crearTipoIncidencia, editarTipoIncidencia, eliminarTipoIncidencia, guardarAreaTipo, cambiarSituacionesTipo,
   crearEstadoIncidencia, editarEstadoIncidencia, eliminarEstadoIncidencia,
   crearSituacion, editarSituacion, eliminarSituacion, type DatosSituacion,
   listarAreasTransferencia, listarReglasTransferencia, guardarReglaTransferencia, type DatosReglaTransferencia,
-  type UsuarioAdmin, type DatosUsuario, type DatosTipoIncidencia, type DatosEstadoIncidencia
+  type UsuarioAdmin, type DatosUsuario, type DatosTipoIncidencia, type DatosTipoCompleto, type CambiosSituaciones, type DatosEstadoIncidencia
 } from './admin.service';
 export {
   listarPlantillasReporte, guardarPlantillaReporte, activarPlantillaReporte, eliminarPlantillaReporte, listarPlantillasSancion, datosReporteIncidencia, datosReporteOperador, datosReporteEvento

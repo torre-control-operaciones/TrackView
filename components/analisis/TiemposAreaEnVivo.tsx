@@ -147,7 +147,7 @@ export function TiemposAreaEnVivo({ datos, actualizado }: { datos: DatosSeguimie
           </p>
         ) : !datos.mediciones.length ? (
           <p className="py-8 text-center text-sm text-tinta-suave">
-            Aún no hay incidencias asignadas con medición. Configura las reglas en Administrar › Reglas de transferencia.
+            Aún no hay incidencias asignadas con medición. Configura las reglas en Administrar › Tipos de incidencia y reglas.
           </p>
         ) : (
           <>

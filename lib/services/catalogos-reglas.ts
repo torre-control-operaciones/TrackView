@@ -8,6 +8,8 @@ export interface TipoIncidencia {
   critica: boolean;
   /** cat_tipos_incidencia.severidad: 'critico' | 'alto' | 'medio' | 'bajo'. */
   severidad: string;
+  /** cat_tipos_incidencia.area: área a la que pertenece el tipo (informativa). */
+  area: string | null;
   /**
    * Regla de tiempo: minutos entre seguimientos (cat_tipos_incidencia.tiempo_seguimiento_minutos).
    * 0 = sin tiempo de seguimiento (solo registro informativo, sin SLA).
