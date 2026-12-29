@@ -7,14 +7,13 @@ import { Pildora, type Tono } from '@/components/centro-control/Pildoras';
 import { claseBotonPrimario, claseBotonSecundario } from '@/components/ficha-360/comunes';
 import { FECHA_INICIO_HISTORIAL } from '@/lib/config/operacion';
 import {
-  COLUMNAS_HISTORIAL, ESTADOS_HISTORIAL, FILTROS_VACIOS, SIN_REGISTRO, contarHistorial, filtrarHistorial, ordenarHistorial,
+  COLUMNAS_HISTORIAL, ESTADOS_HISTORIAL, FILTROS_VACIOS, SIN_REGISTRO, filtrarHistorial, ordenarHistorial,
   type ColumnaHistorial, type EstadoHistorial, type FiltrosHistorial, type IncidenciaHistorial
 } from '@/lib/utils/historial-incidencias';
 import { FichaHistorial } from './FichaHistorial';
-import { Kpi } from './ModuloIncidencias';
 
 const TABLAS_TIEMPO_REAL = ['INCIDENCIAS', 'SEGUIMIENTOS'] as const;
-/** Respaldo si se pierde la conexión en tiempo real (misma relectura que Incidencias activas). */
+/** Respaldo si se pierde la conexión en tiempo real. */
 const RELECTURA_MS = 60_000;
 const POR_PAGINA = 20;
 const PRIMER_DIA = FECHA_INICIO_HISTORIAL.slice(0, 10);
@@ -47,7 +46,7 @@ export function EnlaceMapa({ incidencia: i }: { incidencia: IncidenciaHistorial 
   );
 }
 
-export function HistorialIncidencias({ incidencias, pestanas }: { incidencias: IncidenciaHistorial[]; pestanas: React.ReactNode }) {
+export function HistorialIncidencias({ incidencias }: { incidencias: IncidenciaHistorial[] }) {
   const [versionDatos, setVersionDatos] = useState(0);
   const conexion = useTiempoReal('incidencias-historial', TABLAS_TIEMPO_REAL, () => setVersionDatos((v) => v + 1), RELECTURA_MS);
 
@@ -62,7 +61,6 @@ export function HistorialIncidencias({ incidencias, pestanas }: { incidencias: I
   const filtrosAplicados = useDeferredValue(filtros);
   const filtradas = useMemo(() => filtrarHistorial(incidencias, filtrosAplicados), [incidencias, filtrosAplicados]);
   const ordenadas = useMemo(() => ordenarHistorial(filtradas, orden.clave, orden.ascendente), [filtradas, orden]);
-  const conteo = useMemo(() => contarHistorial(filtradas), [filtradas]);
   const opciones = useMemo(() => {
     const unicos = (campo: 'tipo' | 'reporta') =>
       [...new Set(incidencias.flatMap((i) => i[campo] ?? []))].sort((a, b) => a.localeCompare(b, 'es'));
@@ -133,25 +131,10 @@ export function HistorialIncidencias({ incidencias, pestanas }: { incidencias: I
 
   return (
     <main className="px-3 pb-4 pt-2.5 sm:px-5">
-      <header>
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-          <h1 className="text-[30px] font-bold leading-tight tracking-tight">Incidencias</h1>
-          <IndicadorVivo estado={conexion} />
-        </div>
-        <p className="text-[16.5px] leading-snug text-tinta-suave">Historial desde el 1 de diciembre de 2026</p>
+      <header className="flex flex-wrap items-center gap-x-4 gap-y-1">
+        <h1 className="text-[30px] font-bold leading-tight tracking-tight">Historial de incidencias</h1>
+        <IndicadorVivo estado={conexion} />
       </header>
-      {pestanas}
-
-      <section aria-label="Indicadores del historial" className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4 xl:max-w-[860px]">
-        <Kpi titulo="Total registradas" valor={filtradas.length} tono="neutro" ayuda="Incidencias que cumplen los filtros" />
-        <Kpi titulo="Abiertas" valor={conteo.Abierta} tono="critico" ayuda="Abiertas que todavía no se atienden" />
-        <Kpi titulo="En seguimiento" valor={conteo['En seguimiento']} tono="alerta" ayuda="Abiertas con algún seguimiento, En proceso o Resueltas sin cerrar" />
-        <Kpi titulo="Cerradas" valor={conteo.Cerrada} tono="neutro" ayuda="Cerradas, incluidas las de solo registro" />
-      </section>
-      <p className="mt-2 text-[13px] text-tinta-suave">
-        “Abiertas” cuenta las que aún no se atienden; “En seguimiento”, las que ya tienen seguimiento o avance del área.
-        {conteo.Cancelada > 0 && ` El total incluye ${conteo.Cancelada.toLocaleString('es-MX')} ${conteo.Cancelada === 1 ? 'cancelada' : 'canceladas'}.`}
-      </p>
 
       <section aria-label="Búsqueda y filtros" className="mt-4 rounded-[10px] border border-borde bg-superficie p-3.5">
         <div className="flex flex-wrap items-center gap-2.5">
@@ -174,7 +157,7 @@ export function HistorialIncidencias({ incidencias, pestanas }: { incidencias: I
             EXPORTAR A EXCEL
           </button>
         </div>
-        <div className="mt-3 grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-2.5">
+        <div className="mt-3 grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] items-end gap-2.5">
           {texto('desde', 'Desde', 'date')}
           {texto('hasta', 'Hasta', 'date')}
           {texto('folio', 'Número de incidencia')}

@@ -168,12 +168,6 @@ export function ordenarHistorial(lista: IncidenciaHistorial[], clave: ColumnaHis
   });
 }
 
-export function contarHistorial(lista: IncidenciaHistorial[]): Record<EstadoHistorial, number> {
-  const r = { Abierta: 0, 'En seguimiento': 0, Cerrada: 0, Cancelada: 0 };
-  for (const i of lista) r[i.estado]++;
-  return r;
-}
-
 /** Un renglón de la cronología: nota de SEGUIMIENTOS o cambio de estado del área (incidencia_avances). */
 export interface EventoHistorial { id: string; origen: 'Seguimiento' | 'Cambio de estado'; fecha: string; persona: string | null; estado: string | null; detalle: string | null }
 

@@ -1,13 +1,11 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import Link from 'next/link';
 import type { DatosSeguimiento } from '@/lib/services/analisis-operativo.service';
 import { Kpi, Panel } from './Desglose';
 import { BarrasAgrupadas, BarrasHorizontales, Dona, LineaTendencia } from './Graficas';
 import { COLORES, formatear } from './formato';
 import { TiemposAreaEnVivo } from './TiemposAreaEnVivo';
-import { useSesion } from '@/components/layout/SesionCliente';
 
 const INTERVALO_MS = 20_000;
 const pct = (n: number | null) => (n === null ? '—' : `${new Intl.NumberFormat('es-MX', { maximumFractionDigits: 1 }).format(n)}%`);
@@ -78,7 +76,6 @@ export function SeguimientoEnVivo({ inicial }: { inicial: DatosSeguimiento }) {
   }, [actualizar]);
 
   const { kpis, atencion, sla, contesto, fueraDeMeta } = datos;
-  const abreIncidencias = useSesion()?.modulos.includes('incidencias') ?? false;
   const contestaron = contesto.find((c) => c.etiqueta === 'Sí')?.valor ?? 0;
   const noContestaron = contesto.find((c) => c.etiqueta === 'No')?.valor ?? 0;
   const tasa = contestaron + noContestaron ? (contestaron / (contestaron + noContestaron)) * 100 : null;
@@ -121,7 +118,12 @@ export function SeguimientoEnVivo({ inicial }: { inicial: DatosSeguimiento }) {
           detalle={`Operador contestó: ${formatear(contestaron)} sí · ${formatear(noContestaron)} no`}
           clase="border-borde bg-superficie"
         />
-        <TarjetaFueraDeMeta datos={fueraDeMeta} enlace={abreIncidencias} />
+        <Kpi
+          titulo="Incidencias fuera de meta"
+          valor={formatear(fueraDeMeta.total)}
+          detalle={`${formatear(fueraDeMeta.sinAtender)} sin atender · ${formatear(fueraDeMeta.sinResolver)} sin resolver`}
+          clase={fueraDeMeta.total ? 'border-critico-borde bg-critico-fondo text-critico-texto' : 'border-exito-borde bg-exito-fondo text-exito-texto'}
+        />
       </div>
 
       {/* Fila 1: SLA · Reportadas por área · Carga por coordinador */}
@@ -183,20 +185,4 @@ export function SeguimientoEnVivo({ inicial }: { inicial: DatosSeguimiento }) {
       </div>
     </div>
   );
-}
-
-/** Abiertas con una meta pendiente ya excedida; abre el listado de Incidencias con ese filtro aplicado. */
-function TarjetaFueraDeMeta({ datos, enlace }: { datos: DatosSeguimiento['fueraDeMeta']; enlace: boolean }) {
-  const tarjeta = (
-    <Kpi
-      titulo="Incidencias fuera de meta"
-      valor={formatear(datos.total)}
-      detalle={<>
-        {formatear(datos.sinAtender)} sin atender · {formatear(datos.sinResolver)} sin resolver
-        {enlace && <span className="mt-0.5 block font-semibold text-marca-500 group-hover:underline">Ver incidencias →</span>}
-      </>}
-      clase={`h-full ${datos.total ? 'border-critico-borde bg-critico-fondo text-critico-texto' : 'border-exito-borde bg-exito-fondo text-exito-texto'}`}
-    />
-  );
-  return enlace ? <Link href="/incidencias?meta=fuera" className="group rounded-tarjeta">{tarjeta}</Link> : tarjeta;
 }
