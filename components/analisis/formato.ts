@@ -12,6 +12,9 @@ export const COLORES = {
   rejilla: '#e4e8ec'
 };
 
+/** Estrella de la parada más larga en el mapa de Estadías (no aparece en el gradiente de calor). */
+export const COLOR_MAYOR_DURACION = '#7c3aed';
+
 export type Formato = 'numero' | 'kmh' | 'pct' | 'hmm' | 'min';
 
 export const nf = new Intl.NumberFormat('es-MX', { maximumFractionDigits: 1 });

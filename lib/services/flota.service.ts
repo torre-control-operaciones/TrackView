@@ -165,7 +165,7 @@ const claveColumna = (s: string) =>
  * Las columnas semanales "Visibilidad Sxx" de CAMARAS se agregan por patrón.
  */
 const COLUMNAS_ANALISIS = new Set([
-  'id', 'Fecha', 'fecha', 'Fecha Inicio', 'fecha_inicio', 'fecha_hora',
+  'id', 'Fecha', 'fecha', 'Fecha Inicio', 'fecha_inicio', 'fecha_hora', 'Hora Inicio', 'Fecha Fin', 'Hora Fin',
   'Operador', 'operador', 'Conductor', 'Conductor principal', 'conductor_principal',
   'NO. EMPLEADO', 'No Empleado', 'no_empleado', 'Numero de empleado', 'operador_no_empleado',
   'Unidad', 'unidad', 'unidad_eco', 'ECO', 'Eco', 'Economico', 'Vehiculo', 'Nombre',

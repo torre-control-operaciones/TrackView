@@ -33,12 +33,12 @@ const aBarras = (r: FilaRanking[]): DatoBarra[] =>
 function enlacePestana(clave: PestanaAnalisis, f: Filtros) {
   const q = new URLSearchParams({ tab: clave });
   // Al cambiar de pestaña el período vuelve a su valor por defecto (Incidencias: Este mes;
-  // Cámaras, Velocidad y Estadías: Últimos 90 días). Zona, área, operador y tipo se conservan.
+  // Cámaras, Velocidad y Estadías: Últimos 90 días). Zona, área, operador y tipos se conservan.
   if (clave !== 'seguimiento') {
     if (f.zona) q.set('zona', f.zona);
     if (f.area && clave === 'incidencias') q.set('area', f.area);
     if (f.operador) q.set('operador', f.operador);
-    if (f.tipo && clave === 'incidencias') q.set('tipo', f.tipo);
+    if (clave === 'incidencias') f.tipos.forEach((t) => q.append('tipo', t));
   }
   return `/analisis?${q}`;
 }
@@ -48,7 +48,7 @@ export default async function PaginaAnalisis({ searchParams }: { searchParams: B
   const sp = await searchParams;
   const pestana = normalizarPestana(uno(sp.tab));
   const filtros = normalizarFiltrosOperativos({
-    desde: uno(sp.desde), hasta: uno(sp.hasta), zona: uno(sp.zona), area: uno(sp.area), operador: uno(sp.operador), tipo: uno(sp.tipo)
+    desde: uno(sp.desde), hasta: uno(sp.hasta), zona: uno(sp.zona), area: uno(sp.area), operador: uno(sp.operador), tipo: sp.tipo
   }, pestana);
 
   let contenido: React.ReactNode;
@@ -64,8 +64,7 @@ export default async function PaginaAnalisis({ searchParams }: { searchParams: B
         const d = await analisisIncidencias(filtros);
         areas = [...d.areas, SIN_AREA_ANALISIS];
         if (filtros.area && !areas.some((a) => a.toLowerCase() === filtros.area!.toLowerCase())) areas.push(filtros.area);
-        tipos = d.tipos;
-        if (filtros.tipo && !tipos.some((t) => t.toLowerCase() === filtros.tipo!.toLowerCase())) tipos = [...tipos, filtros.tipo];
+        tipos = [...new Set([...d.tipos, ...filtros.tipos])];
         cuerpo = <VistaIncidencias d={d} />;
       } else if (pestana === 'camaras') cuerpo = <VistaCamaras d={await analisisCamaras(filtros)} />;
       else if (pestana === 'velocidad') cuerpo = <VistaVelocidad d={await analisisVelocidad(filtros)} />;
@@ -144,7 +143,7 @@ function VistaIncidencias({ d }: { d: DatosIncidencias }) {
           className="lg:col-span-2"
           titulo="Comparativo por año operativo"
           detalle={<>Ciclos del 30 de junio al 29 de junio · <b className="text-tinta">{fiscal.anterior.etiqueta}</b> ({fiscal.anterior.rango}): {formatear(fiscal.anterior.total)} ·{' '}
-            <b className="text-tinta">{fiscal.actual.etiqueta}</b> ({fiscal.actual.rango}): {formatear(fiscal.actual.total)} a la fecha. No depende del rango de fechas.</>}
+            <b className="text-tinta">{fiscal.actual.etiqueta}</b> ({fiscal.actual.rango}): {formatear(fiscal.actual.total)} a la fecha. Refleja los filtros activos excepto rango de fechas.</>}
         >
           <BarrasAgrupadas
             alto={300}
@@ -180,7 +179,7 @@ function VistaIncidencias({ d }: { d: DatosIncidencias }) {
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         <Panel titulo="Tendencia mensual de incidencias"
-          detalle={<>Enero a diciembre de <b className="text-tinta">{d.tendencia.anio}</b>: {formatear(d.tendencia.total)} incidencias. No depende del rango de fechas.{d.sinFecha ? ` ${formatear(d.sinFecha)} sin fecha válida no se grafican.` : ''}</>}>
+          detalle={<>Enero a diciembre de <b className="text-tinta">{d.tendencia.anio}</b>: {formatear(d.tendencia.total)} incidencias. Refleja los filtros activos excepto rango de fechas.{d.sinFecha ? ` ${formatear(d.sinFecha)} sin fecha válida no se grafican.` : ''}</>}>
           <LineaTendencia etiquetas={d.tendencia.meses.map((t) => t.mes)} valores={d.tendencia.meses.map((t) => t.valor)}
             vacio={`Sin incidencias en ${d.tendencia.anio}.`} />
         </Panel>
