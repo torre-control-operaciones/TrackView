@@ -7,6 +7,7 @@ import type { TipoAlerta } from '@/lib/types/dominio';
 import { Pildora, tonoAlerta, tonoEstado } from './Pildoras';
 import { PanelSeguimiento } from './PanelSeguimiento';
 import { CajaTiempoArea } from './TiempoArea';
+import { BotonEstado } from './BotonEstado';
 import { OtrasAlertas } from './OtrasAlertas';
 import type { IncidenciaConAlerta } from './CentroControl';
 import { BotonReportePdf } from '@/components/reportes/BotonReportePdf';
@@ -121,6 +122,7 @@ export function DetalleIncidencia({ incidencia: i, ahora, puedeEditar, versionDa
           {i.areaEscalamiento ? `Área asignada: ${i.areaEscalamiento}` : 'Sin área asignada'}
         </p>
         <CajaTiempoArea incidencia={i} ahora={ahora} className="mt-2" />
+        <BotonEstado key={`estado-${i.id}`} incidencia={i} className="mt-2" />
 
         {i.alerta && caja && (
           <section className={`mt-3 rounded-[10px] border px-3 pb-3 pt-2.5 ${caja.caja}`} aria-label="Alerta de seguimiento">

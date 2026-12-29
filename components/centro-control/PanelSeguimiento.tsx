@@ -9,12 +9,14 @@ import { TEXTO_SOLO_REGISTRO, esSinSeguimiento, textoRegla } from '@/lib/service
 import { fechaHoraOperacion } from '@/lib/utils/formato';
 import { TEXTO_SEGUIMIENTO_FINALIZADO, alertaSeguimiento, esCerrada } from '@/lib/services/reglas';
 import type { Seguimiento } from '@/lib/types/dominio';
+import type { AvanceArea } from '@/lib/services';
 import { Pildora, tonoAlerta, tonoEstado, tonoPrioridad } from './Pildoras';
 import {
   OPCIONES_GENERO_COSTO, OPCIONES_RESPONSABILIDAD, faltanDatosAseguradora, faltantesCierreAseguradora, involucraAseguradora,
   opcionDe, type IncidenciaCentro
 } from './tipos';
 import { CajaTiempoArea } from './TiempoArea';
+import { BotonEstado } from './BotonEstado';
 import { formatearNombreOperador } from '@/lib/utils/nombres';
 
 /**
@@ -36,7 +38,7 @@ export function PanelSeguimiento({ incidencia, puedeEditar, versionDatos, alCerr
   // Estados del tipo de incidencia y regla de tiempo (cat_tipos_incidencia).
   const [opciones, setOpciones] = useState<{
     estados: string[]; estadoActual: string | null; reglaMinutos: number; finalizada: boolean;
-    transferencia: { area: string; transferidaEn: string; atendidaAreaEn: string | null } | null;
+    avances: AvanceArea[];
   } | null>(null);
   // Cerrada (estatus o estado elegido): el reloj de seguimiento está detenido.
   const finalizada = incidencia.estatus !== 'abierta' || esCerrada(opciones?.estadoActual) || !!opciones?.finalizada;
@@ -72,14 +74,6 @@ export function PanelSeguimiento({ incidencia, puedeEditar, versionDatos, alCerr
     generoCosto: generoCosto || null
   }) : [];
   const idForm = useId();
-  // Cronómetro del área: lo más reciente del servidor (opciones) o lo que trae la incidencia.
-  const transferencia = {
-    areaEscalamiento: opciones?.transferencia?.area ?? incidencia.areaEscalamiento,
-    transferidaEn: opciones ? opciones.transferencia?.transferidaEn ?? null : incidencia.transferidaEn ?? null,
-    atendidaAreaEn: opciones ? opciones.transferencia?.atendidaAreaEn ?? null : incidencia.atendidaAreaEn ?? null,
-    metaRespuestaAreaMin: incidencia.metaRespuestaAreaMin ?? null
-  };
-  const esperaArea = !!transferencia.areaEscalamiento && !!transferencia.transferidaEn && !transferencia.atendidaAreaEn;
   const dialogoRef = useRef<HTMLDivElement>(null);
 
   const cargar = useCallback(async () => {
@@ -116,7 +110,6 @@ export function PanelSeguimiento({ incidencia, puedeEditar, versionDatos, alCerr
 
   function registrar(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    const f = new FormData(e.currentTarget);
     setIntento(true);
     setErrorAlta(null);
     // Candados: actualización y estado obligatorios; cierre de aseguradora con datos completos.
@@ -140,8 +133,7 @@ export function PanelSeguimiento({ incidencia, puedeEditar, versionDatos, alCerr
         noSiniestro: noSiniestro || null,
         ajustador: ajustador || null,
         responsabilidad: mostrarAseguradora ? responsabilidad || null : null,
-        generoCosto: mostrarAseguradora ? generoCosto || null : null,
-        atencionArea: esperaArea && f.get('atencionArea') === 'on'
+        generoCosto: mostrarAseguradora ? generoCosto || null : null
       });
       if (!r.ok) { setErrorAlta(r.error); return; }
       if (noSiniestro || ajustador) {
@@ -184,7 +176,22 @@ export function PanelSeguimiento({ incidencia, puedeEditar, versionDatos, alCerr
 
         <div className="flex-1 overflow-y-auto px-5 py-4">
           <Resumen incidencia={incidencia} estadoOperativo={opciones?.estadoActual ?? null} finalizada={finalizada} />
-          <CajaTiempoArea incidencia={transferencia} className="mt-3" />
+          <CajaTiempoArea incidencia={incidencia} className="mt-3" />
+          {captura && <BotonEstado incidencia={incidencia} className="mt-2" />}
+          {!!opciones?.avances.length && (
+            <details className="mt-3 text-[13px]">
+              <summary className="cursor-pointer font-semibold text-marca-500">Cambios de estado ({opciones.avances.length})</summary>
+              <ol className="mt-1.5 space-y-1">
+                {opciones.avances.map((a) => (
+                  <li key={a.id}>
+                    <span className="text-tinta-suave">{fechaHoraOperacion(a.cambiado_en)}</span>{' · '}
+                    {a.estado_anterior ? `${a.estado_anterior} → ` : 'Asignada: '}<b>{a.estado_nuevo}</b>
+                    <span className="text-tinta-suave">{[a.area, a.usuario_nombre].filter(Boolean).map((v) => ` · ${v}`).join('')}</span>
+                  </li>
+                ))}
+              </ol>
+            </details>
+          )}
           {mostrarAseguradora && (
             <SiniestroAseguradora
               noSiniestro={datos.noSiniestro}
@@ -275,17 +282,6 @@ export function PanelSeguimiento({ incidencia, puedeEditar, versionDatos, alCerr
                     <span className="font-semibold">Cierre bloqueado.</span> Antes de cerrar completa en “Siniestro / aseguradora”: {faltantesCierre.join(', ')}.
                   </span>
                 </p>
-              )}
-              {esperaArea && (
-                <label className="flex items-start gap-2.5 rounded-lg border border-borde bg-superficie px-3 py-2.5 text-[14px]">
-                  <input type="checkbox" name="atencionArea" className="mt-0.5 size-4 shrink-0 accent-[var(--color-marca-500)]" />
-                  <span>
-                    <span className="font-semibold">El área {transferencia.areaEscalamiento} ya atendió</span>
-                    <span className="block text-[12.5px] text-tinta-suave">
-                      Detiene el cronómetro del área y guarda su tiempo de respuesta. Cerrar la incidencia también lo detiene.
-                    </span>
-                  </span>
-                </label>
               )}
               <p className="flex items-center gap-1.5 text-[13px] text-tinta-suave">
                 <CalendarClock className="size-3.5 shrink-0" aria-hidden />

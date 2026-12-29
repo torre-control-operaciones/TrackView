@@ -43,7 +43,8 @@ export const PESTANAS_ANALISIS = [
   { clave: 'camaras', nombre: 'Cámaras' },
   { clave: 'velocidad', nombre: 'Velocidad' },
   { clave: 'estadias', nombre: 'Estadías' },
-  { clave: 'seguimiento', nombre: 'Seguimiento' }
+  { clave: 'seguimiento', nombre: 'Seguimiento' },
+  { clave: 'areas', nombre: 'Tiempos por área' }
 ] as const;
 export type PestanaAnalisis = (typeof PESTANAS_ANALISIS)[number]['clave'];
 
@@ -1060,7 +1061,7 @@ const COLUMNAS_SEG_INC = [
 /** Cronómetro del área (supabase/reglas_transferencia.sql). */
 const COLUMNAS_SEG_AREA = ['transferida_en', 'atendida_area_en'] as const;
 type FilaIncSeg = Pick<FilaIncidencia, (typeof COLUMNAS_SEG_INC)[number]>
-  & Partial<Pick<FilaIncidencia, (typeof COLUMNAS_SEG_AREA)[number]>>;
+  & Partial<Pick<FilaIncidencia, (typeof COLUMNAS_SEG_AREA)[number] | 'meta_respuesta_aplicada_min'>>;
 
 /** Tiempo de respuesta de un área transferida (INCIDENCIAS.transferida_en -> atendida_area_en). */
 export interface RespuestaArea {
@@ -1112,7 +1113,11 @@ export async function analisisSeguimiento(): Promise<DatosSeguimiento> {
   let cronometroDisponible = true;
   // Corte operativo fijo: esta pestaña arranca en cero; las demás de Análisis leen el histórico.
   const [incs, segsTodos, tipos] = await Promise.all([
-    leerIncs([...COLUMNAS_SEG_INC, ...COLUMNAS_SEG_AREA]).catch((e: unknown) => {
+    leerIncs([...COLUMNAS_SEG_INC, ...COLUMNAS_SEG_AREA, 'meta_respuesta_aplicada_min']).catch((e: unknown) => {
+      // Sin supabase/tiempos_area.sql: se compara con la meta actual de la regla.
+      if ((e as { detalle?: { code?: string } })?.detalle?.code !== '42703') throw e;
+      return leerIncs([...COLUMNAS_SEG_INC, ...COLUMNAS_SEG_AREA]);
+    }).catch((e: unknown) => {
       // Sin supabase/reglas_transferencia.sql todavía: se omite la comparativa por área.
       if ((e as { detalle?: { code?: string } })?.detalle?.code !== '42703') throw e;
       cronometroDisponible = false;
@@ -1211,9 +1216,11 @@ export async function analisisSeguimiento(): Promise<DatosSeguimiento> {
       if (min < 0 || min > 60 * 24 * 60) continue;
       r.tiempos.push(min);
       const regla = metaDeTipo.get(claveTexto(x['INCIDENCIA']));
-      if (regla && (!regla.area || claveTexto(regla.area) === k)) {
+      const meta = x.meta_respuesta_aplicada_min !== undefined ? x.meta_respuesta_aplicada_min
+        : regla && (!regla.area || claveTexto(regla.area) === k) ? regla.meta : null;
+      if (meta) {
         r.conMeta += 1;
-        if (min <= regla.meta) r.dentroMeta += 1;
+        if (min <= meta) r.dentroMeta += 1;
       }
     } else if (estadoDe(x) === 'abierta') {
       r.esperas.push(Math.max(0, (ahora - inicio) / 60_000));

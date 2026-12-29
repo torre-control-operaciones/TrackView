@@ -19,6 +19,8 @@ export interface TipoIncidencia {
   areaTransferenciaAuto: string | null;
   /** cat_tipos_incidencia.meta_respuesta_area_minutos (meta informativa de atención del área). */
   metaRespuestaAreaMinutos: number | null;
+  /** cat_tipos_incidencia.meta_resolucion_area_minutos (tiempo objetivo para resolver). */
+  metaResolucionAreaMinutos: number | null;
 }
 
 /** Estado de incidencia (cat_opciones, catalogo = 'estados_incidencia'). */

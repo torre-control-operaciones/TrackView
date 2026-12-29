@@ -12,41 +12,90 @@ import {
 
 type Unidad = 'min' | 'h';
 
-interface Borrador {
-  activa: boolean;
-  area: string;
-  /** Texto del campo de meta ('' = sin meta). */
-  meta: string;
+interface MetaCapturada {
+  /** Texto del campo ('' = sin meta). */
+  valor: string;
   unidad: Unidad;
 }
 
-function borradorDe(t: TipoIncidencia): Borrador {
-  const m = t.metaRespuestaAreaMinutos;
+interface Borrador {
+  activa: boolean;
+  area: string;
+  respuesta: MetaCapturada;
+  resolucion: MetaCapturada;
+}
+
+function metaDe(m: number | null): MetaCapturada {
   const enHoras = !!m && m >= 60 && m % 60 === 0;
+  return { valor: m ? String(enHoras ? m / 60 : m) : '', unidad: enHoras ? 'h' : 'min' };
+}
+
+function borradorDe(t: TipoIncidencia): Borrador {
   return {
     activa: t.transferenciaAutomatica,
     area: t.areaTransferenciaAuto ?? '',
-    meta: m ? String(enHoras ? m / 60 : m) : '',
-    unidad: enHoras ? 'h' : 'min'
+    respuesta: metaDe(t.metaRespuestaAreaMinutos),
+    resolucion: metaDe(t.metaResolucionAreaMinutos)
   };
 }
 
 /** Meta capturada -> minutos (null = sin meta; NaN = valor no válido). */
-function minutosDe(b: Borrador): number | null {
-  if (!b.meta.trim()) return null;
-  const n = Number(b.meta);
+function minutosDe(m: MetaCapturada): number | null {
+  if (!m.valor.trim()) return null;
+  const n = Number(m.valor);
   if (!Number.isFinite(n) || n <= 0) return Number.NaN;
-  return Math.round(b.unidad === 'h' ? n * 60 : n);
+  return Math.round(m.unidad === 'h' ? n * 60 : n);
 }
 
 function igual(a: Borrador, b: Borrador): boolean {
-  return a.activa === b.activa && a.area === b.area && minutosDe(a) === minutosDe(b);
+  return a.activa === b.activa && a.area === b.area
+    && minutosDe(a.respuesta) === minutosDe(b.respuesta) && minutosDe(a.resolucion) === minutosDe(b.resolucion);
+}
+
+function CampoMeta({ meta, alCambiar, etiqueta, deshabilitado }: {
+  meta: MetaCapturada; alCambiar: (m: MetaCapturada) => void; etiqueta: string; deshabilitado: boolean;
+}) {
+  const minutos = minutosDe(meta);
+  const invalida = Number.isNaN(minutos);
+  const horas = meta.unidad === 'h';
+  return (
+    <>
+      <div className="flex items-center gap-2">
+        <input
+          type="number"
+          inputMode="decimal"
+          min={horas ? 0.25 : 1}
+          step={horas ? 0.25 : 1}
+          max={horas ? 720 : 43200}
+          placeholder="Opcional"
+          aria-label={etiqueta}
+          value={meta.valor}
+          disabled={deshabilitado}
+          onChange={(e) => alCambiar({ ...meta, valor: e.target.value })}
+          className={`${claseCampo} w-24 ${invalida ? 'border-critico-borde' : ''}`}
+        />
+        <select
+          aria-label={`Unidad: ${etiqueta}`}
+          value={meta.unidad}
+          disabled={deshabilitado}
+          onChange={(e) => alCambiar({ ...meta, unidad: e.target.value as Unidad })}
+          className={`${claseCampo} w-28`}
+        >
+          <option value="min">minutos</option>
+          <option value="h">horas</option>
+        </select>
+      </div>
+      {minutos !== null && !invalida && !horas && minutos >= 60 && (
+        <p className="mt-1 text-[12px] text-tinta-suave">= {textoDuracion(minutos)}</p>
+      )}
+    </>
+  );
 }
 
 /**
  * Pestaña "Reglas de transferencia": por tipo de incidencia, si se transfiere
- * sola al registrarse, a qué área (INCIDENCIAS.area_escalamiento) y la meta
- * de tiempo de atención del área (informativa).
+ * sola al registrarse, a qué área (INCIDENCIAS.area_escalamiento) y las metas
+ * de esa área para empezar a atenderla y para resolverla.
  */
 export function ReglasTransferenciaAdmin({ tipos, areas }: { tipos: TipoIncidencia[]; areas: string[] }) {
   const activas = tipos.filter((t) => t.transferenciaAutomatica).length;
@@ -54,7 +103,7 @@ export function ReglasTransferenciaAdmin({ tipos, areas }: { tipos: TipoIncidenc
     <Tarjeta>
       <EncabezadoTarjeta
         titulo="Reglas de transferencia"
-        descripcion="Al registrar una incidencia de un tipo con transferencia automática se asigna sola a su área destino y empieza a medirse el tiempo de atención de esa área."
+        descripcion="Al registrar una incidencia de un tipo con transferencia automática se asigna sola a su área destino y empiezan a medirse sus tiempos de respuesta y resolución."
       >
         <Pildora tono={activas ? 'marca' : 'neutro'}>
           <ArrowRightLeft className="mr-1 size-3.5" aria-hidden />
@@ -63,13 +112,14 @@ export function ReglasTransferenciaAdmin({ tipos, areas }: { tipos: TipoIncidenc
       </EncabezadoTarjeta>
       {!tipos.length ? <Vacio>No hay tipos de incidencia registrados.</Vacio> : (
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[920px]">
+          <table className="w-full min-w-[1120px]">
             <thead className="border-b border-borde bg-superficie-suave">
               <tr>
                 <th className={claseTh}>Tipo de incidencia</th>
                 <th className={claseTh}>Transferencia automática</th>
                 <th className={claseTh}>Área destino</th>
-                <th className={claseTh}>Meta de respuesta del área</th>
+                <th className={claseTh}>Meta de respuesta</th>
+                <th className={claseTh}>Meta de resolución</th>
                 <th className={`${claseTh} text-right`}>Acciones</th>
               </tr>
             </thead>
@@ -80,8 +130,8 @@ export function ReglasTransferenciaAdmin({ tipos, areas }: { tipos: TipoIncidenc
         </div>
       )}
       <p className="border-t border-borde px-5 py-3 text-[12.5px] text-tinta-suave">
-        El cronómetro del área se detiene cuando se registra su atención en el panel de seguimiento o se cierra la incidencia.
-        La meta es informativa: alimenta la comparativa de tiempo de respuesta por área en Análisis › Seguimiento.
+        Las dos metas cuentan desde la asignación, las 24 horas: respuesta hasta «En proceso» y resolución hasta «Resuelta».
+        Un cambio de meta aplica a las incidencias nuevas; las ya asignadas conservan la suya. Resultados en Análisis › Tiempos por área.
       </p>
     </Tarjeta>
   );
@@ -97,16 +147,16 @@ function FilaRegla({ tipo, areas }: { tipo: TipoIncidencia; areas: string[] }) {
   if (previo !== original) { setPrevio(original); setB(original); }
 
   const cambiado = !igual(b, original);
-  const minutos = minutosDe(b);
-  const metaInvalida = Number.isNaN(minutos);
+  const respuesta = minutosDe(b.respuesta);
+  const resolucion = minutosDe(b.resolucion);
   // Área guardada que ya no está en la lista: se conserva como opción.
   const opciones = b.area && !areas.includes(b.area) ? [b.area, ...areas] : areas;
 
   function guardar() {
     if (b.activa && !b.area) { setError('Elige el área destino para activar la transferencia automática.'); return; }
-    if (metaInvalida) { setError('La meta debe ser un número mayor a cero.'); return; }
+    if (Number.isNaN(respuesta) || Number.isNaN(resolucion)) { setError('Las metas deben ser números mayores a cero.'); return; }
     ejecutar(() => accionGuardarReglaTransferencia(tipo.codigo, {
-      transferenciaAutomatica: b.activa, areaDestino: b.area || null, metaMinutos: minutos
+      transferenciaAutomatica: b.activa, areaDestino: b.area || null, metaMinutos: respuesta, metaResolucionMinutos: resolucion
     }));
   }
 
@@ -143,34 +193,12 @@ function FilaRegla({ tipo, areas }: { tipo: TipoIncidencia; areas: string[] }) {
           </select>
         </td>
         <td className={claseTd}>
-          <div className="flex items-center gap-2">
-            <input
-              type="number"
-              inputMode="decimal"
-              min={b.unidad === 'h' ? 0.25 : 1}
-              step={b.unidad === 'h' ? 0.25 : 1}
-              max={b.unidad === 'h' ? 720 : 43200}
-              placeholder="Opcional"
-              aria-label={`Meta de respuesta del área para ${tipo.descripcion}`}
-              value={b.meta}
-              disabled={pendiente}
-              onChange={(e) => { setError(null); setB({ ...b, meta: e.target.value }); }}
-              className={`${claseCampo} w-28 ${metaInvalida ? 'border-critico-borde' : ''}`}
-            />
-            <select
-              aria-label="Unidad de la meta"
-              value={b.unidad}
-              disabled={pendiente}
-              onChange={(e) => setB({ ...b, unidad: e.target.value as Unidad })}
-              className={`${claseCampo} w-28`}
-            >
-              <option value="min">minutos</option>
-              <option value="h">horas</option>
-            </select>
-          </div>
-          {minutos !== null && !metaInvalida && b.unidad === 'min' && minutos >= 60 && (
-            <p className="mt-1 text-[12px] text-tinta-suave">= {textoDuracion(minutos)}</p>
-          )}
+          <CampoMeta meta={b.respuesta} deshabilitado={pendiente} etiqueta={`Meta de respuesta de ${tipo.descripcion}`}
+            alCambiar={(respuesta) => { setError(null); setB({ ...b, respuesta }); }} />
+        </td>
+        <td className={claseTd}>
+          <CampoMeta meta={b.resolucion} deshabilitado={pendiente} etiqueta={`Meta de resolución de ${tipo.descripcion}`}
+            alCambiar={(resolucion) => { setError(null); setB({ ...b, resolucion }); }} />
         </td>
         <td className={`${claseTd} text-right`}>
           <div className="inline-flex gap-2">
@@ -192,7 +220,7 @@ function FilaRegla({ tipo, areas }: { tipo: TipoIncidencia; areas: string[] }) {
       </tr>
       {error && (
         <tr>
-          <td colSpan={5} className="px-4 pb-3 pt-0"><MensajeError error={error} /></td>
+          <td colSpan={6} className="px-4 pb-3 pt-0"><MensajeError error={error} /></td>
         </tr>
       )}
     </>

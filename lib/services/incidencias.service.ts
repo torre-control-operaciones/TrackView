@@ -1,10 +1,11 @@
 import 'server-only';
 
 import type { FilaIncidencia, Prioridad } from '@/lib/types/operacion';
-import type { IncidenciaCruzada, Incidencia, Seguimiento } from '@/lib/types/dominio';
+import type { EstadoVisualIncidencia, IncidenciaCruzada, Incidencia, Seguimiento } from '@/lib/types/dominio';
 import { claveEco, claveEmpleado } from '@/lib/utils/claves';
 import { ErrorServicio, TABLAS, leerTodo, col, verificar } from './base';
-import { requerirContexto, type Contexto } from './contexto';
+import { areaPermitida, puedeValidarCierre } from '@/lib/auth/areas';
+import { obtenerSesion, requerirContexto, type Contexto } from './contexto';
 import { cargarIndiceFlota } from './flota.service';
 import { aFilaIncidencia, aIncidencia, type DatosIncidencia } from './mapeos';
 import { cargarIndiceOperadores, variantesEmpleado } from './operadores.service';
@@ -17,7 +18,8 @@ import { resumenCambios } from './auditoria-formato';
 import { CACHE, invalidarCache, medir } from './cache';
 import { buscarTipoIncidencia, calcularProximoSeguimiento, listarSituaciones, listarTiposIncidencia, minutosSeguimientoDe } from './catalogos.service';
 import { esSinSeguimiento, minutosDeSituacion, tipoConSituacion } from './catalogos-reglas';
-import { mismaArea } from './transferencia-reglas';
+import { accionesArea, mismaArea, textoDuracion, tiemposArea } from './transferencia-reglas';
+import { faltantesCierreAseguradora } from '@/components/centro-control/tipos';
 
 /** Columna aún no creada (falta ejecutar supabase/reglas_transferencia.sql). */
 function faltaColumnaTransferencia(e: { code?: string; message?: string } | null): boolean {
@@ -53,21 +55,24 @@ async function indiceTipos() {
  *   INCIDENCIAS."REMOLQUE 1/2" -> REMOLQUES."ECO"             (Flota)
  */
 export async function cruzarIncidencias(lista: Incidencia[], ahora = new Date()): Promise<IncidenciaCruzada[]> {
-  const [ops, flota, tipos, situaciones] = await Promise.all([
-    cargarIndiceOperadores(), cargarIndiceFlota(), indiceTipos(), listarSituaciones().catch(() => [])
+  const [ops, flota, tipos, situaciones, sesion] = await Promise.all([
+    cargarIndiceOperadores(), cargarIndiceFlota(), indiceTipos(), listarSituaciones().catch(() => []), obtenerSesion()
   ]);
   return lista.map((base) => {
     const regla = tipos.reglaArea.get(claveTipo(base.tipo));
-    // La meta aplica al área destino de la regla (o a cualquier área si la regla no fija una).
+    // Sin supabase/tiempos_area.sql: meta actual de la regla, si el área es la suya (o la regla no fija una).
     const meta = regla && (!regla.area || mismaArea(regla.area, base.areaEscalamiento)) ? regla.meta : null;
     // La regla propia de la situación prevalece sobre un tipo "solo registro".
     const soloRegistro = tipos.soloRegistro.has(claveTipo(base.tipo)) && minutosDeSituacion(situaciones, base.situacion) === null;
     // Solo registro: evento informativo ya finalizado aunque la fila siga "abierta" (registros previos al cambio).
     const finalizar = soloRegistro && base.estatus === 'abierta' ? { estatus: 'cerrada' as const, proximoSeguimiento: null } : {};
-    const i = { ...base, ...finalizar, soloRegistro, metaRespuestaAreaMin: meta };
+    const i = { ...base, ...finalizar, soloRegistro, metaRespuestaAreaMin: base.metaRespuestaAreaMin === undefined ? meta : base.metaRespuestaAreaMin };
+    const estado = estadoVisual(i);
+    const deSuArea = !!sesion?.permisos.editar && !!i.transferidaEn && areaPermitida(i.areaEscalamiento, sesion.areasIncidencias);
     return {
       ...i,
-      estadoVisual: estadoVisual(i),
+      estadoVisual: estado,
+      acciones: accionesArea(estado, deSuArea, deSuArea && puedeValidarCierre(sesion!, i.areaEscalamiento)),
       alerta: alertaSeguimiento(i, ahora),
       operadorFicha: ops.porClave.get(claveEmpleado(i.noEmpleado)) ?? null,
       unidadFicha: flota.unidadPorEco.get(claveEco(i.unidad)) ?? null,
@@ -107,8 +112,10 @@ const SELECT_LISTA_ESTADO = `${SELECT_LISTA},estado_operativo`;
 const SELECT_LISTA_COMPLETA = `${SELECT_LISTA_ESTADO},transferida_en,atendida_area_en`;
 /** Con la situación (supabase/situaciones_incidencia.sql). */
 const SELECT_LISTA_SITUACION = `${SELECT_LISTA_COMPLETA},situacion`;
-type NivelSelect = 'situacion' | 'completa' | 'estado' | 'base';
-const SELECTS: Record<NivelSelect, string> = { situacion: SELECT_LISTA_SITUACION, completa: SELECT_LISTA_COMPLETA, estado: SELECT_LISTA_ESTADO, base: SELECT_LISTA };
+/** Con resolución y metas aplicadas (supabase/tiempos_area.sql). */
+const SELECT_LISTA_TIEMPOS = `${SELECT_LISTA_SITUACION},resuelta_area_en,meta_respuesta_aplicada_min,meta_resolucion_aplicada_min`;
+type NivelSelect = 'tiempos' | 'situacion' | 'completa' | 'estado' | 'base';
+const SELECTS: Record<NivelSelect, string> = { tiempos: SELECT_LISTA_TIEMPOS, situacion: SELECT_LISTA_SITUACION, completa: SELECT_LISTA_COMPLETA, estado: SELECT_LISTA_ESTADO, base: SELECT_LISTA };
 
 /**
  * Consulta base con filtros que PostgREST puede resolver en la base.
@@ -157,10 +164,11 @@ async function leerIncidencias(filtros: FiltrosIncidencias): Promise<IncidenciaC
     if ((e as { detalle?: { code?: string } })?.detalle?.code !== '42703') throw e;
     return leer(nivel);
   };
+  // resuelta_area_en y metas aplicadas: supabase/tiempos_area.sql;
   // situacion: supabase/situaciones_incidencia.sql;
   // transferida_en / atendida_area_en: supabase/reglas_transferencia.sql;
   // estado_operativo: supabase/administrar_y_reglas_tiempo.sql.
-  const filas = await leer('situacion').catch(sinColumna('completa')).catch(sinColumna('estado')).catch(sinColumna('base'));
+  const filas = await leer('tiempos').catch(sinColumna('situacion')).catch(sinColumna('completa')).catch(sinColumna('estado')).catch(sinColumna('base'));
 
   let lista = await cruzarIncidencias(filas.map(aIncidencia));
   // Estatus normalizado (incluye estado operativo "Cerrada" y mayúsculas/minúsculas).
@@ -377,6 +385,52 @@ export async function actualizarIncidencia(id: string, cambios: DatosIncidencia)
     { tabla: TABLAS.incidencias, registroId: id, antes, datos: { folio: incidencia.folio, ...fila } });
   invalidarCache(CACHE.operacion);
   return incidencia;
+}
+
+/**
+ * Botón "Actualizar estado": pasa la incidencia de `desde` a `hacia` en un clic
+ * (Por atender -> En proceso -> Resuelta -> Cerrada, o Resuelta -> En proceso al rechazar).
+ * Solo guarda si nadie la cambió antes; el historial (incidencia_avances) lo escribe la base.
+ */
+export async function cambiarEstadoArea(id: string, desde: EstadoVisualIncidencia, hacia: EstadoVisualIncidencia): Promise<void> {
+  const ctx = await requerirContexto('editar');
+  const fila = await leerFila(ctx, id);
+  if (!fila) throw new ErrorServicio('NO_ENCONTRADO', 'La incidencia no existe.');
+  const [i] = await cruzarIncidencias([aIncidencia(fila)]);
+  const YA_CAMBIO = `${i.folio ?? 'La incidencia'} ya fue actualizada por otra persona. Revisa su estado actual.`;
+  if (i.estadoVisual !== desde) throw new ErrorServicio('DATOS_INVALIDOS', YA_CAMBIO);
+  if (!i.acciones.includes(hacia)) throw new ErrorServicio('SIN_PERMISO', 'Tu perfil no puede hacer este cambio en esta incidencia.');
+
+  // Nunca antes de la fecha previa (relojes de servidores distintos).
+  const marca = (previa: string | null | undefined) => new Date(Math.max(Date.now(), Date.parse(previa ?? '') || 0)).toISOString();
+  let cambios: Partial<FilaIncidencia>;
+  if (hacia === 'Resuelta') cambios = { resuelta_area_en: marca(i.atendidaAreaEn) };
+  else if (hacia === 'Cerrada') {
+    const faltan = faltantesCierreAseguradora(i);
+    if (faltan.length) throw new ErrorServicio('DATOS_INVALIDOS', `No se puede cerrar: completa ${faltan.join(', ')} en "Ver seguimiento".`);
+    cambios = { estatus: 'cerrada', estado_operativo: 'Cerrada', proximo_seguimiento: null };
+  } else cambios = desde === 'Resuelta' ? { resuelta_area_en: null } : { atendida_area_en: marca(i.transferidaEn) };
+
+  let q = ctx.op.from(TABLAS.incidencias).update(cambios).eq('id', fila.id);
+  for (const c of ['estatus', 'transferida_en', 'atendida_area_en', 'resuelta_area_en'] as const) {
+    const v = fila[c] ?? null;
+    q = v === null ? q.is(c, null) : q.eq(c, v);
+  }
+  const r = await q.select('*');
+  if (r.error && /resuelta_area_en/.test(r.error.message)) {
+    throw new ErrorServicio('DATOS_INVALIDOS', 'Falta ejecutar supabase/tiempos_area.sql en la base de Operación.');
+  }
+  const guardadas = verificar(r, 'Actualizar estado') as FilaIncidencia[];
+  if (!guardadas.length) throw new ErrorServicio('DATOS_INVALIDOS', YA_CAMBIO);
+
+  const t = tiemposArea(aIncidencia(guardadas[0]));
+  const rechazo = desde === 'Resuelta' && hacia === 'En proceso';
+  const tiempo = rechazo ? null : hacia === 'En proceso' ? t?.respuesta : t?.resolucion;
+  await registrarCambio(hacia === 'Cerrada' ? 'incidencia_cerrada' : 'incidencia_editada',
+    `${rechazo ? 'Se rechazó la resolución de' : 'Avance de'} la incidencia ${[i.folio ?? id, i.tipo].filter(Boolean).join(' · ')} — ${desde} → ${hacia} · área ${i.areaEscalamiento}${
+      tiempo ? ` · ${hacia === 'En proceso' ? 'respuesta' : 'resolución'} en ${textoDuracion(tiempo.minutos)}` : ''}`,
+    { tabla: TABLAS.incidencias, registroId: i.id, antes: { estado: desde }, datos: { folio: i.folio, estado: hacia, area: i.areaEscalamiento } });
+  invalidarCache(CACHE.operacion);
 }
 
 export interface DatosCierre {

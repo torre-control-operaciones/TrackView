@@ -3,7 +3,7 @@ import { unstable_rethrow } from 'next/navigation';
 import { Info } from 'lucide-react';
 import {
   DISTANCIA_CERCANA_M, ErrorServicio, exigirRuta, META_VISIBILIDAD, PESTANAS_ANALISIS, SIN_AREA_ANALISIS, UMBRAL_VELOCIDAD, ZONAS,
-  analisisCamaras, analisisEstadias, analisisIncidencias, analisisSeguimiento, analisisVelocidad,
+  analisisCamaras, analisisEstadias, analisisIncidencias, analisisSeguimiento, analisisTiemposArea, analisisVelocidad,
   normalizarFiltrosOperativos, normalizarPestana, opcionesFiltros,
   type DatosCamaras, type DatosEstadias, type DatosIncidencias, type DatosVelocidad, type FilaRanking,
   type FiltrosOperativos as Filtros, type PestanaAnalisis
@@ -12,6 +12,7 @@ import { FiltrosOperativos } from '@/components/analisis/FiltrosOperativos';
 import { PestanaEnlace } from '@/components/analisis/PestanaEnlace';
 import { HallazgosPatrones } from '@/components/analisis/HallazgosPatrones';
 import { SeguimientoEnVivo } from '@/components/analisis/SeguimientoEnVivo';
+import { TiemposPorArea } from '@/components/analisis/TiemposPorArea';
 import { MapaAnalisis } from '@/components/analisis/MapaAnalisis';
 import { EstadiasInteractivas } from '@/components/analisis/EstadiasInteractivas';
 import { VelocidadInteractiva } from '@/components/analisis/VelocidadInteractiva';
@@ -34,7 +35,7 @@ function enlacePestana(clave: PestanaAnalisis, f: Filtros) {
   const q = new URLSearchParams({ tab: clave });
   // Al cambiar de pestaña el período vuelve a su valor por defecto (Incidencias: Este mes;
   // Cámaras, Velocidad y Estadías: Últimos 90 días). Zona, área, operador y tipos se conservan.
-  if (clave !== 'seguimiento') {
+  if (clave !== 'seguimiento' && clave !== 'areas') {
     if (f.zona) q.set('zona', f.zona);
     if (f.area && clave === 'incidencias') q.set('area', f.area);
     if (f.operador) q.set('operador', f.operador);
@@ -57,6 +58,12 @@ export default async function PaginaAnalisis({ searchParams }: { searchParams: B
   try {
     if (pestana === 'seguimiento') {
       contenido = <SeguimientoEnVivo inicial={await analisisSeguimiento()} />;
+    } else if (pestana === 'areas') {
+      const f = {
+        desde: filtros.desde, hasta: filtros.hasta, area: filtros.area, tipo: filtros.tipos[0] ?? null,
+        estado: uno(sp.estado) || null, cumplimiento: uno(sp.cumplimiento) || null
+      };
+      contenido = <TiemposPorArea d={await analisisTiemposArea(f)} filtros={f} />;
     } else {
       const opciones = opcionesFiltros().catch(() => ({ operadores: [] as string[], areas: [] as string[] }));
       let cuerpo: React.ReactNode;
