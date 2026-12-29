@@ -182,3 +182,48 @@ export function indicadoresPorArea(filas: FilaTiempos[]): IndicadoresArea[] {
   return [...grupos.values()].map((g) => indicadoresDe(g[0].tiempos.area, g))
     .sort((a, b) => b.total - a.total || a.area.localeCompare(b.area, 'es'));
 }
+
+/* ───────── Metas por hito (Análisis › Seguimiento y filtro "Fuera de meta") ───────── */
+
+export type Hito = 'respuesta' | 'resolucion';
+
+/** Tiempos que siguen corriendo y ya excedieron su meta. */
+export function metasVencidas(t: TiemposArea | null): { hito: Hito; minutos: number; meta: number }[] {
+  return (['respuesta', 'resolucion'] as const).flatMap((hito) => {
+    const x = t?.[hito];
+    return x && x.meta !== null && !x.terminado && x.nivel === 'excedida' ? [{ hito, minutos: x.minutos, meta: x.meta }] : [];
+  });
+}
+
+/** Incidencia asignada a un área, sin folio ni personas: es lo que recibe el navegador en Seguimiento. */
+export interface MedicionArea extends DatosTransferencia {
+  areaEscalamiento: string;
+  transferidaEn: string;
+  tipo: string;
+  estado: EstadoVisualIncidencia;
+}
+
+export interface ResumenHito {
+  /** Tiempos terminados (base del promedio). */
+  casos: number;
+  promedioMin: number | null;
+  /** Terminados con meta (base del porcentaje) y cuántos la cumplieron. */
+  conMeta: number;
+  enMeta: number;
+  cumplimiento: number | null;
+  /** Siguen corriendo y ya excedieron su meta: no entran al porcentaje. */
+  vencidas: number;
+}
+
+export function resumirHito(tiempos: TiemposArea[], hito: Hito): ResumenHito {
+  const todos = tiempos.flatMap((t) => t[hito] ?? []);
+  const terminados = todos.filter((t) => t.terminado);
+  const conMeta = terminados.filter((t) => t.meta !== null);
+  const enMeta = conMeta.filter((t) => t.nivel !== 'excedida').length;
+  return {
+    casos: terminados.length,
+    promedioMin: terminados.length ? terminados.reduce((s, t) => s + t.minutos, 0) / terminados.length : null,
+    conMeta: conMeta.length, enMeta, cumplimiento: conMeta.length ? (enMeta / conMeta.length) * 100 : null,
+    vencidas: todos.filter((t) => !t.terminado && t.nivel === 'excedida').length
+  };
+}

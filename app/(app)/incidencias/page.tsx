@@ -16,8 +16,10 @@ export const dynamic = 'force-dynamic';
 /** Máximo de registros que acepta listarIncidencias. */
 const LIMITE_INCIDENCIAS = 5000;
 
-export default async function Incidencias() {
+export default async function Incidencias({ searchParams }: { searchParams: Promise<{ meta?: string | string[] }> }) {
   await exigirRuta('/incidencias');
+  // Enlace de la tarjeta «Incidencias fuera de meta» (Análisis › Seguimiento).
+  const fueraDeMeta = (await searchParams).meta === 'fuera';
   try {
     const [sesion, incidencias, catalogos, catalogoAreas] = await Promise.all([
       obtenerSesion(),
@@ -42,6 +44,7 @@ export default async function Incidencias() {
         catalogos={catalogos}
         generadoEn={new Date().toISOString()}
         puedeEditar={sesion?.permisos.editar ?? false}
+        fueraDeMeta={fueraDeMeta}
         truncado={incidencias.length >= LIMITE_INCIDENCIAS}
       />
     );
