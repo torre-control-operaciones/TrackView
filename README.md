@@ -54,7 +54,7 @@ Las llaves se normalizan (`lib/utils/claves.ts`): `"024"`, `"24"`, `"24.0"` → 
 7. Supabase → proyecto **Operación** → SQL Editor → ejecuta, en este orden: `realtime_bitacoras_p1.sql`,
    `entregas_turno_dos_turnos.sql`, `cerrar_seguimiento_incidencias.sql`, `reglas_transferencia.sql`,
    `ia_analisis_diario.sql`, `perfiles_areas_incidencias.sql`, `plantillas_reporte.sql`, `situaciones_incidencia.sql`,
-   `tiempos_area.sql` y `expediente_medico.sql` (carpeta `supabase/`).
+   `tiempos_area.sql`, `expediente_medico.sql` y `reporta_nombre_y_cierre.sql` (carpeta `supabase/`).
 8. **Al final, siempre:** `supabase/seguridad_p1.sql` y `supabase/correcciones_auditoria.sql` y
    `supabase/recepcion_turno_roles.sql` (en ese orden) en **Operación**, y
    `supabase/seguridad_p2.sql` en **Flota** (permisos definitivos; repítelos si vuelves a ejecutar otro script).

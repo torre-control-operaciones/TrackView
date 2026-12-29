@@ -45,6 +45,9 @@ export interface FilaIncidencia {
   atendida_area_en?: string | null;
   /** Momento en que el área la resolvió (supabase/tiempos_area.sql). */
   resuelta_area_en?: string | null;
+  /** Nombre de quien reporta y momento del cierre (supabase/reporta_nombre_y_cierre.sql). */
+  reporta_nombre?: string | null;
+  cerrada_en?: string | null;
   /** Metas vigentes al asignarla (supabase/tiempos_area.sql); null = sin meta. */
   meta_respuesta_aplicada_min?: number | null;
   meta_resolucion_aplicada_min?: number | null;

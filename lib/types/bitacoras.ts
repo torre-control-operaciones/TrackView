@@ -99,6 +99,8 @@ export interface EnvioNuevaIncidencia {
   ubicacion: string | null;
   contesto: OpcionContesto | null;
   reporta: string | null;
+  /** Persona que reporta; null si reporta el operador. */
+  reportaNombre: string | null;
   comentarios: string | null;
   remolque1: string | null;
   remolque2: string | null;
@@ -110,7 +112,7 @@ export interface EnvioNuevaIncidencia {
 }
 
 export type ResultadoNuevaIncidencia =
-  | { ok: true; id: string; folio: string | null; avisoViaje?: string }
+  | { ok: true; id: string; folio: string | null; aviso?: string }
   | { ok: false; error: string };
 
 /** "24" -> "OP-024"; valores no numéricos se muestran sin cambio. */

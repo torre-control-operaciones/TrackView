@@ -68,6 +68,8 @@ export function aIncidencia(f: FilaIncidencia): Incidencia {
     transferidaEn: texto(f.transferida_en),
     atendidaAreaEn: texto(f.atendida_area_en),
     resueltaAreaEn: texto(f.resuelta_area_en),
+    reportaNombre: texto(f.reporta_nombre),
+    cerradaEn: texto(f.cerrada_en),
     metaRespuestaAreaMin: f.meta_respuesta_aplicada_min,
     metaResolucionAreaMin: f.meta_resolucion_aplicada_min
   };
@@ -88,6 +90,7 @@ export interface DatosIncidencia {
   coordenadas?: string | null;
   contesto?: string | null;
   reporta?: string | null;
+  reportaNombre?: string | null;
   comentarios?: string | null;
   noSiniestro?: string | null;
   ajustador?: string | null;
@@ -108,7 +111,7 @@ export function aFilaIncidencia(d: DatosIncidencia): Partial<FilaIncidencia> {
     ['operador', 'OPERADOR'], ['noEmpleado', 'NO. EMPLEADO'], ['fecha', 'FECHA'], ['hora', 'HORA'],
     ['tipo', 'INCIDENCIA'], ['situacion', 'situacion'], ['unidad', 'UNIDAD'], ['remolque1', 'REMOLQUE 1'], ['remolque2', 'REMOLQUE 2'],
     ['ubicacion', 'UBICACION'], ['coordenadas', 'COORDENADAS'], ['contesto', '¿OP CONTESTO?'],
-    ['reporta', 'REPORTA'], ['comentarios', 'COMENTARIOS'], ['noSiniestro', 'NO. DE SINIESTRO'],
+    ['reporta', 'REPORTA'], ['reportaNombre', 'reporta_nombre'], ['comentarios', 'COMENTARIOS'], ['noSiniestro', 'NO. DE SINIESTRO'],
     ['ajustador', 'AJUSTADOR'], ['responsabilidad', 'RESPONSABILIDAD'], ['generoCosto', 'GENERO COSTO'],
     ['estatus', 'estatus'], ['areaEscalamiento', 'area_escalamiento'], ['prioridad', 'prioridad'],
     ['viajeCodigo', 'viaje_codigo'], ['proximoSeguimiento', 'proximo_seguimiento'],

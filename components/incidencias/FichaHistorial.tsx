@@ -65,7 +65,7 @@ export function FichaHistorial({ incidencia: i, versionDatos, alCerrar }: {
   }, [i.id, versionDatos]);
 
   const cierre = i.soloRegistro ? 'No aplica (solo registro)'
-    : eventos ? fechaHoraCompletaOperacion(fechaCierre(i.estado, eventos)) : error ? 'No disponible' : 'Cargando…';
+    : eventos || i.cerradaEn ? fechaHoraCompletaOperacion(fechaCierre(i, eventos ?? [])) : error ? 'No disponible' : 'Cargando…';
 
   return (
     <Modal abierto titulo={i.folio ?? 'Sin folio'} onCerrar={alCerrar} ancho="max-w-3xl">
@@ -79,6 +79,7 @@ export function FichaHistorial({ incidencia: i, versionDatos, alCerrar }: {
           ['Estado actual', <Pildora key="e" tono={tonoHistorial[i.estado]}>{i.estado}</Pildora>],
           ...(i.estado === 'Cerrada' ? [['Fecha y hora de cierre', cierre] as [string, React.ReactNode]] : []),
           ['Reportado por', i.reporta],
+          ['Nombre de quien reporta', i.reportaNombre],
           ['Operador', formatearNombreOperador(i.operador)]
         ]} />
         <div className="h-4" />
@@ -92,7 +93,7 @@ export function FichaHistorial({ incidencia: i, versionDatos, alCerrar }: {
         </Seccion>
         <Seccion titulo="Comentarios y seguimiento">
           <ol className="mt-2.5 grid gap-2">
-            <Nota cabeza={`Comentario original · ${fechaHoraHistorial(i)} · Reportado por: ${i.reporta ?? SIN_REGISTRO}`}>
+            <Nota cabeza={`Comentario original · ${fechaHoraHistorial(i)} · Reportado por: ${[i.reporta, i.reportaNombre].filter(Boolean).join(' · ') || SIN_REGISTRO}`}>
               {i.comentarios ?? SIN_REGISTRO}
             </Nota>
             {eventos?.map((e) => (
