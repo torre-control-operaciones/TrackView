@@ -524,6 +524,8 @@ export interface DatosReglaTransferencia {
   areaDestino: string | null;
   /** Meta informativa de atención del área, en minutos (null = sin meta). */
   metaMinutos: number | null;
+  /** Tiempo objetivo del área para resolver, en minutos (null = sin meta). */
+  metaResolucionMinutos: number | null;
 }
 
 const MENSAJE_SQL_TRANSFERENCIA = 'Falta ejecutar supabase/reglas_transferencia.sql en la base de Operación.';
@@ -554,31 +556,42 @@ export async function guardarReglaTransferencia(codigo: string, d: DatosReglaTra
     if (!area) throw new ErrorServicio('DATOS_INVALIDOS', 'Selecciona un área destino de la lista.');
   }
   if (activa && !area) throw new ErrorServicio('DATOS_INVALIDOS', 'Para activar la transferencia automática elige el área destino.');
-  let meta: number | null = null;
-  if (d?.metaMinutos !== null && d?.metaMinutos !== undefined && String(d.metaMinutos) !== '') {
-    meta = Math.round(Number(d.metaMinutos));
-    if (!Number.isFinite(meta) || meta < 1 || meta > MINUTOS_SEGUIMIENTO_MAXIMO) {
-      throw new ErrorServicio('DATOS_INVALIDOS', `La meta de respuesta debe estar entre 1 minuto y ${MINUTOS_SEGUIMIENTO_MAXIMO / 1440} días.`);
+  const validarMeta = (v: unknown, nombre: string): number | null => {
+    if (v === null || v === undefined || String(v) === '') return null;
+    const m = Math.round(Number(v));
+    if (!Number.isFinite(m) || m < 1 || m > MINUTOS_SEGUIMIENTO_MAXIMO) {
+      throw new ErrorServicio('DATOS_INVALIDOS', `La meta de ${nombre} debe estar entre 1 minuto y ${MINUTOS_SEGUIMIENTO_MAXIMO / 1440} días.`);
     }
-  }
+    return m;
+  };
+  const meta = validarMeta(d?.metaMinutos, 'respuesta');
+  const metaResolucion = validarMeta(d?.metaResolucionMinutos, 'resolución');
 
   const previo = (await leerTipos()).find((t) => t.codigo === codigo);
   if (!previo) throw new ErrorServicio('NO_ENCONTRADO', 'El tipo de incidencia no existe.');
-  const fila = { transferencia_automatica: activa, area_transferencia_auto: area, meta_respuesta_area_minutos: meta };
+  const fila = {
+    transferencia_automatica: activa, area_transferencia_auto: area, meta_respuesta_area_minutos: meta,
+    // Solo si cambia: el resto de la regla se guarda aunque falte supabase/tiempos_area.sql.
+    ...(metaResolucion !== previo.metaResolucionAreaMinutos ? { meta_resolucion_area_minutos: metaResolucion } : {})
+  };
   const r = await admin().from(TABLAS.catTiposIncidencia).update(fila).eq('codigo', codigo);
   if (['transferencia_automatica', 'area_transferencia_auto', 'meta_respuesta_area_minutos'].some((c) => faltaColumna(r.error, c))) {
     throw new ErrorServicio('DATOS_INVALIDOS', MENSAJE_SQL_TRANSFERENCIA);
   }
+  if (faltaColumna(r.error, 'meta_resolucion_area_minutos')) {
+    throw new ErrorServicio('DATOS_INVALIDOS', 'Falta ejecutar supabase/tiempos_area.sql en la base de Operación.');
+  }
   verificar(r, 'Guardar regla de transferencia');
 
-  const legible = (t: { activa: boolean; area: string | null; meta: number | null }) => ({
+  const legible = (t: { activa: boolean; area: string | null; meta: number | null; resolucion: number | null }) => ({
     transferencia_automatica: t.activa ? 'activa' : 'inactiva',
     area_destino: t.area ?? '—',
-    meta_de_respuesta: t.meta ? textoRegla(t.meta) : 'sin meta'
+    meta_de_respuesta: t.meta ? textoRegla(t.meta) : 'sin meta',
+    meta_de_resolucion: t.resolucion ? textoRegla(t.resolucion) : 'sin meta'
   });
   const cambios = resumenCambios(
-    legible({ activa: previo.transferenciaAutomatica, area: previo.areaTransferenciaAuto, meta: previo.metaRespuestaAreaMinutos }),
-    legible({ activa, area, meta })
+    legible({ activa: previo.transferenciaAutomatica, area: previo.areaTransferenciaAuto, meta: previo.metaRespuestaAreaMinutos, resolucion: previo.metaResolucionAreaMinutos }),
+    legible({ activa, area, meta, resolucion: metaResolucion })
   );
   await registrarCambio('regla_transferencia',
     `Regla de transferencia de “${previo.descripcion}”${cambios ? ` — ${cambios}` : ' — sin cambios de valor'}`,

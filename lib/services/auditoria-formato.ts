@@ -94,10 +94,12 @@ const ETIQUETAS: Record<string, string> = {
   'AJUSTADOR': 'ajustador', 'RESPONSABILIDAD': 'responsabilidad', 'GENERO COSTO': '¿generó costo?',
   estatus: 'estatus', area_escalamiento: 'área de escalamiento', prioridad: 'prioridad',
   viaje_codigo: 'viaje', proximo_seguimiento: 'hora límite de seguimiento', estado_operativo: 'estado',
-  folio: 'folio', transferida_en: 'transferida al área', atendida_area_en: 'atendida por el área',
+  folio: 'folio', transferida_en: 'transferida al área', atendida_area_en: 'atendida por el área', resuelta_area_en: 'resuelta por el área',
+  meta_respuesta_aplicada_min: 'meta de respuesta aplicada', meta_resolucion_aplicada_min: 'meta de resolución aplicada',
   // Reglas de transferencia (cat_tipos_incidencia)
   transferencia_automatica: 'transferencia automática', area_destino: 'área destino', area_transferencia_auto: 'área destino',
   meta_de_respuesta: 'meta de respuesta del área', meta_respuesta_area_minutos: 'meta de respuesta del área',
+  meta_de_resolucion: 'meta de resolución del área', meta_resolucion_area_minutos: 'meta de resolución del área',
   // SEGUIMIENTOS
   coordinador: 'coordinador', siguiente_paso: 'seguimiento', fecha_limite: 'fecha límite', fecha_hora: 'fecha y hora',
   // OPERADORES

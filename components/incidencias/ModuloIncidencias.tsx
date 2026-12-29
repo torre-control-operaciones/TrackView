@@ -5,6 +5,7 @@ import { ChevronDown, Search } from 'lucide-react';
 import { IndicadorVivo, useTiempoReal } from '@/components/tiempo-real/TiempoReal';
 import { Pildora, tonoEstado, tonoPrioridad } from '@/components/centro-control/Pildoras';
 import { DetalleIncidencia } from '@/components/centro-control/DetalleIncidencia';
+import { BotonEstado } from '@/components/centro-control/BotonEstado';
 import { TiempoAreaCompacto } from '@/components/centro-control/TiempoArea';
 import type { IncidenciaCentro } from '@/components/centro-control/tipos';
 import { alertaSeguimiento } from '@/lib/services/reglas';
@@ -218,7 +219,8 @@ export function ModuloIncidencias({ incidencias, catalogos, areas, generadoEn, p
                     <th scope="col" className="px-1 font-medium">Área</th>
                     <th scope="col" className="px-1 text-center font-medium">Prioridad</th>
                     <th scope="col" className="px-1 text-center font-medium">Estado</th>
-                    <th scope="col" className="pl-1 pr-3"><span className="sr-only">Reporte PDF</span></th>
+                    <th scope="col" className="pl-1 pr-3 font-medium">Reportes</th>
+                    <th scope="col" className="sticky right-0 bg-superficie-suave pl-2 pr-3 font-medium">Acciones</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -234,7 +236,7 @@ export function ModuloIncidencias({ incidencias, catalogos, areas, generadoEn, p
                           if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); seleccionar(i.id); }
                         }}
                         className={`h-[56px] cursor-pointer border-b border-borde-suave outline-none transition-colors focus-visible:bg-marca-50 ${
-                          activa ? 'bg-marca-100' : 'hover:bg-superficie-suave'
+                          activa ? 'bg-marca-100' : 'bg-superficie hover:bg-superficie-suave'
                         }`}
                       >
                         <td className="whitespace-nowrap pl-3 pr-1.5 font-bold">{i.folio ?? 'Sin folio'}</td>
@@ -250,13 +252,15 @@ export function ModuloIncidencias({ incidencias, catalogos, areas, generadoEn, p
                         </td>
                         <td className="px-1 text-center"><Pildora tono={tonoPrioridad[i.prioridad]}>{i.prioridad}</Pildora></td>
                         <td className="px-1 text-center"><Pildora tono={tonoEstado[i.estadoVisual]}>{i.estadoVisual}</Pildora></td>
-                        <td className="pl-1 pr-3 text-right"><BotonReportePdf incidenciaId={i.id} folio={i.folio} /></td>
+                        <td className="pl-1 pr-3"><BotonReportePdf incidenciaId={i.id} folio={i.folio} /></td>
+                        {/* Fija a la derecha: en teléfono se actualiza sin desplazar la tabla. */}
+                        <td className="sticky right-0 bg-inherit pl-2 pr-3"><BotonEstado incidencia={i} compacto /></td>
                       </tr>
                     );
                   })}
                   {!visibles.length && (
                     <tr>
-                      <td colSpan={8} className="px-4 py-14 text-center text-tinta-suave">
+                      <td colSpan={9} className="px-4 py-14 text-center text-tinta-suave">
                         {incidencias.length ? 'Ninguna incidencia coincide con la búsqueda o los filtros.' : 'Aún no hay incidencias registradas.'}
                       </td>
                     </tr>

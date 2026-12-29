@@ -41,8 +41,13 @@ export interface FilaIncidencia {
   situacion?: string | null;
   /** Momento de la transferencia al área (supabase/reglas_transferencia.sql). */
   transferida_en?: string | null;
-  /** Momento en que el área registró su atención o se cerró la incidencia. */
+  /** Momento en que el área empezó a atender (En proceso) o se cerró la incidencia. */
   atendida_area_en?: string | null;
+  /** Momento en que el área la resolvió (supabase/tiempos_area.sql). */
+  resuelta_area_en?: string | null;
+  /** Metas vigentes al asignarla (supabase/tiempos_area.sql); null = sin meta. */
+  meta_respuesta_aplicada_min?: number | null;
+  meta_resolucion_aplicada_min?: number | null;
 }
 
 export interface FilaSeguimiento {

@@ -42,12 +42,18 @@ export function textoSinPendiente(estatus: EstatusIncidencia): string {
   return estatus === 'cancelada' ? 'Cancelada / Sin pendiente' : 'Cerrada / Sin pendiente';
 }
 
+/**
+ * Asignada a un área: avance del área (Por atender -> En proceso -> Resuelta), sin importar
+ * los seguimientos. Sin área: "En seguimiento" en cuanto tiene un seguimiento.
+ */
 export function estadoVisual(
-  i: Pick<Incidencia, 'estatus' | 'ultimoSeguimientoFecha'> & Partial<Pick<Incidencia, 'soloRegistro'>>
+  i: Pick<Incidencia, 'estatus' | 'ultimoSeguimientoFecha'>
+    & Partial<Pick<Incidencia, 'soloRegistro' | 'transferidaEn' | 'atendidaAreaEn' | 'resueltaAreaEn'>>
 ): EstadoVisualIncidencia {
   if (i.soloRegistro && i.estatus !== 'cancelada') return 'Solo registro';
   if (i.estatus === 'cerrada') return 'Cerrada';
   if (i.estatus === 'cancelada') return 'Cancelada';
+  if (i.transferidaEn) return i.resueltaAreaEn ? 'Resuelta' : i.atendidaAreaEn ? 'En proceso' : 'Por atender';
   return i.ultimoSeguimientoFecha ? 'En seguimiento' : 'Por atender';
 }
 
@@ -113,7 +119,7 @@ export function resumirIncidencias(lista: IncidenciaCruzada[]): ResumenIncidenci
     r.abiertas++;
     if (i.prioridad === 'Crítica') r.criticasAbiertas++;
     if (i.estadoVisual === 'Por atender') r.porAtender++;
-    if (i.estadoVisual === 'En seguimiento') r.enSeguimiento++;
+    if (i.ultimoSeguimientoFecha) r.enSeguimiento++;
     if (!i.areaEscalamiento) r.sinAsignar++;
     if (i.prioridad === 'Crítica' && !i.areaEscalamiento) r.criticasSinArea++;
     if (i.alerta?.tipo === 'por_vencer') r.porVencer++;
