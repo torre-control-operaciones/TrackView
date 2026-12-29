@@ -15,6 +15,7 @@ import {
   PERIODOS_EVALUACION, SIN_REGISTROS, esSancion, evaluarOperador, type ClaveKpi, type KpiOperador
 } from '@/lib/utils/evaluacion-operador';
 import { guardarDatosOperador } from '@/lib/acciones/ficha360';
+import { limpiarNombreOperador } from '@/lib/utils/operadores-import';
 import { esHistorico } from '@/lib/config/operacion';
 import { PildoraAlerta } from '@/components/centro-control/Pildoras';
 import { etiquetaEmpleado } from '@/lib/types/bitacoras';
@@ -879,6 +880,7 @@ function FormularioDatos({
   const router = useRouter();
   const ids = useId();
   const inicial = {
+    nombre: limpiarNombreOperador(operador.nombre),
     fechaIngreso: aFechaInput(operador.fechaIngreso),
     telefono: operador.telefono ?? '',
     fechaNacimiento: aFechaInput(operador.fechaNacimiento),
@@ -886,6 +888,7 @@ function FormularioDatos({
     licenciaFederal: operador.licenciaFederal ?? '',
     vigenciaLicencia: aFechaInput(operador.vigenciaLicencia),
     nss: operador.nss ?? '',
+    expedienteMedico: operador.expedienteMedico ?? '',
     contactoEmergencia: operador.contactoEmergencia ?? '',
     parentesco: operador.parentesco ?? '',
     telefonoEmergencia: operador.telefonoEmergencia ?? ''
@@ -920,6 +923,7 @@ function FormularioDatos({
   function guardar(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
+    if (!v.nombre.trim()) return setError('El nombre del operador es obligatorio.');
     if (verificado && (!v.contactoEmergencia.trim() || !v.telefonoEmergencia.trim())) {
       return setError('Para verificar el contacto captura nombre y teléfono de emergencia.');
     }
@@ -930,6 +934,8 @@ function FormularioDatos({
         contactoVerificado: verificado
       });
       if (!r.ok) return setError(r.error);
+      // El servidor guarda el nombre normalizado: se refleja igual para que no quede como cambio pendiente.
+      setV((x) => ({ ...x, nombre: limpiarNombreOperador(x.nombre) }));
       setGuardado(true);
       router.refresh();
     });
@@ -998,6 +1004,7 @@ function FormularioDatos({
             <h3 className="text-xl font-bold">Datos personales</h3>
           </div>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div className="sm:col-span-2">{campo('nombre', 'Nombre del operador', { required: true, maxLength: 120 })}</div>
             {soloLectura('noEmpleado', 'No. de empleado', etiquetaEmpleado(operador.noEmpleado), 'solo lectura')}
             {campo('fechaIngreso', 'Fecha de ingreso', { type: 'date', max: hoyLocal() })}
             {soloLectura('antiguedad', 'Antigüedad en la empresa', antiguedad,
@@ -1017,6 +1024,7 @@ function FormularioDatos({
             {campo('licenciaFederal', 'Licencia federal', { maxLength: 30 })}
             {campo('vigenciaLicencia', 'Vigencia de la licencia', { type: 'date' })}
             {campo('nss', 'NSS', { inputMode: 'numeric', maxLength: 13, placeholder: '11 dígitos' })}
+            {campo('expedienteMedico', 'Exp. Med.', { maxLength: 60 })}
           </div>
         </Tarjeta>
 

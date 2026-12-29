@@ -85,6 +85,8 @@ export interface FilaOperador {
   'LICENCIA FEDERAL': string | null;
   'VIGENCIA DE LA LICENCIA': string | null;
   'NSS': string | null;
+  /** Expediente médico (supabase/expediente_medico.sql). */
+  'EXP. MED'?: string | null;
   'ANTIGÜEDAD': string | number | null;
   'CONTACTO DE EMERGENCIA': string | null;
   'PARENTESCO': string | null;

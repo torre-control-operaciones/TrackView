@@ -163,7 +163,7 @@ export async function datosReporteOperador(noEmpleado: string, dias: number): Pr
         ['Fecha de ingreso', dia(o.fechaIngreso)],
         ['Antigüedad', antiguedadDesde(aFechaInput(o.fechaIngreso)) ?? o.antiguedad]
       ],
-      licencia: [['Licencia federal', o.licenciaFederal], ['Vigencia', dia(o.vigenciaLicencia)], ['NSS', o.nss]],
+      licencia: [['Licencia federal', o.licenciaFederal], ['Vigencia', dia(o.vigenciaLicencia)], ['NSS', o.nss], ['Exp. Med.', o.expedienteMedico]],
       emergencia: [
         ['Contacto', o.contactoEmergencia], ['Parentesco', o.parentesco], ['Teléfono', o.telefonoEmergencia],
         ['Verificado', o.contactoVerificado ? 'Sí' : 'No']
