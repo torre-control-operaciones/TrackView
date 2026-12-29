@@ -121,12 +121,14 @@ export async function registrarDevolucionFicha(entrada: {
 
 export interface EnvioDatosOperador {
   noEmpleado: string;
+  nombre: string | null;
   telefono: string | null;
   fechaNacimiento: string | null;
   edad: string | null;
   licenciaFederal: string | null;
   vigenciaLicencia: string | null;
   nss: string | null;
+  expedienteMedico: string | null;
   fechaIngreso: string | null;
   contactoEmergencia: string | null;
   parentesco: string | null;
@@ -157,12 +159,14 @@ export async function guardarDatosOperador(e: EnvioDatosOperador): Promise<Resul
     }
 
     await actualizarContactoOperador(noEmpleado, {
+      nombre: campo(e.nombre, 'Nombre del operador', 120) ?? '',
       telefono: telefono(e.telefono, 'Teléfono'),
       fechaNacimiento: fecha(e.fechaNacimiento, 'Fecha de nacimiento'),
       edad: edadTexto ? Number(edadTexto) : null,
       licenciaFederal: campo(e.licenciaFederal, 'Licencia federal', 30),
       vigenciaLicencia: fecha(e.vigenciaLicencia, 'Vigencia de la licencia'),
       nss: nss ? nss.replace(/[\s-]/g, '') : null,
+      expedienteMedico: campo(e.expedienteMedico, 'Exp. Med.', 60),
       fechaIngreso,
       contactoEmergencia,
       parentesco: campo(e.parentesco, 'Parentesco', 60),

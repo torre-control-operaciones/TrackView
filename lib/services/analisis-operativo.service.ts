@@ -162,7 +162,8 @@ function crearResolver(ops: IndiceOperadores | null): Resolver {
     let n = nombre == null ? '' : String(nombre).trim();
     const e = empleado != null && String(empleado).trim() ? claveEmpleado(empleado) : '';
     if (/^'?\d+(\.0+)?$/.test(n)) n = ops?.porClave.get(claveEmpleado(n))?.nombre ?? '';
-    if (!n && e) n = ops?.porClave.get(e)?.nombre ?? '';
+    // Manda el catálogo: el nombre guardado en el registro puede ser anterior a una corrección.
+    if (e) n = ops?.porClave.get(e)?.nombre ?? n;
     const limpio = formatearNombreOperador(n);
     if (!limpio) return e ? { clave: `#${e}`, nombre: `No. empleado ${e}` } : null;
     return { clave: firmaNombre(limpio), nombre: limpio };

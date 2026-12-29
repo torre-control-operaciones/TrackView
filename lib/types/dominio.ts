@@ -34,6 +34,7 @@ export interface Operador {
   licenciaFederal: string | null;
   vigenciaLicencia: string | null;
   nss: string | null;
+  expedienteMedico: string | null;
   antiguedad: string | null;
   contactoEmergencia: string | null;
   parentesco: string | null;

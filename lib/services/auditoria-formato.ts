@@ -106,7 +106,7 @@ const ETIQUETAS: Record<string, string> = {
   'TEL': 'teléfono', 'CONTACTO DE EMERGENCIA': 'contacto de emergencia', 'PARENTESCO': 'parentesco',
   'TELEFONO': 'teléfono de emergencia', 'CONTACTO': 'contacto', contacto_verificado: 'contacto verificado',
   'FECHA DE NACIMIENTO': 'fecha de nacimiento', 'EDAD': 'edad', 'LICENCIA FEDERAL': 'licencia federal',
-  'VIGENCIA DE LA LICENCIA': 'vigencia de la licencia', 'NSS': 'NSS', 'FECHA DE INGRESO SODISA': 'fecha de ingreso',
+  'VIGENCIA DE LA LICENCIA': 'vigencia de la licencia', 'NSS': 'NSS', 'EXP. MED': 'expediente médico', 'FECHA DE INGRESO SODISA': 'fecha de ingreso',
   // MATERIAL
   material: 'material', 'FECHA DE PRESTAMO': 'fecha de préstamo', 'CONDICIONES DEL PRESTAMO': 'condiciones del préstamo',
   'ESTATUS': 'estatus', 'FECHA DE ENTREGA': 'fecha de devolución', 'CONDICIONES DE LA ENTREGA': 'condiciones de la devolución',
@@ -129,7 +129,7 @@ const ETIQUETAS: Record<string, string> = {
 };
 
 /** Columnas cuyo valor no se muestra (datos personales o rutas internas). */
-const SIN_VALOR = new Set(['NSS', 'URL DOCUMENTOS', 'URL IMAGEN', 'fotos_galeria', 'POLIZA', 'T.P', 'COORDENADAS', 'pendientes_por_area', 'secciones']);
+const SIN_VALOR = new Set(['NSS', 'EXP. MED', 'URL DOCUMENTOS', 'URL IMAGEN', 'fotos_galeria', 'POLIZA', 'T.P', 'COORDENADAS', 'pendientes_por_area', 'secciones']);
 
 export function etiquetaColumna(columna: string): string | null {
   if (OCULTAS.has(columna)) return null;

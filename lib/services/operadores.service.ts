@@ -79,6 +79,8 @@ export async function obtenerOperador(noEmpleado: string): Promise<Operador | nu
 }
 
 export interface CambiosContactoOperador {
+  /** OPERADORES."OPERADOR" (llave primaria). */
+  nombre?: string;
   telefono?: string | null;
   contactoEmergencia?: string | null;
   parentesco?: string | null;
@@ -92,6 +94,7 @@ export interface CambiosContactoOperador {
   licenciaFederal?: string | null;
   vigenciaLicencia?: string | null;
   nss?: string | null;
+  expedienteMedico?: string | null;
   /** Se guarda en OPERADORES."FECHA DE INGRESO SODISA" (nombre real de la columna). */
   fechaIngreso?: string | null;
 }
@@ -105,7 +108,11 @@ export async function actualizarContactoOperador(
   const variantes = variantesEmpleado(noEmpleado);
   if (!variantes.length) throw new ErrorServicio('DATOS_INVALIDOS', 'Número de empleado inválido.');
 
-  const fila = sinIndefinidos({
+  const nombre = cambios.nombre === undefined ? undefined : limpiarNombreOperador(cambios.nombre);
+  if (nombre === '') throw new ErrorServicio('DATOS_INVALIDOS', 'El nombre del operador es obligatorio.');
+
+  const fila: Record<string, unknown> = sinIndefinidos({
+    OPERADOR: nombre,
     TEL: cambios.telefono,
     'CONTACTO DE EMERGENCIA': cambios.contactoEmergencia,
     PARENTESCO: cambios.parentesco,
@@ -118,6 +125,7 @@ export async function actualizarContactoOperador(
     'LICENCIA FEDERAL': cambios.licenciaFederal,
     'VIGENCIA DE LA LICENCIA': cambios.vigenciaLicencia,
     NSS: cambios.nss,
+    'EXP. MED': cambios.expedienteMedico,
     'FECHA DE INGRESO SODISA': cambios.fechaIngreso
   });
   if (cambios.edad !== undefined && cambios.edad !== null &&
@@ -126,16 +134,32 @@ export async function actualizarContactoOperador(
   }
   if (!Object.keys(fila).length) throw new ErrorServicio('DATOS_INVALIDOS', 'No hay cambios que guardar.');
 
-  // Valores previos: solo para describir el cambio en el Historial de cambios.
+  // Valores previos: describen el cambio en el Historial y evitan reescribir el nombre si no cambió.
   const previo = ((await ctx.op.from(TABLAS.operadores).select('*').in(col('NO. EMPLEADO'), variantes).limit(1)).data ?? [])[0] as
     Record<string, unknown> | undefined;
-  const data = verificar(
+  if (previo && !('EXP. MED' in previo)) {
+    if (cambios.expedienteMedico) {
+      throw new ErrorServicio('DATOS_INVALIDOS', 'Falta ejecutar supabase/expediente_medico.sql en la base de Operación para guardar el Exp. Med.');
+    }
+    delete fila['EXP. MED'];
+  }
+  if (nombre && previo) {
+    if (nombre === limpiarNombreOperador(previo.OPERADOR)) delete fila.OPERADOR;
+    else {
+      const clave = claveEmpleado(noEmpleado);
+      const { filas } = await leerCatalogoDuplicados(ctx);
+      if (filas.some((f) => claveEmpleado(f['NO. EMPLEADO']) !== clave && claveNombreOperador(f.OPERADOR) === claveNombreOperador(nombre))) {
+        throw new ErrorServicio('DATOS_INVALIDOS', `Ya existe un operador llamado ${nombre}.`);
+      }
+    }
+  }
+  const data = verificarSinDuplicar(
     await ctx.op.from(TABLAS.operadores).update(fila).in(col('NO. EMPLEADO'), variantes).select('*'),
     `Actualizar operador ${noEmpleado}`
   ) as FilaOperador[] | null;
   if (!data?.length) throw new ErrorServicio('NO_ENCONTRADO', `No existe el operador ${noEmpleado}.`);
   const operador = aOperador(data[0]);
-  const campos = camposCambiados(previo, fila as Record<string, unknown>);
+  const campos = camposCambiados(previo, fila);
   await registrarCambio('operador_editado',
     `Datos del operador ${operador.nombre} (No. ${operador.noEmpleado})${campos.length ? ` — ${campos.join(', ')}` : ' — sin cambios de valor'}`,
     { tabla: TABLAS.operadores, registroId: operador.noEmpleado, datos: { campos } });
@@ -167,9 +191,9 @@ async function leerCatalogoDuplicados(ctx: Awaited<ReturnType<typeof requerirCon
 }
 
 /** "OPERADOR" es la llave primaria: un choque de nombre exacto llega como 23505. */
-function insertarSinDuplicar(r: Parameters<typeof verificar>[0], contexto: string) {
+function verificarSinDuplicar(r: Parameters<typeof verificar>[0], contexto: string) {
   if (r.error?.code === '23505') throw new ErrorServicio('DATOS_INVALIDOS', 'Ya existe un operador con ese nombre.');
-  verificar(r, contexto);
+  return verificar(r, contexto);
 }
 
 /** Alta rápida: nombre obligatorio, No. de empleado opcional; rechaza duplicados. */
@@ -186,7 +210,7 @@ export async function crearOperador(datos: { nombre: string; noEmpleado?: string
   if (numero !== null && base.numeros.has(String(numero))) {
     throw new ErrorServicio('DATOS_INVALIDOS', `Ya existe un operador con el No. de empleado ${numero}.`);
   }
-  insertarSinDuplicar(await ctx.op.from(TABLAS.operadores)
+  verificarSinDuplicar(await ctx.op.from(TABLAS.operadores)
     .insert({ OPERADOR: nombre, 'NO. EMPLEADO': numero, estatus: 'Activo' }), 'Registrar operador');
   await registrarCambio('operador_creado', `Alta del operador ${nombre}${numero !== null ? ` (No. ${numero})` : ' (sin No. de empleado)'}`,
     { tabla: TABLAS.operadores, registroId: numero ?? nombre, datos: { operador: nombre, no_empleado: numero } });
@@ -243,7 +267,7 @@ export async function importarOperadores(filas: FilaArchivoOperador[]): Promise<
   });
 
   for (let i = 0; i < nuevos.length; i += 500) {
-    insertarSinDuplicar(await ctx.op.from(TABLAS.operadores).insert(nuevos.slice(i, i + 500)), 'Importar OPERADORES');
+    verificarSinDuplicar(await ctx.op.from(TABLAS.operadores).insert(nuevos.slice(i, i + 500)), 'Importar OPERADORES');
   }
 
   const ausentes = base.filas

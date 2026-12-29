@@ -149,6 +149,7 @@ export function aOperador(f: FilaOperador): Operador {
     licenciaFederal: texto(f['LICENCIA FEDERAL']),
     vigenciaLicencia: texto(f['VIGENCIA DE LA LICENCIA']),
     nss: texto(f['NSS']),
+    expedienteMedico: texto(f['EXP. MED']),
     antiguedad: texto(f['ANTIGÜEDAD']),
     contactoEmergencia: texto(f['CONTACTO DE EMERGENCIA']),
     parentesco: texto(f['PARENTESCO']),
