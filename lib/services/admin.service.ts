@@ -10,9 +10,10 @@ import { requerirContexto, type Contexto } from './contexto';
 import { CACHE, invalidarCache } from './cache';
 import { registrarCambio } from './auditoria.service';
 import { resumenCambios } from './auditoria-formato';
-import { aEstadoIncidencia, aTipoIncidencia } from './catalogos.service';
+import { aEstadoIncidencia, aSituacionIncidencia, aTipoIncidencia } from './catalogos.service';
 import {
-  CATALOGO_ESTADOS, MINUTOS_SEGUIMIENTO_MAXIMO, SEVERIDADES, type EstadoIncidencia, type TipoIncidencia
+  CATALOGO_ESTADOS, CATALOGO_SITUACIONES, MINUTOS_SEGUIMIENTO_MAXIMO, SEVERIDADES, type EstadoIncidencia, type SituacionIncidencia,
+  type TipoIncidencia
 } from './catalogos-reglas';
 import { NOMBRE_ROL, ROLES_USUARIO, type RolUsuario } from './admin-reglas';
 import { AREAS_TRANSFERENCIA_BASE, mismaArea, unirAreas } from './transferencia-reglas';
@@ -77,6 +78,8 @@ export interface DatosEstadoIncidencia {
   activo: boolean;
   orden: number;
 }
+
+export type DatosSituacion = Omit<SituacionIncidencia, 'id'>;
 
 async function contextoAdmin(): Promise<Contexto> {
   return requerirContexto('administrar');
@@ -657,5 +660,85 @@ export async function eliminarEstadoIncidencia(id: string): Promise<void> {
   await registrarCambio('estado_eliminado',
     `Se eliminó el estado “${previo?.valor ?? id}”${previo ? ` de ${await nombreTipo(previo.tipoCodigo)}` : ''}`,
     { tabla: TABLAS.catOpciones, registroId: id });
+  invalidarCache(CACHE.operacion);
+}
+
+/* ───────────────────── Situaciones de incidencia ───────────────────── */
+
+const MENSAJE_SQL_SITUACIONES = 'Falta ejecutar supabase/situaciones_incidencia.sql en la base de Operación.';
+
+/** Columna nueva ausente o catálogo aún no permitido por cat_opciones_catalogo_check. */
+function verificarSqlSituaciones(e: PostgrestError | null) {
+  if (faltaColumna(e, 'tipos_codigos') || (e?.code === '23514' && e.message.includes('cat_opciones_catalogo_check'))) {
+    throw new ErrorServicio('DATOS_INVALIDOS', MENSAJE_SQL_SITUACIONES);
+  }
+}
+
+async function leerSituaciones(): Promise<SituacionIncidencia[]> {
+  const { data, error } = await admin().from(TABLAS.catOpciones).select('*').eq('catalogo', CATALOGO_SITUACIONES);
+  verificar({ data, error }, 'Leer situaciones');
+  return ((data ?? []) as Record<string, unknown>[]).map(aSituacionIncidencia);
+}
+
+/** Valida contra la base y devuelve la fila junto con su descripción para el Historial. */
+async function prepararSituacion(d: DatosSituacion, excepto?: string) {
+  const valor = limpiar(d?.valor, 'Situación', 2, 80);
+  const orden = Math.round(Number(d?.orden ?? 0));
+  if (!Number.isFinite(orden) || orden < 0 || orden > 999) throw new ErrorServicio('DATOS_INVALIDOS', 'El orden debe estar entre 0 y 999.');
+  const [tipos, situaciones] = await Promise.all([leerTipos(), leerSituaciones()]);
+  if (situaciones.some((s) => s.id !== excepto && s.valor.toLowerCase() === valor.toLowerCase())) {
+    throw new ErrorServicio('DATOS_INVALIDOS', `La situación "${valor}" ya existe. Edítala para agregarle más tipos.`);
+  }
+  // Se descartan los códigos de tipos ya eliminados del catálogo.
+  const elegidos = tipos.filter((t) => Array.isArray(d?.tiposCodigos) && d.tiposCodigos.includes(t.codigo));
+  const activo = d?.activo !== false;
+  if (activo && !elegidos.length) throw new ErrorServicio('DATOS_INVALIDOS', 'Selecciona al menos un tipo de incidencia.');
+  const previa = situaciones.find((s) => s.id === excepto) ?? null;
+  const legible = (s: Omit<SituacionIncidencia, 'id'>) => ({
+    situacion: s.valor, activo: s.activo, orden: s.orden,
+    tipos_codigos: tipos.filter((t) => s.tiposCodigos.includes(t.codigo)).map((t) => t.descripcion)
+  });
+  const tiposCodigos = elegidos.map((t) => t.codigo);
+  return {
+    fila: { valor, tipos_codigos: tiposCodigos, activo, orden },
+    datos: legible({ valor, tiposCodigos, activo, orden }),
+    antes: previa && legible(previa)
+  };
+}
+
+export async function crearSituacion(d: DatosSituacion): Promise<void> {
+  await contextoAdmin();
+  const { fila, datos } = await prepararSituacion(d);
+  const r = await admin().from(TABLAS.catOpciones).insert({ catalogo: CATALOGO_SITUACIONES, ...fila });
+  verificarSqlSituaciones(r.error);
+  verificar(r, 'Registrar situación');
+  await registrarCambio('situacion_creada',
+    `Nueva situación “${fila.valor}” para ${datos.tipos_codigos.join(', ') || 'ningún tipo'}${fila.activo ? '' : ' (inactiva)'}`,
+    { tabla: TABLAS.catOpciones, datos });
+  invalidarCache(CACHE.operacion);
+}
+
+export async function editarSituacion(id: string, d: DatosSituacion): Promise<void> {
+  await contextoAdmin();
+  const { fila, datos, antes } = await prepararSituacion(d, id);
+  const r = await admin().from(TABLAS.catOpciones).update(fila).eq('id', id).eq('catalogo', CATALOGO_SITUACIONES).select('id');
+  verificarSqlSituaciones(r.error);
+  if (!verificar(r, 'Actualizar situación')?.length) throw new ErrorServicio('NO_ENCONTRADO', 'La situación no existe.');
+  const cambios = resumenCambios(antes, datos);
+  await registrarCambio('situacion_editada', `Edición de la situación “${fila.valor}”${cambios ? ` — ${cambios}` : ' — sin cambios de valor'}`, {
+    tabla: TABLAS.catOpciones, registroId: id, antes, datos
+  });
+  invalidarCache(CACHE.operacion);
+}
+
+/** Las incidencias registradas conservan su situación (se guarda como texto). */
+export async function eliminarSituacion(id: string): Promise<void> {
+  await contextoAdmin();
+  const previa = (await leerSituaciones()).find((s) => s.id === id);
+  verificar(
+    await admin().from(TABLAS.catOpciones).delete().eq('id', id).eq('catalogo', CATALOGO_SITUACIONES),
+    'Eliminar situación'
+  );
+  await registrarCambio('situacion_eliminada', `Se eliminó la situación “${previa?.valor ?? id}”`, { tabla: TABLAS.catOpciones, registroId: id });
   invalidarCache(CACHE.operacion);
 }

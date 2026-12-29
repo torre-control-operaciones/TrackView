@@ -104,6 +104,8 @@ export function DetalleIncidencia({ incidencia: i, ahora, puedeEditar, versionDa
           <Pildora tono={tonoEstado[i.estadoVisual]} className="rounded-lg px-2 py-0.5 text-[13px]">{i.estadoVisual}</Pildora>
         </div>
 
+        {i.situacion && <p className="mt-2 text-[13.5px]"><span className="text-tinta-suave">Situación: </span><span className="font-semibold">{i.situacion}</span></p>}
+
         <p className="mt-2 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[13.5px]">
           <User className="size-4 shrink-0 text-tinta-suave" strokeWidth={1.75} aria-hidden />
           <span>{formatearNombreOperador(i.operador) ?? 'Operador sin registrar'}</span>

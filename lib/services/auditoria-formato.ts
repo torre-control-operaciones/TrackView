@@ -16,6 +16,7 @@ export type EventoCambio =
   | 'usuario_creado' | 'usuario_editado' | 'usuario_baja' | 'usuario_reactivado' | 'permisos'
   | 'tipo_creado' | 'tipo_editado' | 'tipo_eliminado' | 'regla_transferencia'
   | 'estado_creado' | 'estado_editado' | 'estado_eliminado'
+  | 'situacion_creada' | 'situacion_editada' | 'situacion_eliminada'
   | 'plantilla_creada' | 'plantilla_editada' | 'plantilla_eliminada'
   | 'viaje_creado' | 'viaje_editado'
   | 'otro';
@@ -61,6 +62,9 @@ export const EVENTOS: Record<EventoCambio, DefinicionEvento> = {
   estado_creado: { modulo: 'Administrar', accion: 'Creación', tono: 'exito', sql: 'INSERT' },
   estado_editado: { modulo: 'Administrar', accion: 'Edición', tono: 'marca', sql: 'UPDATE' },
   estado_eliminado: { modulo: 'Administrar', accion: 'Eliminación', tono: 'critico', sql: 'DELETE' },
+  situacion_creada: { modulo: 'Administrar', accion: 'Creación', tono: 'exito', sql: 'INSERT' },
+  situacion_editada: { modulo: 'Administrar', accion: 'Edición', tono: 'marca', sql: 'UPDATE' },
+  situacion_eliminada: { modulo: 'Administrar', accion: 'Eliminación', tono: 'critico', sql: 'DELETE' },
   plantilla_creada: { modulo: 'Administrar', accion: 'Creación', tono: 'exito', sql: 'INSERT' },
   plantilla_editada: { modulo: 'Administrar', accion: 'Edición', tono: 'marca', sql: 'UPDATE' },
   plantilla_eliminada: { modulo: 'Administrar', accion: 'Eliminación', tono: 'critico', sql: 'DELETE' },
@@ -118,6 +122,7 @@ const ETIQUETAS: Record<string, string> = {
   puede_editar: 'puede registrar y editar', puede_administrar: 'puede administrar', puede_respaldar: 'puede respaldar',
   secciones: 'paneles', contrasena_cambiada: 'contraseña', descripcion: 'descripción', critica: 'crítica',
   severidad: 'severidad', tiempo_seguimiento_minutos: 'regla de tiempo', valor: 'estado', tipo_codigo: 'tipo',
+  situacion: 'situación', tipos_codigos: 'tipos de incidencia',
   orden: 'orden', codigo: 'código'
 };
 

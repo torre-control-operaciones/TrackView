@@ -13,6 +13,7 @@ import type { IncidenciaCentro } from '@/components/centro-control/tipos';
 import { IndicadorVivo, useTiempoReal } from '@/components/tiempo-real/TiempoReal';
 import { BotonExpedientePdf } from '@/components/reportes/BotonExpedientePdf';
 import { usePermisos } from '@/components/layout/SesionCliente';
+import { tipoConSituacion } from '@/lib/services/catalogos-reglas';
 import { formatearNombreOperador } from '@/lib/utils/nombres';
 import { ModalOperadores, type PestanaOperadores } from './ModalOperadores';
 import { PanelAlertasLateral } from './PanelAlertasLateral';
@@ -284,7 +285,7 @@ export function TablaBitacoras({ tablero, catalogos }: { tablero: TableroBitacor
                     )}
                     {abiertasSeguimiento.map((i) => (
                       <option key={i.id} value={i.id}>
-                        {[i.folio ?? 'Sin folio', i.tipo, i.estadoVisual].filter(Boolean).join(' · ')}
+                        {[i.folio ?? 'Sin folio', tipoConSituacion(i), i.estadoVisual].filter(Boolean).join(' · ')}
                       </option>
                     ))}
                   </select>

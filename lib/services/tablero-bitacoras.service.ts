@@ -15,7 +15,7 @@ import { requerirContexto } from './contexto';
 import { cargarIndiceFlota } from './flota.service';
 import { listarIncidencias } from './incidencias.service';
 import { cargarIndiceOperadores } from './operadores.service';
-import { listarOpciones, listarTiposIncidencia } from './catalogos.service';
+import { listarOpciones, listarSituaciones, listarTiposIncidencia } from './catalogos.service';
 import { listarViajes } from './viajes.service';
 
 /**
@@ -123,8 +123,9 @@ export async function obtenerTableroBitacoras(): Promise<TableroBitacoras> {
  */
 export async function catalogosNuevaIncidencia(): Promise<CatalogosNuevaIncidencia> {
   await requerirContexto();
-  const [tipos, reporta, flota, base] = await Promise.all([
+  const [tipos, situaciones, reporta, flota, base] = await Promise.all([
     listarTiposIncidencia(),
+    listarSituaciones(),
     listarOpciones('reporta'),
     cargarIndiceFlota(),
     construirFilas()
@@ -135,6 +136,7 @@ export async function catalogosNuevaIncidencia(): Promise<CatalogosNuevaIncidenc
     .sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
   return {
     tipos,
+    situaciones,
     reporta,
     unidades: flota.unidades
       .filter((u) => u.eco)

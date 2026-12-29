@@ -64,6 +64,7 @@ export function aIncidencia(f: FilaIncidencia): Incidencia {
     creadoEn: texto(f.creado_en),
     creadoPor: texto(f.creado_por),
     estadoOperativo: texto(f.estado_operativo),
+    situacion: texto(f.situacion),
     transferidaEn: texto(f.transferida_en),
     atendidaAreaEn: texto(f.atendida_area_en)
   };
@@ -76,6 +77,7 @@ export interface DatosIncidencia {
   fecha?: string | null;
   hora?: string | null;
   tipo?: string | null;
+  situacion?: string | null;
   unidad?: string | null;
   remolque1?: string | null;
   remolque2?: string | null;
@@ -101,7 +103,7 @@ export interface DatosIncidencia {
 export function aFilaIncidencia(d: DatosIncidencia): Partial<FilaIncidencia> {
   const m: [keyof DatosIncidencia, keyof FilaIncidencia][] = [
     ['operador', 'OPERADOR'], ['noEmpleado', 'NO. EMPLEADO'], ['fecha', 'FECHA'], ['hora', 'HORA'],
-    ['tipo', 'INCIDENCIA'], ['unidad', 'UNIDAD'], ['remolque1', 'REMOLQUE 1'], ['remolque2', 'REMOLQUE 2'],
+    ['tipo', 'INCIDENCIA'], ['situacion', 'situacion'], ['unidad', 'UNIDAD'], ['remolque1', 'REMOLQUE 1'], ['remolque2', 'REMOLQUE 2'],
     ['ubicacion', 'UBICACION'], ['coordenadas', 'COORDENADAS'], ['contesto', '¿OP CONTESTO?'],
     ['reporta', 'REPORTA'], ['comentarios', 'COMENTARIOS'], ['noSiniestro', 'NO. DE SINIESTRO'],
     ['ajustador', 'AJUSTADOR'], ['responsabilidad', 'RESPONSABILIDAD'], ['generoCosto', 'GENERO COSTO'],

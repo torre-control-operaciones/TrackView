@@ -58,13 +58,14 @@ export {
   type FiltrosAuditoria, type RegistroHistorial
 } from './auditoria.service';
 export {
-  listarTiposIncidencia, listarOpciones, listarEstadosConfigurados, estadosParaTipo, minutosSeguimientoDe,
+  listarTiposIncidencia, listarOpciones, listarEstadosConfigurados, listarSituaciones, estadosParaTipo, minutosSeguimientoDe,
   calcularProximoSeguimiento, type TipoIncidencia, type EstadoIncidencia
 } from './catalogos.service';
 export {
   listarUsuarios, crearUsuario, editarUsuario, cambiarEstatusUsuario, guardarSecciones, guardarAreasIncidencias, listarAreasAcceso,
   crearTipoIncidencia, editarTipoIncidencia, eliminarTipoIncidencia,
   crearEstadoIncidencia, editarEstadoIncidencia, eliminarEstadoIncidencia,
+  crearSituacion, editarSituacion, eliminarSituacion, type DatosSituacion,
   listarAreasTransferencia, listarReglasTransferencia, guardarReglaTransferencia, type DatosReglaTransferencia,
   type UsuarioAdmin, type DatosUsuario, type DatosTipoIncidencia, type DatosEstadoIncidencia
 } from './admin.service';

@@ -412,6 +412,7 @@ function Resumen({ incidencia: i, estadoOperativo, finalizada }: {
         <Pildora tono={tonoPrioridad[i.prioridad]}>{i.prioridad}</Pildora>
         {alerta && <Pildora tono={tonoAlerta[alerta.tipo]} className="rounded-full px-2.5">{alerta.texto}</Pildora>}
       </div>
+      {i.situacion && <p className="text-[14px]"><span className="text-tinta-suave">Situación: </span><span className="font-semibold">{i.situacion}</span></p>}
       <p className="flex items-center gap-2 text-[14px]">
         <User className="size-4 shrink-0 text-tinta-suave" aria-hidden />
         {[formatearNombreOperador(i.operador) ?? 'Operador sin registrar', i.unidad].filter(Boolean).join(' · ')}

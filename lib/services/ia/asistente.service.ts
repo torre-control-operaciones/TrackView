@@ -15,6 +15,7 @@ import { listarEntregasTurno } from '../entregas-turno.service';
 import { cargarIndiceFlota, leerTablaAnalisis, type IndiceFlota } from '../flota.service';
 import { cargarIndiceOperadores, type IndiceOperadores } from '../operadores.service';
 import { categoriaEstatus } from '../unidades.service';
+import { tipoConSituacion } from '../catalogos-reglas';
 import { resumirIncidencias } from '../reglas';
 import { campo, estadiaNoAutorizada, fechaFlexible, minutosDuracion, numero, sinAcentos, siniestroValido } from '../analisis.service';
 import { leerTelemetria, telemetriaDeOperador } from '../telemetria-operador.service';
@@ -370,7 +371,7 @@ async function expedienteFolio(f: Fuentes, folio: string): Promise<string[]> {
   const op = i.operadorFicha?.nombre ?? i.operador;
   const r = [
     `**Expediente ${i.folio ?? i.id}** · ${i.estadoVisual}${i.alerta?.texto ? ` · **${i.alerta.texto}**` : ''}`,
-    `- Tipo: **${corto(i.tipo, 60) ?? '—'}** · Prioridad: **${i.prioridad}** · Fecha: ${datos(i.fecha, i.hora) || '—'}`,
+    `- Tipo: **${corto(tipoConSituacion(i), 100) ?? '—'}** · Prioridad: **${i.prioridad}** · Fecha: ${datos(i.fecha, i.hora) || '—'}`,
     `- Área asignada: **${i.areaEscalamiento ?? 'Sin asignar'}**${i.estadoOperativo ? ` · Estado operativo: ${i.estadoOperativo}` : ''}`,
     `- Operador: **${op ? nombreOperador(op) : '—'}**${i.noEmpleado ? ` (${i.noEmpleado})` : ''}`,
     `- Unidad: **${i.unidad ?? '—'}**${i.unidadFicha?.estatus ? ` (${i.unidadFicha.estatus})` : ''}${i.remolque1 ? ` · Remolque 1: ${i.remolque1}` : ''}${i.remolque2 ? ` · Remolque 2: ${i.remolque2}` : ''}`,

@@ -1,4 +1,5 @@
 import type { IncidenciaCentro } from '@/components/centro-control/tipos';
+import type { SituacionIncidencia } from '@/lib/services/catalogos-reglas';
 
 /**
  * Modelos de la pantalla "Bitácoras" (seguimiento por operador) y del
@@ -78,6 +79,8 @@ export interface OpcionUnidad {
 
 export interface CatalogosNuevaIncidencia {
   tipos: OpcionTipoIncidencia[];
+  /** Deciden si el campo "Situación" aparece para el tipo elegido. */
+  situaciones: SituacionIncidencia[];
   reporta: string[];
   unidades: OpcionUnidad[];
   remolques: OpcionRemolque[];
@@ -90,6 +93,8 @@ export interface EnvioNuevaIncidencia {
   unidad: string | null;
   viajeCodigo: string | null;
   tipo: string;
+  /** null si el tipo no tiene situaciones configuradas. */
+  situacion: string | null;
   /** YYYY-MM-DD */
   fecha: string;
   /** HH:MM (24 h) */

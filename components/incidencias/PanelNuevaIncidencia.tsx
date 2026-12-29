@@ -11,6 +11,7 @@ import {
 import {
   OPCIONES_CONTESTO, coincideOperador, normalizarBusqueda, type CatalogosNuevaIncidencia, type OpcionContesto, type OperadorIncidencia
 } from '@/lib/types/bitacoras';
+import { situacionesDeTipo } from '@/lib/services/catalogos-reglas';
 import { formatearNombreOperador } from '@/lib/utils/nombres';
 import { Combobox, type OpcionCombobox } from '@/components/comunes/Combobox';
 
@@ -164,6 +165,7 @@ function Formulario({
   const [busqueda, setBusqueda] = useState('');
 
   const [tipo, setTipo] = useState('');
+  const [situacion, setSituacion] = useState('');
   const [fecha, setFecha] = useState(fechaLocal);
   const [hora, setHora] = useState(horaLocal);
   const [ubicacion, setUbicacion] = useState('');
@@ -217,9 +219,13 @@ function Formulario({
   const unidades = useMemo(() => conPrecargado(opcionesUnidad, unidad), [opcionesUnidad, unidad]);
   const remolques = useMemo(() => conPrecargado(opcionesRemolque, remolque1, remolque2), [opcionesRemolque, remolque1, remolque2]);
 
-  // Campos obligatorios: tipo, fecha y hora, ubicación, unidad, reportado por y comentarios.
+  // Vacío = el tipo elegido no pide situación y el campo no se muestra.
+  const situaciones = situacionesDeTipo(catalogos.situaciones, catalogos.tipos.find((t) => t.descripcion === tipo)?.codigo);
+
+  // Campos obligatorios: tipo, situación (si aplica), fecha y hora, ubicación, unidad, reportado por y comentarios.
   const faltantes = {
     tipo: !tipo,
+    situacion: situaciones.length > 0 && !situacion,
     fecha: !fecha || !hora,
     ubicacion: !ubicacion.trim(),
     unidad: !unidad,
@@ -253,7 +259,7 @@ function Formulario({
     setIntento(true);
     if (!operador) return setError('Selecciona un operador.');
     const nombres: Record<keyof typeof faltantes, string> = {
-      tipo: 'Tipo de incidencia', fecha: 'Fecha y hora', ubicacion: 'Ubicación', unidad: 'Unidad',
+      tipo: 'Tipo de incidencia', situacion: 'Situación', fecha: 'Fecha y hora', ubicacion: 'Ubicación', unidad: 'Unidad',
       reporta: 'Reportado por', comentarios: 'Comentarios'
     };
     const pendientes = (Object.keys(faltantes) as (keyof typeof faltantes)[]).filter((k) => faltantes[k]);
@@ -271,6 +277,7 @@ function Formulario({
         unidad: unidad || null,
         viajeCodigo: operador.viaje,
         tipo,
+        situacion: situacion || null,
         fecha,
         hora,
         ubicacion: ubicacion.trim() || null,
@@ -412,7 +419,7 @@ function Formulario({
               id={`${ids}-tipo`}
               ref={primerCampo}
               value={tipo}
-              onChange={(e) => setTipo(e.target.value)}
+              onChange={(e) => { setTipo(e.target.value); setSituacion(''); }}
               required
               aria-invalid={err('tipo') || undefined}
               className={`${claseCampo} appearance-none pr-10 ${err('tipo') ? '!border-critico-texto' : ''}`}
@@ -431,6 +438,29 @@ function Formulario({
           )}
           {err('tipo') && <ErrorCampo id={`${ids}-tipo-error`}>Selecciona el tipo de incidencia.</ErrorCampo>}
         </div>
+
+        {/* Situación: solo si el tipo tiene situaciones activas en Administrar */}
+        {situaciones.length > 0 && (
+          <div>
+            <Etiqueta htmlFor={`${ids}-situacion`} requerido>Situación</Etiqueta>
+            <div className="relative">
+              <select
+                id={`${ids}-situacion`}
+                value={situacion}
+                onChange={(e) => setSituacion(e.target.value)}
+                required
+                aria-invalid={err('situacion') || undefined}
+                aria-describedby={err('situacion') ? `${ids}-situacion-error` : undefined}
+                className={`${claseCampo} appearance-none pr-10 ${err('situacion') ? '!border-critico-texto' : ''}`}
+              >
+                <option value="" disabled>Selecciona…</option>
+                {situaciones.map((s) => <option key={s} value={s}>{s}</option>)}
+              </select>
+              <ChevronDown className="pointer-events-none absolute right-3 top-1/2 size-5 -translate-y-1/2 text-tinta-suave" aria-hidden />
+            </div>
+            {err('situacion') && <ErrorCampo id={`${ids}-situacion-error`}>Selecciona la situación.</ErrorCampo>}
+          </div>
+        )}
 
         {/* Fecha y hora */}
         <fieldset>

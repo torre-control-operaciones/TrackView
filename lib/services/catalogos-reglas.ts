@@ -31,7 +31,18 @@ export interface EstadoIncidencia {
   orden: number;
 }
 
+/** Situación de incidencia (cat_opciones, catalogo = 'situaciones_incidencia'). */
+export interface SituacionIncidencia {
+  id: string;
+  valor: string;
+  /** cat_tipos_incidencia.codigo de los tipos en los que aparece el campo "Situación". */
+  tiposCodigos: string[];
+  activo: boolean;
+  orden: number;
+}
+
 export const CATALOGO_ESTADOS = 'estados_incidencia';
+export const CATALOGO_SITUACIONES = 'situaciones_incidencia';
 export const MINUTOS_SEGUIMIENTO_POR_DEFECTO = 60;
 /** Límite de la regla: 30 días. */
 export const MINUTOS_SEGUIMIENTO_MAXIMO = 43_200;
@@ -40,6 +51,17 @@ export const SEVERIDADES = ['critico', 'alto', 'medio', 'bajo'] as const;
 export const ESTADOS_POR_DEFECTO = [
   'Por atender', 'En seguimiento', 'En espera de ajustador', 'En taller', 'Atendida', 'Cerrada'
 ] as const;
+
+/** Situaciones activas del tipo; vacío = el tipo no pide situación y el campo queda oculto. */
+export function situacionesDeTipo(situaciones: readonly SituacionIncidencia[], codigo: string | null | undefined): string[] {
+  if (!codigo) return [];
+  return situaciones.filter((s) => s.activo && s.tiposCodigos.includes(codigo)).map((s) => s.valor);
+}
+
+/** "Parada no autorizada · WC"; solo el tipo si no tiene situación. */
+export function tipoConSituacion(i: { tipo: string | null; situacion?: string | null }): string | null {
+  return [i.tipo, i.situacion].filter(Boolean).join(' · ') || null;
+}
 
 /** Regla 0: el tipo no genera hora límite ni alertas Por vencer / Vencida. */
 export const MINUTOS_SIN_SEGUIMIENTO = 0;

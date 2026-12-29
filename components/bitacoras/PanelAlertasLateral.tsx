@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, X } from 'lucide-react';
 import { duracion } from '@/lib/services/reglas';
+import { tipoConSituacion } from '@/lib/services/catalogos-reglas';
 import { formatearNombreOperador } from '@/lib/utils/nombres';
 import { avisosNuevos, claveAviso, semaforo, type ColorSemaforo } from '@/lib/utils/semaforo';
 import type { IncidenciaCentro } from '@/components/centro-control/tipos';
@@ -159,7 +160,7 @@ export function PanelAlertasLateral({ incidencias, generadoEn }: { incidencias: 
 function DatosIncidencia({ a }: { a: Alerta }) {
   return (
     <>
-      <span className="mt-0.5 block text-[13px] font-medium leading-snug">{a.tipo ?? 'Sin tipo'}</span>
+      <span className="mt-0.5 block text-[13px] font-medium leading-snug">{tipoConSituacion(a) ?? 'Sin tipo'}</span>
       <span className="mt-0.5 block text-xs leading-snug text-tinta-suave">
         {formatearNombreOperador(a.operador) ?? 'Sin operador'} · Unidad {a.unidad ?? '—'}
       </span>

@@ -1,6 +1,7 @@
 /** Expediente PDF del operador (jsPDF + autoTable, en el navegador). Se carga con import() al generarlo. */
 import type { jsPDF } from 'jspdf';
 import { autoTable, type CellInput, type RowInput, type UserOptions } from 'jspdf-autotable';
+import { tipoConSituacion } from '@/lib/services/catalogos-reglas';
 import { AZUL, BLANCO, GRIS, LINEA, MARGEN, MARINO, SUAVE, crearDocumento, encabezado, finTabla, firmas, pies, valor } from './pdf-base';
 import { BLOQUES_OPERADOR, textoPdf, type BloqueOperador, type DatosExpediente, type PlantillaReporte } from './plantillas';
 
@@ -83,7 +84,7 @@ export function crearPdfOperador(datos: DatosExpediente, plantilla: PlantillaRep
         ...listado,
         head: [['Folio', 'Tipo de incidencia', 'Fecha y hora', 'Tracto / Remolques', 'Ubicación', 'Prioridad', 'Estado', 'No. Siniestro / Costo']],
         body: lista.length
-          ? lista.map((i) => [i.folio, i.tipo, i.fecha, i.equipo, i.ubicacion, i.prioridad, i.estado, i.siniestro].map(valor))
+          ? lista.map((i) => [i.folio, tipoConSituacion(i), i.fecha, i.equipo, i.ubicacion, i.prioridad, i.estado, i.siniestro].map(valor))
           : vacia('Sin incidencias registradas.', 8),
         styles: { fontSize: 7.5, cellPadding: 1.4 },
         headStyles: { ...listado.headStyles, fontSize: 7.5 },

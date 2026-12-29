@@ -2,9 +2,9 @@
 
 import { revalidatePath } from 'next/cache';
 import {
-  ErrorServicio, activarPlantillaReporte, cambiarEstatusUsuario, crearEstadoIncidencia, crearTipoIncidencia, crearUsuario,
-  editarEstadoIncidencia, editarTipoIncidencia, editarUsuario, eliminarEstadoIncidencia, eliminarPlantillaReporte, eliminarTipoIncidencia,
-  guardarAreasIncidencias, guardarPlantillaReporte, guardarReglaTransferencia, guardarSecciones, type DatosEstadoIncidencia, type DatosReglaTransferencia, type DatosTipoIncidencia, type DatosUsuario
+  ErrorServicio, activarPlantillaReporte, cambiarEstatusUsuario, crearEstadoIncidencia, crearSituacion, crearTipoIncidencia, crearUsuario,
+  editarEstadoIncidencia, editarSituacion, editarTipoIncidencia, editarUsuario, eliminarEstadoIncidencia, eliminarPlantillaReporte, eliminarSituacion, eliminarTipoIncidencia,
+  guardarAreasIncidencias, guardarPlantillaReporte, guardarReglaTransferencia, guardarSecciones, type DatosEstadoIncidencia, type DatosReglaTransferencia, type DatosSituacion, type DatosTipoIncidencia, type DatosUsuario
 } from '@/lib/services';
 import type { DatosPlantilla } from '@/lib/reportes/plantillas';
 
@@ -85,6 +85,18 @@ export async function accionEditarEstado(estadoId: string, d: DatosEstadoInciden
 
 export async function accionEliminarEstado(estadoId: string) {
   return ejecutar(async () => eliminarEstadoIncidencia(id(estadoId)));
+}
+
+export async function accionCrearSituacion(d: DatosSituacion) {
+  return ejecutar(() => crearSituacion(d));
+}
+
+export async function accionEditarSituacion(situacionId: string, d: DatosSituacion) {
+  return ejecutar(async () => editarSituacion(id(situacionId), d));
+}
+
+export async function accionEliminarSituacion(situacionId: string) {
+  return ejecutar(async () => eliminarSituacion(id(situacionId)));
 }
 
 export async function accionGuardarReglaTransferencia(codigo: string, d: DatosReglaTransferencia) {

@@ -17,6 +17,7 @@ import { ErrorServicio, TABLAS, texto, verificar } from './base';
 import { requerirContexto } from './contexto';
 import { registrarCambio } from './auditoria.service';
 import { buscarTipoIncidencia } from './catalogos.service';
+import { tipoConSituacion } from './catalogos-reglas';
 import { limpiar } from './admin.service';
 import { obtenerFicha360 } from './ficha360.service';
 import { obtenerIncidencia } from './incidencias.service';
@@ -183,6 +184,7 @@ export async function datosReporteOperador(noEmpleado: string, dias: number): Pr
         return {
           folio: i.folio ?? 'Sin folio',
           tipo: i.tipo?.trim() || 'Sin tipo',
+          situacion: i.situacion ?? null,
           fecha: fechaIncidencia(i.fecha, i.hora, i.creadoEn),
           equipo: [tracto, remolques].filter(Boolean).join(' / ') || null,
           ubicacion: i.ubicacion,
@@ -210,7 +212,7 @@ export async function datosReporteIncidencia(idIncidencia: string): Promise<{ da
       emitido: fechaHoraCompletaOperacion(new Date().toISOString()) ?? '',
       operador,
       valores: {
-        tipo: i.tipo,
+        tipo: tipoConSituacion(i),
         fecha_hora: fechaIncidencia(i.fecha, i.hora, i.creadoEn),
         prioridad: i.prioridad,
         area: i.areaEscalamiento,
@@ -278,7 +280,7 @@ export async function datosReporteEvento(idIncidencia: string): Promise<DatosEve
     remolque1,
     remolque2,
     fecha: fechaEvento(dia),
-    tipo: mayusculas(i.tipo),
+    tipo: mayusculas(tipoConSituacion(i)),
     origen: mayusculas(viaje?.origen),
     destino: mayusculas(viaje?.destino),
     configuracion: remolque1 || remolque2 ? [remolque1 && remolque2 ? 'Full' : 'Sencillo', (remolque1 ?? remolque2)?.tipo].filter(Boolean).join(' ') : null,

@@ -2,8 +2,9 @@
 
 import { revalidatePath } from 'next/cache';
 import {
-  ErrorServicio, catalogosNuevaIncidencia, crearIncidencia, listarOpciones, listarTiposIncidencia
+  ErrorServicio, catalogosNuevaIncidencia, crearIncidencia, listarOpciones, listarSituaciones, listarTiposIncidencia
 } from '@/lib/services';
+import { situacionesDeTipo } from '@/lib/services/catalogos-reglas';
 import {
   OPCIONES_CONTESTO, type CatalogosNuevaIncidencia, type EnvioNuevaIncidencia,
   type ResultadoNuevaIncidencia
@@ -65,6 +66,7 @@ export async function registrarNuevaIncidencia(entrada: EnvioNuevaIncidencia): P
 
     const noEmpleado = campo(entrada.noEmpleado, 'NO. EMPLEADO', 30);
     const tipo = campo(entrada.tipo, 'Tipo de incidencia', 120);
+    const situacion = campo(entrada.situacion, 'Situación', 80);
     const fecha = campo(entrada.fecha, 'Fecha', 10);
     const hora = campo(entrada.hora, 'Hora', 5);
     const coordenadas = campo(entrada.coordenadas, 'Coordenadas', 60);
@@ -92,11 +94,19 @@ export async function registrarNuevaIncidencia(entrada: EnvioNuevaIncidencia): P
       throw new ErrorServicio('DATOS_INVALIDOS', 'Las coordenadas deben tener el formato "lat, lng".');
     }
 
-    // El tipo y "Reportado por" deben existir en los catálogos.
-    const [tipos, opcionesReporta] = await Promise.all([listarTiposIncidencia(), listarOpciones('reporta')]);
+    // El tipo, su situación y "Reportado por" deben existir en los catálogos.
+    const [tipos, situaciones, opcionesReporta] = await Promise.all([listarTiposIncidencia(), listarSituaciones(), listarOpciones('reporta')]);
     const tipoCatalogo = tipos.find((t) => t.descripcion === tipo);
     if (tipos.length && !tipoCatalogo) {
       throw new ErrorServicio('DATOS_INVALIDOS', 'El tipo de incidencia no está en el catálogo.');
+    }
+    // Si el catálogo cambió con el formulario abierto, el usuario no ve la lista vigente: se le pide recargar.
+    const opcionesSituacion = situacionesDeTipo(situaciones, tipoCatalogo?.codigo);
+    if (opcionesSituacion.length && !situacion) {
+      throw new ErrorServicio('DATOS_INVALIDOS', 'Este tipo de incidencia requiere una Situación. Si no ves el campo, recarga la página.');
+    }
+    if (situacion && !opcionesSituacion.includes(situacion)) {
+      throw new ErrorServicio('DATOS_INVALIDOS', 'La Situación ya no está disponible para este tipo. Recarga la página y elige otra.');
     }
     if (!reporta && opcionesReporta.length) throw new ErrorServicio('DATOS_INVALIDOS', 'Completa el campo obligatorio: Reportado por.');
     if (reporta && opcionesReporta.length && !opcionesReporta.includes(reporta)) {
@@ -106,6 +116,8 @@ export async function registrarNuevaIncidencia(entrada: EnvioNuevaIncidencia): P
     const incidencia = await crearIncidencia({
       noEmpleado,
       tipo,
+      // undefined: no se envía la columna (puede faltar supabase/situaciones_incidencia.sql).
+      situacion: situacion ?? undefined,
       fecha,
       hora,
       unidad,

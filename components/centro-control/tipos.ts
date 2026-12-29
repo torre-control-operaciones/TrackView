@@ -9,6 +9,7 @@ export interface IncidenciaCentro {
   id: string;
   folio: string | null;
   tipo: string | null;
+  situacion?: string | null;
   operador: string | null;
   unidad: string | null;
   /** REMOLQUE 1 / REMOLQUE 2 (ECO). */
@@ -82,6 +83,7 @@ export function aIncidenciaCentro(i: IncidenciaCruzada): IncidenciaCentro {
     id: i.id,
     folio: i.folio,
     tipo: i.tipo,
+    situacion: i.situacion ?? null,
     operador: i.operadorFicha?.nombre ?? i.operador,
     unidad: i.unidadFicha?.eco ?? i.unidad,
     remolque1: i.remolque1Ficha?.eco ?? i.remolque1,

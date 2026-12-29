@@ -141,7 +141,7 @@ export function ModuloIncidencias({ incidencias, catalogos, areas, generadoEn, p
     if (prioridad && i.prioridad !== prioridad) return false;
     // Por defecto ("Todos") se ocultan las cerradas; solo se ven al elegir Estado = Cerrada.
     if (estado ? i.estado !== estado : i.estatus.toLowerCase() === 'cerrada') return false;
-    if (q && ![i.folio, i.operador, i.unidad, i.remolque1, i.remolque2, i.noSiniestro, i.ajustador]
+    if (q && ![i.folio, i.operador, i.unidad, i.remolque1, i.remolque2, i.noSiniestro, i.ajustador, i.situacion]
       .some((v) => normalizarBusqueda(v).includes(q))) return false;
     return true;
   }), [lista, tipo, area, prioridad, estado, q]);
@@ -238,7 +238,10 @@ export function ModuloIncidencias({ incidencias, catalogos, areas, generadoEn, p
                         }`}
                       >
                         <td className="whitespace-nowrap pl-3 pr-1.5 font-bold">{i.folio ?? 'Sin folio'}</td>
-                        <td className="whitespace-nowrap px-1">{i.tipo ?? '—'}</td>
+                        <td className="whitespace-nowrap px-1">
+                          {i.tipo ?? '—'}
+                          {i.situacion && <span className="block text-[12px] text-tinta-suave">{i.situacion}</span>}
+                        </td>
                         <td className="whitespace-nowrap px-1">{formatearNombreOperador(i.operador) ?? '—'}</td>
                         <td className="whitespace-nowrap px-1">{i.unidad ?? '—'}</td>
                         <td className="whitespace-nowrap px-1">

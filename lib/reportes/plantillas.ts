@@ -184,7 +184,7 @@ type Dato = [nombre: string, valor: string | null];
 
 /** Una incidencia del expediente (sin sus seguimientos). */
 export interface FilaIncidencia {
-  folio: string; tipo: string; fecha: string; equipo: string | null; ubicacion: string | null;
+  folio: string; tipo: string; situacion?: string | null; fecha: string; equipo: string | null; ubicacion: string | null;
   prioridad: string; estado: string; siniestro: string | null;
 }
 

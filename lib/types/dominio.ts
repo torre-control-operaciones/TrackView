@@ -112,6 +112,8 @@ export interface Incidencia {
   soloRegistro?: boolean;
   /** INCIDENCIAS.estado_operativo (estado elegido en el panel SEGUIMIENTO). */
   estadoOperativo?: string | null;
+  /** INCIDENCIAS.situacion (solo los tipos con situaciones configuradas). */
+  situacion?: string | null;
   /** INCIDENCIAS.transferida_en: inicio del cronómetro de atención del área. */
   transferidaEn?: string | null;
   /** INCIDENCIAS.atendida_area_en: el área registró su atención (o se cerró). */

@@ -9,6 +9,7 @@ import {
 import type { Ficha360, IncidenciaCruzada, Operador, PrestamoMaterial, Seguimiento, Viaje } from '@/lib/types/dominio';
 import type { TipoEventoBitacora } from '@/lib/types/operacion';
 import { CAMPOS_CALIDAD_OPERADOR, calidadDatosOperador, type HallazgoCalidad } from '@/lib/services/reglas';
+import { tipoConSituacion } from '@/lib/services/catalogos-reglas';
 import { compararIncidenciasRecientes, marcaIncidencia } from '@/lib/utils/fechas';
 import {
   PERIODOS_EVALUACION, SIN_REGISTROS, esSancion, evaluarOperador, type ClaveKpi, type KpiOperador
@@ -192,7 +193,7 @@ export function PestanaResumen({
                         onClick={() => onVerIncidencia(i.id)}
                         className="truncate text-left text-xl font-bold text-marca-500 underline underline-offset-4 hover:text-marca-700"
                       >
-                        {i.folio ?? 'Sin folio'} · {i.tipo ?? 'Incidencia'}
+                        {i.folio ?? 'Sin folio'} · {tipoConSituacion(i) ?? 'Incidencia'}
                       </button>
                       {esHistorico(i.creadoEn) && <span className="mr-auto -ml-1"><EtiquetaHistorico /></span>}
                       <Pildora tono={tonoEstadoIncidencia(i.estadoVisual)}>{i.estadoVisual}</Pildora>
@@ -345,7 +346,7 @@ function lineaDeTiempo(ficha: Ficha360): EventoLinea[] {
       id: `i-${i.id}`,
       t: marcaIncidencia(i.fecha, i.hora, i.creadoEn) ?? 0,
       tipo: 'incidencia',
-      titulo: `${i.folio ?? 'Sin folio'} · ${i.tipo ?? 'Incidencia'}`,
+      titulo: `${i.folio ?? 'Sin folio'} · ${tipoConSituacion(i) ?? 'Incidencia'}`,
       fecha: fechaIncidencia(i.fecha, i.hora, i.creadoEn),
       texto: i.comentarios?.trim() || null,
       // Ubicación y coordenadas van dentro del recuadro de datos de la incidencia.
@@ -526,7 +527,7 @@ export function PestanaIncidencias({
                     {i.folio ?? 'Sin folio'}{esHistorico(i.creadoEn) && <EtiquetaHistorico />}
                   </td>
                   <td className="px-4 pb-1.5 pt-3">
-                    {i.tipo ?? 'Incidencia'}
+                    {tipoConSituacion(i) ?? 'Incidencia'}
                     {i.ultimoSeguimientoTexto && (
                       <span className="block max-w-[360px] truncate text-sm text-tinta-suave" title={i.ultimoSeguimientoTexto}>
                         {i.ultimoSeguimientoTexto}

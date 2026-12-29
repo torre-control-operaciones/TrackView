@@ -5,8 +5,8 @@ import { TABLAS } from './base';
 import { requerirContexto } from './contexto';
 import { CACHE, TTL_LARGO_MS, enCache } from './cache';
 import {
-  CATALOGO_ESTADOS, ESTADOS_POR_DEFECTO, MINUTOS_SEGUIMIENTO_POR_DEFECTO, esSinSeguimiento, minutosRegla,
-  type EstadoIncidencia, type TipoIncidencia
+  CATALOGO_ESTADOS, CATALOGO_SITUACIONES, ESTADOS_POR_DEFECTO, MINUTOS_SEGUIMIENTO_POR_DEFECTO, esSinSeguimiento, minutosRegla,
+  type EstadoIncidencia, type SituacionIncidencia, type TipoIncidencia
 } from './catalogos-reglas';
 
 export {
@@ -108,6 +108,23 @@ export function aEstadoIncidencia(f: Record<string, unknown>): EstadoIncidencia 
     orden: Number.isFinite(orden) ? orden : 0
   };
 }
+
+/** Fila cruda de cat_opciones -> SituacionIncidencia. */
+export function aSituacionIncidencia(f: Record<string, unknown>): SituacionIncidencia {
+  const { id, valor, activo, orden } = aEstadoIncidencia(f);
+  return { id, valor, activo, orden, tiposCodigos: Array.isArray(f.tipos_codigos) ? f.tipos_codigos.map(String) : [] };
+}
+
+/** Todas las situaciones configuradas (activas e inactivas). */
+export const listarSituaciones = cache(async (): Promise<SituacionIncidencia[]> => {
+  const ctx = await requerirContexto();
+  return enCache(`${CACHE.operacion}${ctx.sesion.usuarioId}:cat:${CATALOGO_SITUACIONES}`, async () => {
+    const { data, error } = await ctx.op.from(TABLAS.catOpciones).select('*').eq('catalogo', CATALOGO_SITUACIONES);
+    if (error || !data) return [];
+    return (data as Record<string, unknown>[]).map(aSituacionIncidencia).filter((s) => s.valor)
+      .sort((a, b) => a.orden - b.orden || a.valor.localeCompare(b.valor, 'es'));
+  }, TTL_LARGO_MS);
+});
 
 /** Todos los estados configurados (activos e inactivos). */
 export const listarEstadosConfigurados = cache(async (): Promise<EstadoIncidencia[]> => {

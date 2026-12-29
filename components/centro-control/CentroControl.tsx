@@ -275,7 +275,10 @@ export function CentroControl({ incidencias, areas, generadoEn, puedeEditar }: P
                         }`}
                       >
                         <td className="whitespace-nowrap pl-3 pr-1.5 font-bold">{i.folio ?? 'Sin folio'}</td>
-                        <td className="whitespace-nowrap px-1">{i.tipo ?? '—'}</td>
+                        <td className="whitespace-nowrap px-1">
+                          {i.tipo ?? '—'}
+                          {i.situacion && <span className="block text-[12px] text-tinta-suave">{i.situacion}</span>}
+                        </td>
                         <td className="whitespace-nowrap px-1">{formatearNombreOperador(i.operador) ?? '—'}</td>
                         <td className="whitespace-nowrap px-1">{i.unidad ?? '—'}</td>
                         <td className="whitespace-nowrap px-1">

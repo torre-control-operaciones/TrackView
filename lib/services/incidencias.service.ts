@@ -16,7 +16,7 @@ import { registrarCambio } from './auditoria.service';
 import { resumenCambios } from './auditoria-formato';
 import { CACHE, invalidarCache, medir } from './cache';
 import { buscarTipoIncidencia, calcularProximoSeguimiento, listarTiposIncidencia } from './catalogos.service';
-import { esSinSeguimiento } from './catalogos-reglas';
+import { esSinSeguimiento, tipoConSituacion } from './catalogos-reglas';
 import { mismaArea } from './transferencia-reglas';
 
 /** Columna aún no creada (falta ejecutar supabase/reglas_transferencia.sql). */
@@ -102,8 +102,10 @@ const SELECT_LISTA = COLUMNAS_LISTA.map(col).join(',');
 const SELECT_LISTA_ESTADO = `${SELECT_LISTA},estado_operativo`;
 /** Con el cronómetro del área (supabase/reglas_transferencia.sql). */
 const SELECT_LISTA_COMPLETA = `${SELECT_LISTA_ESTADO},transferida_en,atendida_area_en`;
-type NivelSelect = 'completa' | 'estado' | 'base';
-const SELECTS: Record<NivelSelect, string> = { completa: SELECT_LISTA_COMPLETA, estado: SELECT_LISTA_ESTADO, base: SELECT_LISTA };
+/** Con la situación (supabase/situaciones_incidencia.sql). */
+const SELECT_LISTA_SITUACION = `${SELECT_LISTA_COMPLETA},situacion`;
+type NivelSelect = 'situacion' | 'completa' | 'estado' | 'base';
+const SELECTS: Record<NivelSelect, string> = { situacion: SELECT_LISTA_SITUACION, completa: SELECT_LISTA_COMPLETA, estado: SELECT_LISTA_ESTADO, base: SELECT_LISTA };
 
 /**
  * Consulta base con filtros que PostgREST puede resolver en la base.
@@ -152,9 +154,10 @@ async function leerIncidencias(filtros: FiltrosIncidencias): Promise<IncidenciaC
     if ((e as { detalle?: { code?: string } })?.detalle?.code !== '42703') throw e;
     return leer(nivel);
   };
+  // situacion: supabase/situaciones_incidencia.sql;
   // transferida_en / atendida_area_en: supabase/reglas_transferencia.sql;
   // estado_operativo: supabase/administrar_y_reglas_tiempo.sql.
-  const filas = await leer('completa').catch(sinColumna('estado')).catch(sinColumna('base'));
+  const filas = await leer('situacion').catch(sinColumna('completa')).catch(sinColumna('estado')).catch(sinColumna('base'));
 
   let lista = await cruzarIncidencias(filas.map(aIncidencia));
   // Estatus normalizado (incluye estado operativo "Cerrada" y mayúsculas/minúsculas).
@@ -276,7 +279,7 @@ export async function crearIncidencia(
 
   await registrarEventoBitacora({
     tipo: 'incidencia',
-    titulo: `${incidencia.folio ?? 'Incidencia'} · ${incidencia.tipo ?? ''}`.trim(),
+    titulo: `${incidencia.folio ?? 'Incidencia'} · ${tipoConSituacion(incidencia) ?? ''}`.trim(),
     detalle: incidencia.comentarios,
     noEmpleado: incidencia.noEmpleado,
     unidadEco: incidencia.unidad,
@@ -287,12 +290,12 @@ export async function crearIncidencia(
   }, { silencioso: true });
 
   await registrarCambio('incidencia_creada',
-    [`Alta de incidencia ${incidencia.folio ?? ''}`.trim(), incidencia.tipo, incidencia.operador && `operador ${incidencia.operador}`,
+    [`Alta de incidencia ${incidencia.folio ?? ''}`.trim(), tipoConSituacion(incidencia), incidencia.operador && `operador ${incidencia.operador}`,
       incidencia.unidad && `unidad ${incidencia.unidad}`,
       transferir && `transferida automáticamente al área ${incidencia.areaEscalamiento}`].filter(Boolean).join(' · '),
     {
       tabla: TABLAS.incidencias, registroId: incidencia.id,
-      datos: { folio: incidencia.folio, tipo: incidencia.tipo, ...(transferir ? { transferencia_automatica: incidencia.areaEscalamiento } : {}) }
+      datos: { folio: incidencia.folio, tipo: incidencia.tipo, ...(incidencia.situacion ? { situacion: incidencia.situacion } : {}), ...(transferir ? { transferencia_automatica: incidencia.areaEscalamiento } : {}) }
     });
 
   invalidarCache(CACHE.operacion);
