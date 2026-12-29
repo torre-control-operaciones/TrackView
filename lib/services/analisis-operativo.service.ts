@@ -288,6 +288,15 @@ export interface CicloFiscal {
   total: number;
 }
 
+export interface PeriodoPercances {
+  meses: string[];
+  rango: string;
+  conCosto: number[];
+  sinCosto: number[];
+  sinDato: number[];
+  total: { con: number; sin: number; sinDato: number };
+}
+
 export interface DatosIncidencias {
   kpis: {
     total: number;
@@ -304,7 +313,8 @@ export interface DatosIncidencias {
   /** Enero a diciembre del año calendario en curso; null en los meses que aún no ocurren. Aplica los filtros excepto el rango de fechas. */
   tendencia: { anio: number; meses: { mes: string; valor: number | null }[]; total: number };
   porTipo: Conteo[];
-  percances: { meses: string[]; conCosto: number[]; sinCosto: number[]; sinDato: number[]; total: { con: number; sin: number; sinDato: number } };
+  /** Período elegido y las mismas fechas del año anterior (mismo orden de meses). */
+  percances: { actual: PeriodoPercances; anterior: PeriodoPercances };
   mapa: { puntos: PuntoMapa[]; exactas: number; aproximadas: number; sinUbicar: number };
   matriz: { celdas: [number, number, number][]; max: number; sinHora: number };
   topOperadores: FilaRanking[];
@@ -313,6 +323,11 @@ export interface DatosIncidencias {
   /** Tipos de incidencia existentes (opciones del filtro "Incidencia"). */
   tipos: string[];
 }
+
+/** "AAAA-MM" o "AAAA-MM-DD" un año antes; el 29 de febrero pasa al 28. */
+const unAnioAntes = (f: string) => `${+f.slice(0, 4) - 1}${f.slice(4).replace('-02-29', '-02-28')}`;
+/** "AAAA-MM-DD" -> "DD/MM/AAAA". */
+const fechaFiltro = (f: string) => f.split('-').reverse().join('/');
 
 /** Ciclo operativo del 30 de junio al 29 de junio: año de inicio y mes (0 = julio). */
 function cicloFiscal(t: number): { anio: number; mes: number } {
@@ -432,20 +447,30 @@ async function calcularIncidencias(f: FiltrosOperativos): Promise<DatosIncidenci
     totalTendencia += 1;
   }
 
-  // Percances por mes del período
+  // Percances por mes: período elegido y las mismas fechas del año anterior
   const meses = mesesEntre(new Date(ini), new Date(fin));
-  const idxMes = new Map(meses.map((m, i) => [m, i]));
-  const perc = { con: meses.map(() => 0), sin: meses.map(() => 0), nd: meses.map(() => 0) };
-  const percTotal = { con: 0, sin: 0, sinDato: 0 };
-  for (const { x, t } of periodo) {
-    const i = idxMes.get(claveMes(new Date(t!)));
-    if (i === undefined) continue;
-    if (!claveTexto(x['INCIDENCIA']).includes('PERCANCE')) continue;
-    const d = dictamenCosto(x['GENERO COSTO']);
-    if (d === 'Con costo') { perc.con[i] += 1; percTotal.con += 1; }
-    else if (d === 'Sin costo') { perc.sin[i] += 1; percTotal.sin += 1; }
-    else { perc.nd[i] += 1; percTotal.sinDato += 1; }
-  }
+  const contarPercances = (r: Pick<FiltrosOperativos, 'desde' | 'hasta'>, claves: string[]): PeriodoPercances => {
+    const enRango = rango({ ...f, ...r }).dentro;
+    const ceros = () => claves.map(() => 0);
+    const p: PeriodoPercances = {
+      meses: claves.map(nombreMes), rango: `${fechaFiltro(r.desde)} – ${fechaFiltro(r.hasta)}`,
+      conCosto: ceros(), sinCosto: ceros(), sinDato: ceros(), total: { con: 0, sin: 0, sinDato: 0 }
+    };
+    for (const { x, t } of enZona) {
+      if (!enRango(t) || !claveTexto(x['INCIDENCIA']).includes('PERCANCE')) continue;
+      const i = claves.indexOf(claveMes(new Date(t)));
+      if (i < 0) continue;
+      const d = dictamenCosto(x['GENERO COSTO']);
+      if (d === 'Con costo') { p.conCosto[i] += 1; p.total.con += 1; }
+      else if (d === 'Sin costo') { p.sinCosto[i] += 1; p.total.sin += 1; }
+      else { p.sinDato[i] += 1; p.total.sinDato += 1; }
+    }
+    return p;
+  };
+  const percances = {
+    actual: contarPercances(f, meses),
+    anterior: contarPercances({ desde: unAnioAntes(f.desde), hasta: unAnioAntes(f.hasta) }, meses.map(unAnioAntes))
+  };
 
   // Mapa de calor
   const calor = new Calor();
@@ -489,7 +514,7 @@ async function calcularIncidencias(f: FiltrosOperativos): Promise<DatosIncidenci
       total: totalTendencia
     },
     porTipo: contar(periodo.map(({ x }) => tipoDe(x)), 15),
-    percances: { meses: meses.map(nombreMes), conCosto: perc.con, sinCosto: perc.sin, sinDato: perc.nd, total: percTotal },
+    percances,
     mapa: { puntos: calor.lista(), exactas, aproximadas: aprox, sinUbicar },
     matriz: { celdas, max: Math.max(1, ...celdas.map((c) => c[2])), sinHora },
     topOperadores: topOps.top(10),

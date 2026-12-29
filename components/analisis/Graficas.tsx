@@ -288,6 +288,84 @@ export function BarrasAgrupadas({
   );
 }
 
+/* ───────── Barras apiladas: período actual vs. año anterior ───────── */
+
+export interface SerieAnual {
+  nombre: string;
+  actual: number[];
+  anterior: number[];
+  color: string;
+  /** Tono claro para el año anterior. */
+  colorAnterior: string;
+}
+
+/** Dos barras por mes: a la izquierda el año anterior (tono claro), a la derecha el actual (sólido). */
+export function BarrasAnuales({ meses, mesesAnterior, series, alto = 300, vacio }: {
+  meses: string[];
+  mesesAnterior: string[];
+  series: SerieAnual[];
+  alto?: number;
+  vacio?: string;
+}) {
+  const ANTERIOR = ' (año anterior)';
+  const leyenda = {
+    left: 82, itemWidth: 11, itemHeight: 11, itemGap: 8, icon: 'roundRect',
+    textStyle: { color: COLORES.tintaSuave, fontSize: 11 }, formatter: (n: string) => n.replace(ANTERIOR, '')
+  };
+  const rotulo = (text: string, top: number) => ({
+    type: 'text' as const, left: 0, top, silent: true, style: { text, fontFamily: 'Inter, ui-sans-serif, system-ui, sans-serif', fontSize: 11, fontWeight: 600 as const, fill: COLORES.tinta }
+  });
+  const barra = (nombre: string, stack: string, valores: number[], itemStyle: object) => ({
+    // Los ceros van como null para que no se dibuje su borde.
+    name: nombre, type: 'bar' as const, stack, barMaxWidth: 26, data: valores.map((v) => v || null), itemStyle
+  });
+  const suma = (k: 'actual' | 'anterior', i: number) => series.reduce((n, s) => n + s[k][i], 0);
+  const filaTooltip = (nombre: string, act: number, ant: number, color?: string) => {
+    const dif = act - ant;
+    const signo = dif > 0 ? '+' : dif < 0 ? '−' : '';
+    const pct = ant && dif ? ` (${signo}${nf.format(Math.abs(dif / ant) * 100)}%)` : '';
+    const punto = color ? `<span style="display:inline-block;width:9px;height:9px;border-radius:50%;background:${color};margin-right:6px"></span>` : '';
+    const td = 'style="text-align:right;padding-left:14px"';
+    return `<tr><td>${punto}${nombre}</td><td ${td}><b>${formatear(act)}</b></td><td ${td}>${formatear(ant)}</td><td ${td}>${signo}${formatear(Math.abs(dif))}${pct}</td></tr>`;
+  };
+  return (
+    <Grafica
+      hayDatos={meses.some((_, i) => suma('actual', i) + suma('anterior', i) > 0)}
+      vacio={vacio}
+      alto={alto}
+      opcion={{
+        grid: { left: 8, right: 12, top: 58, bottom: 8, containLabel: true },
+        legend: [
+          { ...leyenda, top: 0, data: series.map((s) => s.nombre) },
+          { ...leyenda, top: 20, data: series.map((s) => s.nombre + ANTERIOR) }
+        ],
+        graphic: [rotulo('Actual', 6), rotulo('Año anterior', 26)],
+        tooltip: {
+          ...TOOLTIP, trigger: 'axis', axisPointer: { type: 'shadow' }, confine: true,
+          formatter: (ps) => {
+            const i = (Array.isArray(ps) ? ps[0] : ps)?.dataIndex ?? 0;
+            const th = 'style="text-align:right;padding-left:14px;font-weight:600"';
+            return `<table style="font-size:12px;line-height:1.7"><tr><td></td><th ${th}>${meses[i]}</th><th ${th}>${mesesAnterior[i]}</th><th ${th}>Dif.</th></tr>`
+              + series.map((s) => filaTooltip(s.nombre, s.actual[i], s.anterior[i], s.color)).join('')
+              + `${filaTooltip('Total', suma('actual', i), suma('anterior', i))}</table>`;
+          }
+        },
+        xAxis: {
+          type: 'category', data: meses, axisLine: { lineStyle: { color: COLORES.rejilla } }, axisTick: { show: false },
+          axisLabel: { color: COLORES.tintaSuave, hideOverlap: true, fontSize: 12 }
+        },
+        yAxis: {
+          type: 'value', minInterval: 1, splitLine: { lineStyle: { color: COLORES.rejilla } }, axisLabel: { color: COLORES.tintaSuave }
+        },
+        series: [
+          ...series.map((s) => barra(s.nombre + ANTERIOR, 'anterior', s.anterior, { color: s.colorAnterior, borderColor: s.color, borderWidth: 1 })),
+          ...series.map((s) => barra(s.nombre, 'actual', s.actual, { color: s.color }))
+        ]
+      }}
+    />
+  );
+}
+
 /* ───────── Dona (distribución de visibilidad, contestó, etc.) ───────── */
 
 export function Dona({

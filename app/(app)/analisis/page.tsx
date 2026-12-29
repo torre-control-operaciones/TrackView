@@ -16,7 +16,7 @@ import { MapaAnalisis } from '@/components/analisis/MapaAnalisis';
 import { EstadiasInteractivas } from '@/components/analisis/EstadiasInteractivas';
 import { VelocidadInteractiva } from '@/components/analisis/VelocidadInteractiva';
 import {
-  BarrasAgrupadas, BarrasHorizontales, Dona, LineaTendencia, MatrizDiaHora, type DatoBarra
+  BarrasAgrupadas, BarrasAnuales, BarrasHorizontales, Dona, LineaTendencia, MatrizDiaHora, type DatoBarra
 } from '@/components/analisis/Graficas';
 import { COLORES, formatear } from '@/components/analisis/formato';
 import { BarraApilada, Kpi, Panel, pct, tonoResponsabilidad } from '@/components/analisis/Desglose';
@@ -121,6 +121,15 @@ export default async function PaginaAnalisis({ searchParams }: { searchParams: B
 
 /* ───────────────────────── Incidencias ───────────────────────── */
 
+function ResumenPercances({ titulo, p }: { titulo: string; p: DatosIncidencias['percances']['actual'] }) {
+  return (
+    <span className="block">
+      <b className="text-tinta">{titulo}</b> ({p.rango}): <b className="whitespace-nowrap text-critico-texto">{formatear(p.total.con)} con costo</b> ·{' '}
+      <b className="whitespace-nowrap text-exito-texto">{formatear(p.total.sin)} sin costo</b> · <span className="whitespace-nowrap">{formatear(p.total.sinDato)} sin dictamen</span>
+    </span>
+  );
+}
+
 function VistaIncidencias({ d }: { d: DatosIncidencias }) {
   const { kpis, fiscal } = d;
   return (
@@ -161,18 +170,19 @@ function VistaIncidencias({ d }: { d: DatosIncidencias }) {
           <BarraApilada datos={d.responsabilidad} tono={tonoResponsabilidad} vacio="Sin siniestros en el período." />
         </Panel>
         <Panel titulo="Percances con costo vs. sin costo"
-          detalle={<>Incidencias tipo Percance · <b className="text-critico-texto">{formatear(d.percances.total.con)} con costo</b> ·{' '}
-            <b className="text-exito-texto">{formatear(d.percances.total.sin)} sin costo</b> · {formatear(d.percances.total.sinDato)} sin dictamen</>}>
-          <BarrasAgrupadas
-            apiladas
+          detalle={<>Incidencias tipo Percance
+            <ResumenPercances titulo="Actual" p={d.percances.actual} />
+            <ResumenPercances titulo="Año anterior" p={d.percances.anterior} /></>}>
+          <BarrasAnuales
             alto={300}
-            etiquetas={d.percances.meses}
+            meses={d.percances.actual.meses}
+            mesesAnterior={d.percances.anterior.meses}
             series={[
-              { nombre: 'Con costo', valores: d.percances.conCosto, color: COLORES.critico },
-              { nombre: 'Sin costo', valores: d.percances.sinCosto, color: COLORES.exito },
-              { nombre: 'Sin dictamen', valores: d.percances.sinDato, color: COLORES.gris }
+              { nombre: 'Con costo', actual: d.percances.actual.conCosto, anterior: d.percances.anterior.conCosto, color: COLORES.critico, colorAnterior: '#f6c4c4' },
+              { nombre: 'Sin costo', actual: d.percances.actual.sinCosto, anterior: d.percances.anterior.sinCosto, color: COLORES.exito, colorAnterior: '#bfe3cb' },
+              { nombre: 'Sin dictamen', actual: d.percances.actual.sinDato, anterior: d.percances.anterior.sinDato, color: COLORES.gris, colorAnterior: '#e6ebf1' }
             ]}
-            vacio="Sin percances en el período."
+            vacio="Sin percances en el período ni en el año anterior."
           />
         </Panel>
       </div>
