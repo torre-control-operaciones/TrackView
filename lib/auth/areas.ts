@@ -35,6 +35,23 @@ export function areaPermitida(area: string | null | undefined, permitidas: strin
   return permitidas.some((p) => clave(p) === clave(a));
 }
 
+/** Roles que confirman o rechazan resoluciones de cualquier área que vean. */
+const ROLES_VALIDACION = ['supervisor', 'jefe', 'gerencia'];
+
+/**
+ * Confirmar el cierre o rechazar la resolución de una incidencia asignada a `area`:
+ * administradores, supervisión, quien ve todas las áreas y Operaciones (sobre otras áreas).
+ * Un usuario limitado a su área no valida su propio trabajo.
+ */
+export function puedeValidarCierre(
+  s: { rol: string | null; permisos: { editar: boolean; administrar: boolean }; areasIncidencias: string[] | null },
+  area: string | null | undefined
+): boolean {
+  if (!s.permisos.editar) return false;
+  if (s.permisos.administrar || ROLES_VALIDACION.includes(clave(s.rol ?? '')) || !s.areasIncidencias) return true;
+  return s.areasIncidencias.some((a) => clave(a) === 'operaciones') && clave(area ?? '') !== 'operaciones';
+}
+
 /** Valor a guardar en "PERFILES".areas_incidencias. */
 export function normalizarAreasGuardar(areas: unknown): string[] {
   if (!Array.isArray(areas)) return [TODAS_LAS_AREAS];

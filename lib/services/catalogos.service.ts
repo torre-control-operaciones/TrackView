@@ -38,7 +38,8 @@ export function aTipoIncidencia(f: Record<string, unknown>): TipoIncidencia {
     tiempoSeguimientoMinutos: minutosRegla(f.tiempo_seguimiento_minutos),
     transferenciaAutomatica: f.transferencia_automatica === true && !!String(f.area_transferencia_auto ?? '').trim(),
     areaTransferenciaAuto: String(f.area_transferencia_auto ?? '').trim() || null,
-    metaRespuestaAreaMinutos: metaMinutos(f.meta_respuesta_area_minutos)
+    metaRespuestaAreaMinutos: metaMinutos(f.meta_respuesta_area_minutos),
+    metaResolucionAreaMinutos: metaMinutos(f.meta_resolucion_area_minutos)
   };
 }
 

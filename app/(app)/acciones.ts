@@ -4,10 +4,10 @@ import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { crearClienteOperacion } from '@/lib/supabase/operacion';
 import {
-  CACHE, ErrorServicio, datosReporteEvento, datosReporteIncidencia, datosReporteOperador, invalidarCache, listarSeguimientos, opcionesSeguimiento, requerirContexto, registrarSeguimiento,
+  CACHE, ErrorServicio, cambiarEstadoArea, datosReporteEvento, datosReporteIncidencia, datosReporteOperador, invalidarCache, listarSeguimientos, opcionesSeguimiento, requerirContexto, registrarSeguimiento,
   type NuevoSeguimiento, type OpcionesSeguimiento
 } from '@/lib/services';
-import type { Seguimiento } from '@/lib/types/dominio';
+import type { EstadoVisualIncidencia, Seguimiento } from '@/lib/types/dominio';
 import type { DatosEvento } from '@/lib/reportes/excel-evento';
 import type { DatosExpediente, DatosReporte, PlantillaReporte } from '@/lib/reportes/plantillas';
 
@@ -55,6 +55,22 @@ export async function actualizarDatos(): Promise<void> {
   const { sesion } = await requerirContexto();
   invalidarCache(`${CACHE.operacion}${sesion.usuarioId}:`, CACHE.indiceFlota, CACHE.analisisFlota);
   revalidatePath('/', 'layout');
+}
+
+/** Botón "Actualizar estado" de una incidencia asignada a un área. El servicio valida estado y permisos. */
+export async function actualizarEstadoIncidencia(
+  idIncidencia: string, desde: EstadoVisualIncidencia, hacia: EstadoVisualIncidencia
+): Promise<Resultado<null>> {
+  if (typeof idIncidencia !== 'string' || !UUID_O_ID.test(idIncidencia)) return { ok: false, error: 'Incidencia no válida.' };
+  try {
+    await cambiarEstadoArea(idIncidencia, desde, hacia);
+    return { ok: true, datos: null };
+  } catch (e) {
+    return fallo(e);
+  } finally {
+    // También si falló: otra persona pudo cambiarla y la pantalla muestra un estado viejo.
+    revalidatePath('/', 'layout');
+  }
 }
 
 /** Historial de SEGUIMIENTOS de una incidencia (más reciente primero). */
@@ -125,7 +141,7 @@ export async function opcionesPanelSeguimiento(idIncidencia: string): Promise<Re
  * a INCIDENCIAS.proximo_seguimiento).
  */
 export async function nuevoSeguimiento(
-  datos: Pick<NuevoSeguimiento, 'idIncidencia' | 'siguientePaso' | 'estado' | 'noSiniestro' | 'ajustador' | 'atencionArea' | 'responsabilidad' | 'generoCosto'>
+  datos: Pick<NuevoSeguimiento, 'idIncidencia' | 'siguientePaso' | 'estado' | 'noSiniestro' | 'ajustador' | 'responsabilidad' | 'generoCosto'>
 ): Promise<Resultado<Seguimiento>> {
   const id = typeof datos?.idIncidencia === 'string' ? datos.idIncidencia : '';
   const paso = typeof datos?.siguientePaso === 'string' ? datos.siguientePaso.slice(0, 2000) : '';
@@ -139,7 +155,6 @@ export async function nuevoSeguimiento(
       estado: estado || null,
       noSiniestro: typeof datos?.noSiniestro === 'string' ? datos.noSiniestro : null,
       ajustador: typeof datos?.ajustador === 'string' ? datos.ajustador : null,
-      atencionArea: datos?.atencionArea === true,
       responsabilidad: typeof datos?.responsabilidad === 'string' ? datos.responsabilidad.slice(0, 40) : null,
       generoCosto: typeof datos?.generoCosto === 'string' ? datos.generoCosto.slice(0, 40) : null,
       exigirEstado: true

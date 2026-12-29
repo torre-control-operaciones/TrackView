@@ -1,9 +1,11 @@
 /**
  * Reglas puras de transferencia al área (se pueden usar en el cliente).
  *
- * INCIDENCIAS.transferida_en inicia el cronómetro de atención del área
- * (area_escalamiento) y INCIDENCIAS.atendida_area_en lo detiene.
+ * INCIDENCIAS.transferida_en (asignación) inicia los dos tiempos del área:
+ * respuesta (hasta atendida_area_en, En proceso) y resolución (hasta resuelta_area_en).
+ * Todo se calcula con las fechas guardadas, 24/7.
  */
+import type { EstadoVisualIncidencia, EstatusIncidencia } from '@/lib/types/dominio';
 
 /** Áreas sugeridas además de las configuradas en cat_opciones (areas_escalamiento). */
 export const AREAS_TRANSFERENCIA_BASE = ['SIS', 'SODISA', 'Tráfico', 'Mantenimiento', 'Operaciones', 'Aseguradora'] as const;
@@ -40,40 +42,143 @@ export function textoDuracion(minutos: number): string {
   return h ? `${d} d ${h} h` : `${d} d`;
 }
 
-export interface DatosTransferencia {
-  areaEscalamiento: string | null;
-  transferidaEn?: string | null;
-  atendidaAreaEn?: string | null;
-  /** Meta de respuesta del área (cat_tipos_incidencia.meta_respuesta_area_minutos). */
-  metaRespuestaAreaMin?: number | null;
+/** 78 -> "01 h 18 min" · 1590 -> "1 d 02 h 30 min". */
+export function textoReloj(minutos: number): string {
+  const m = Math.max(0, Math.floor(minutos));
+  const dos = (n: number) => String(n).padStart(2, '0');
+  const d = Math.floor(m / 1440);
+  return `${d ? `${d} d ` : ''}${dos(Math.floor((m % 1440) / 60))} h ${dos(m % 60)} min`;
 }
 
-export type EstadoTransferencia =
-  | { estado: 'esperando'; area: string; minutos: number; meta: number | null; excedida: boolean; texto: string }
-  | { estado: 'atendida'; area: string; minutos: number; meta: number | null; excedida: boolean; texto: string };
+/* ───────── Avance del área ───────── */
 
-/**
- * Cronómetro del área:
- * - esperando: "En área SIS · 42 min esperando atención"
- * - atendida:  "Área SIS respondió en 38 min"
- * null si la incidencia no se transfirió (sin transferida_en o sin área).
- */
-export function estadoTransferencia(i: DatosTransferencia, ahora: Date = new Date()): EstadoTransferencia | null {
+/** Cambios de estado posibles; `valida` = solo usuarios autorizados (lib/auth/areas.ts puedeValidarCierre). */
+const TRANSICIONES: { desde: EstadoVisualIncidencia; hacia: EstadoVisualIncidencia; valida: boolean }[] = [
+  { desde: 'Por atender', hacia: 'En proceso', valida: false },
+  { desde: 'En proceso', hacia: 'Resuelta', valida: false },
+  { desde: 'Resuelta', hacia: 'Cerrada', valida: true },
+  { desde: 'Resuelta', hacia: 'En proceso', valida: true }
+];
+
+export function accionesArea(estado: EstadoVisualIncidencia, puedeAvanzar: boolean, puedeValidar: boolean): EstadoVisualIncidencia[] {
+  return TRANSICIONES.filter((t) => t.desde === estado && (t.valida ? puedeValidar : puedeAvanzar)).map((t) => t.hacia);
+}
+
+/* ───────── Tiempos y metas ───────── */
+
+export interface DatosTransferencia {
+  areaEscalamiento: string | null;
+  estatus: EstatusIncidencia;
+  transferidaEn?: string | null;
+  atendidaAreaEn?: string | null;
+  resueltaAreaEn?: string | null;
+  /** Metas vigentes al asignarla (null = sin meta). */
+  metaRespuestaAreaMin?: number | null;
+  metaResolucionAreaMin?: number | null;
+}
+
+export type NivelMeta = 'dentro' | 'por_vencer' | 'excedida' | 'sin_meta';
+/** Parte de la meta consumida a partir de la cual se avisa. */
+const UMBRAL_AVISO = 0.8;
+
+export interface TiempoMeta {
+  minutos: number;
+  meta: number | null;
+  /** false = sigue corriendo. */
+  terminado: boolean;
+  nivel: NivelMeta;
+}
+
+export interface TiemposArea {
+  area: string;
+  /** null = no hay medición (p. ej. se cerró o canceló sin registrar esa fecha). */
+  respuesta: TiempoMeta | null;
+  resolucion: TiempoMeta | null;
+}
+
+/** Tiempos de respuesta y resolución desde la asignación; null si no está asignada a un área. */
+export function tiemposArea(i: DatosTransferencia, ahora: Date = new Date()): TiemposArea | null {
   const area = i.areaEscalamiento?.trim();
   const inicio = i.transferidaEn ? Date.parse(i.transferidaEn) : NaN;
   if (!area || Number.isNaN(inicio)) return null;
-  const meta = i.metaRespuestaAreaMin && i.metaRespuestaAreaMin > 0 ? i.metaRespuestaAreaMin : null;
-  const fin = i.atendidaAreaEn ? Date.parse(i.atendidaAreaEn) : NaN;
-  if (!Number.isNaN(fin)) {
-    const minutos = Math.max(0, (fin - inicio) / 60_000);
-    return {
-      estado: 'atendida', area, minutos, meta, excedida: meta !== null && minutos > meta,
-      texto: `Área ${area} respondió en ${textoDuracion(minutos)}`
-    };
-  }
-  const minutos = Math.max(0, (ahora.getTime() - inicio) / 60_000);
-  return {
-    estado: 'esperando', area, minutos, meta, excedida: meta !== null && minutos > meta,
-    texto: `En área ${area} · ${textoDuracion(minutos)} esperando atención`
+  const medir = (hasta: string | null | undefined, valor: number | null | undefined): TiempoMeta | null => {
+    const fin = hasta ? Date.parse(hasta) : NaN;
+    const terminado = !Number.isNaN(fin);
+    if (!terminado && i.estatus !== 'abierta') return null;
+    const minutos = Math.max(0, ((terminado ? fin : ahora.getTime()) - inicio) / 60_000);
+    const meta = valor && valor > 0 ? valor : null;
+    const nivel: NivelMeta = meta === null ? 'sin_meta'
+      : minutos > meta ? 'excedida'
+      : !terminado && minutos >= meta * UMBRAL_AVISO ? 'por_vencer' : 'dentro';
+    return { minutos, meta, terminado, nivel };
   };
+  return { area, respuesta: medir(i.atendidaAreaEn, i.metaRespuestaAreaMin), resolucion: medir(i.resueltaAreaEn, i.metaResolucionAreaMin) };
+}
+
+/** "Fuera de meta por 2 min" · "Dentro de meta" · "Sin meta definida". */
+export function textoMeta(t: TiempoMeta): string {
+  if (t.meta === null) return 'Sin meta definida';
+  // Minutos completos, igual que textoReloj, para que las cifras cuadren.
+  const enteros = Math.floor(t.minutos);
+  if (t.nivel === 'excedida') return `Fuera de meta por ${enteros > t.meta ? textoDuracion(enteros - t.meta) : 'menos de 1 min'}`;
+  return t.terminado ? 'Dentro de meta' : `Quedan ${textoDuracion(t.meta - enteros)}`;
+}
+
+/* ───────── Indicadores por área ───────── */
+
+export type Cumplimiento = 'dentro' | 'excedida' | 'sin_meta';
+
+/** Resultado conjunto: excedida si falló cualquiera de las dos metas. */
+export function cumplimientoArea(t: TiemposArea): Cumplimiento {
+  const niveles = [t.respuesta, t.resolucion].flatMap((x) => (x && x.meta !== null ? [x.nivel] : []));
+  return !niveles.length ? 'sin_meta' : niveles.includes('excedida') ? 'excedida' : 'dentro';
+}
+
+export interface IndicadoresArea {
+  area: string;
+  total: number;
+  porAtender: number;
+  enProceso: number;
+  resueltas: number;
+  cerradas: number;
+  /** Promedios y porcentajes: solo tiempos terminados (los que siguen corriendo no cuentan). */
+  promedioRespuesta: number | null;
+  promedioResolucion: number | null;
+  cumplimientoRespuesta: number | null;
+  cumplimientoResolucion: number | null;
+  /** Excedieron alguna meta, terminadas o no. */
+  excedidas: number;
+}
+
+export type FilaTiempos = { estado: EstadoVisualIncidencia; tiempos: TiemposArea };
+
+export function indicadoresDe(area: string, filas: FilaTiempos[]): IndicadoresArea {
+  const cuantas = (e: EstadoVisualIncidencia) => filas.filter((f) => f.estado === e).length;
+  const terminados = (k: 'respuesta' | 'resolucion') =>
+    filas.flatMap((f) => { const t = f.tiempos[k]; return t?.terminado ? [t] : []; });
+  const promedio = (l: TiempoMeta[]) => (l.length ? l.reduce((a, t) => a + t.minutos, 0) / l.length : null);
+  const cumplimiento = (l: TiempoMeta[]) => {
+    const conMeta = l.filter((t) => t.meta !== null);
+    return conMeta.length ? (conMeta.filter((t) => t.nivel === 'dentro').length / conMeta.length) * 100 : null;
+  };
+  const respuesta = terminados('respuesta');
+  const resolucion = terminados('resolucion');
+  return {
+    area, total: filas.length,
+    porAtender: cuantas('Por atender'), enProceso: cuantas('En proceso'), resueltas: cuantas('Resuelta'), cerradas: cuantas('Cerrada'),
+    promedioRespuesta: promedio(respuesta), promedioResolucion: promedio(resolucion),
+    cumplimientoRespuesta: cumplimiento(respuesta), cumplimientoResolucion: cumplimiento(resolucion),
+    excedidas: filas.filter((f) => cumplimientoArea(f.tiempos) === 'excedida').length
+  };
+}
+
+/** Un renglón por área (sin importar acentos ni mayúsculas), de más a menos incidencias. */
+export function indicadoresPorArea(filas: FilaTiempos[]): IndicadoresArea[] {
+  const grupos = new Map<string, FilaTiempos[]>();
+  for (const f of filas) {
+    const k = clave(f.tiempos.area);
+    grupos.set(k, [...(grupos.get(k) ?? []), f]);
+  }
+  return [...grupos.values()].map((g) => indicadoresDe(g[0].tiempos.area, g))
+    .sort((a, b) => b.total - a.total || a.area.localeCompare(b.area, 'es'));
 }

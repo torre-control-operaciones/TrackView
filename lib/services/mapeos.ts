@@ -66,7 +66,10 @@ export function aIncidencia(f: FilaIncidencia): Incidencia {
     estadoOperativo: texto(f.estado_operativo),
     situacion: texto(f.situacion),
     transferidaEn: texto(f.transferida_en),
-    atendidaAreaEn: texto(f.atendida_area_en)
+    atendidaAreaEn: texto(f.atendida_area_en),
+    resueltaAreaEn: texto(f.resuelta_area_en),
+    metaRespuestaAreaMin: f.meta_respuesta_aplicada_min,
+    metaResolucionAreaMin: f.meta_resolucion_aplicada_min
   };
 }
 

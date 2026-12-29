@@ -68,7 +68,7 @@ export function TablaBitacoras({ tablero, catalogos }: { tablero: TableroBitacor
   const ultimaSeguimiento = useRef<IncidenciaCentro | null>(null);
   const elegida = abiertasSeguimiento.find((i) => i.id === seguimiento?.idIncidencia);
   const conservada = seguimiento?.idIncidencia && ultimaSeguimiento.current?.id === seguimiento.idIncidencia
-    ? { ...ultimaSeguimiento.current, estatus: 'cerrada' as const, estadoVisual: 'Cerrada' as const, proximoSeguimiento: null }
+    ? { ...ultimaSeguimiento.current, estatus: 'cerrada' as const, estadoVisual: 'Cerrada' as const, proximoSeguimiento: null, acciones: [] }
     : null;
   const incidenciaSeguimiento = seguimiento ? (elegida ?? conservada ?? abiertasSeguimiento[0] ?? null) : null;
   const seguimientoFinalizado = !!incidenciaSeguimiento && !elegida && incidenciaSeguimiento === conservada;

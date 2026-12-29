@@ -143,7 +143,7 @@ export function CentroControl({ incidencias, areas, generadoEn, puedeEditar }: P
       if (i.estatus !== 'abierta') continue;
       if (i.prioridad === 'Crítica') r.criticas++;
       if (i.estadoVisual === 'Por atender') r.porAtender++;
-      if (i.estadoVisual === 'En seguimiento') r.enSeguimiento++;
+      if (i.ultimoSeguimientoFecha) r.enSeguimiento++;
       if (i.prioridad === 'Crítica' && !i.areaEscalamiento) r.critica_sin_area++;
       if (i.alerta?.tipo === 'por_vencer') r.por_vencer++;
       if (i.alerta?.tipo === 'vencido') r.vencido++;

@@ -5,6 +5,7 @@ export const TABLAS = {
   // supabaseOperacion
   incidencias: 'INCIDENCIAS',
   seguimientos: 'SEGUIMIENTOS',
+  avances: 'incidencia_avances',
   material: 'MATERIAL',
   operadores: 'OPERADORES',
   perfiles: 'PERFILES',

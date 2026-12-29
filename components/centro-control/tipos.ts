@@ -38,7 +38,11 @@ export interface IncidenciaCentro {
   /** Cronómetro del área destino (INCIDENCIAS.transferida_en / atendida_area_en). */
   transferidaEn?: string | null;
   atendidaAreaEn?: string | null;
+  resueltaAreaEn?: string | null;
   metaRespuestaAreaMin?: number | null;
+  metaResolucionAreaMin?: number | null;
+  /** Estados a los que el usuario puede pasarla (botón "Actualizar estado"). */
+  acciones: EstadoVisualIncidencia[];
 }
 
 const TIPOS_CON_ASEGURADORA = ['PERCANCE', 'ROBO', 'ATROPELL', 'SINIESTRO', 'CHOQUE', 'COLISION', 'VOLCADURA', 'ASEGURADORA'];
@@ -106,6 +110,9 @@ export function aIncidenciaCentro(i: IncidenciaCruzada): IncidenciaCentro {
     soloRegistro: i.soloRegistro ?? false,
     transferidaEn: i.transferidaEn ?? null,
     atendidaAreaEn: i.atendidaAreaEn ?? null,
-    metaRespuestaAreaMin: i.metaRespuestaAreaMin ?? null
+    resueltaAreaEn: i.resueltaAreaEn ?? null,
+    metaRespuestaAreaMin: i.metaRespuestaAreaMin ?? null,
+    metaResolucionAreaMin: i.metaResolucionAreaMin ?? null,
+    acciones: i.acciones
   };
 }

@@ -10,7 +10,7 @@ import type {
 export type EstatusIncidencia = 'abierta' | 'cerrada' | 'cancelada';
 
 /** Estado mostrado en tablas (columna "Estado" de las referencias). */
-export type EstadoVisualIncidencia = 'Por atender' | 'En seguimiento' | 'Solo registro' | 'Cerrada' | 'Cancelada';
+export type EstadoVisualIncidencia = 'Por atender' | 'En seguimiento' | 'En proceso' | 'Resuelta' | 'Solo registro' | 'Cerrada' | 'Cancelada';
 
 /** solo_registro: el tipo de incidencia no tiene tiempo de seguimiento (sin SLA); nunca vence. */
 export type TipoAlerta = 'vencido' | 'por_vencer' | 'critica_sin_area' | 'en_plazo' | 'solo_registro';
@@ -116,15 +116,20 @@ export interface Incidencia {
   situacion?: string | null;
   /** INCIDENCIAS.transferida_en: inicio del cronómetro de atención del área. */
   transferidaEn?: string | null;
-  /** INCIDENCIAS.atendida_area_en: el área registró su atención (o se cerró). */
+  /** INCIDENCIAS.atendida_area_en: el área empezó a atender (o se cerró). */
   atendidaAreaEn?: string | null;
-  /** Meta de respuesta del área según el tipo (solo si el área es la de la regla). */
+  /** INCIDENCIAS.resuelta_area_en: el área la resolvió (o se cerró). */
+  resueltaAreaEn?: string | null;
+  /** Metas del área vigentes al asignarla; undefined = falta supabase/tiempos_area.sql. */
   metaRespuestaAreaMin?: number | null;
+  metaResolucionAreaMin?: number | null;
 }
 
 /** Incidencia con los cruces resueltos (NO. EMPLEADO, UNIDAD, REMOLQUE 1/2). */
 export interface IncidenciaCruzada extends Incidencia {
   estadoVisual: EstadoVisualIncidencia;
+  /** Estados a los que el usuario actual puede pasarla (lib/services/transferencia-reglas.ts). */
+  acciones: EstadoVisualIncidencia[];
   alerta: AlertaSeguimiento | null;
   operadorFicha: Operador | null;
   unidadFicha: Unidad | null;
