@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState, useTransition } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, useTransition } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { CalendarDays, ChevronDown, ListFilter, LoaderCircle, MapPinned, UserRound, Users } from 'lucide-react';
 import { marcarInicioNavegacion } from '@/components/layout/NavegacionRapida';
@@ -12,7 +12,8 @@ export interface ValoresFiltros {
   zona: string | null;
   area: string | null;
   operador: string | null;
-  tipo: string | null;
+  /** Vacío = todos los tipos. */
+  tipos: string[];
 }
 
 /** Fecha AAAA-MM-DD en hora de México, desplazada `dias`. */
@@ -62,20 +63,23 @@ export function FiltrosOperativos({
   // Valores mostrados al instante (la navegación con los datos nuevos llega después).
   const [operador, setOperador] = useState(valores.operador ?? '');
   const [area, setArea] = useState(valores.area ?? '');
+  const [elegidos, setElegidos] = useState(valores.tipos);
   useEffect(() => { setOperador(valores.operador ?? ''); }, [valores.operador]);
   useEffect(() => { setArea(valores.area ?? ''); }, [valores.area]);
+  // Mientras carga no se sincroniza: marcar varias casillas seguidas no debe perder ninguna.
+  useEffect(() => { if (!cargando) setElegidos(valores.tipos); }, [valores.tipos, cargando]);
 
   // Opciones precargadas y memorizadas: abrir el selector no recalcula ni recarga nada.
   const opcionesOperador = useMemo<OpcionCombobox[]>(() => operadores.map((o) => ({ valor: o, texto: o })), [operadores]);
   const opcionesArea = useMemo<OpcionCombobox[] | null>(() => areas && areas.map((a) => ({ valor: a, texto: a })), [areas]);
 
   function ir(cambios: Partial<ValoresFiltros>) {
-    const v = { ...valores, ...cambios };
+    const v = { ...valores, tipos: elegidos, ...cambios };
     const q = new URLSearchParams({ tab: pestana, desde: v.desde, hasta: v.hasta });
     if (v.zona) q.set('zona', v.zona);
     if (v.area) q.set('area', v.area);
     if (v.operador) q.set('operador', v.operador);
-    if (v.tipo && tipos) q.set('tipo', v.tipo);
+    if (tipos) v.tipos.forEach((t) => q.append('tipo', t));
     marcarInicioNavegacion(`${ruta}?${q}`);
     iniciar(() => router.push(`${ruta}?${q}`, { scroll: false }));
   }
@@ -140,19 +144,11 @@ export function FiltrosOperativos({
       </label>
 
       {tipos && (
-        <label className={`${caja} relative pr-8`}>
-          <ListFilter className="size-4 text-tinta-suave" aria-hidden />
-          <span className="text-tinta-suave">Incidencia:</span>
-          <select
-            value={valores.tipo ?? ''}
-            onChange={(e) => ir({ tipo: e.target.value || null })}
-            className="max-w-[12rem] appearance-none truncate bg-transparent pr-2 font-medium outline-none"
-          >
-            <option value="">Todas</option>
-            {tipos.map((t) => <option key={t} value={t}>{t}</option>)}
-          </select>
-          <ChevronDown className="pointer-events-none absolute right-2.5 size-4 text-tinta-suave" aria-hidden />
-        </label>
+        <SelectorTipos
+          opciones={tipos}
+          elegidos={elegidos}
+          alCambiar={(t) => { setElegidos(t); ir({ tipos: t }); }}
+        />
       )}
 
       {opcionesArea && (
@@ -190,6 +186,70 @@ export function FiltrosOperativos({
       </div>
 
       {cargando && <LoaderCircle className="size-5 animate-spin text-marca-500" aria-label="Actualizando" />}
+    </div>
+  );
+}
+
+/** Tipos de incidencia con casillas; sin ninguna marcada se incluyen todos. */
+function SelectorTipos({ opciones, elegidos, alCambiar }: {
+  opciones: string[]; elegidos: string[]; alCambiar: (tipos: string[]) => void;
+}) {
+  const [abierto, setAbierto] = useState(false);
+  const id = useId();
+  const contenedor = useRef<HTMLDivElement>(null);
+  const boton = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (!abierto) return;
+    const fuera = (e: PointerEvent) => {
+      if (!contenedor.current?.contains(e.target as Node)) setAbierto(false);
+    };
+    document.addEventListener('pointerdown', fuera);
+    return () => document.removeEventListener('pointerdown', fuera);
+  }, [abierto]);
+
+  const claseOpcion = 'flex cursor-pointer items-center gap-2.5 px-3 py-2 text-sm hover:bg-marca-50';
+  const claseCasilla = 'size-4 shrink-0 accent-[var(--color-marca-500)]';
+
+  return (
+    <div
+      ref={contenedor}
+      className="relative"
+      onKeyDown={(e) => { if (e.key === 'Escape' && abierto) { setAbierto(false); boton.current?.focus(); } }}
+      onBlur={(e) => { if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) setAbierto(false); }}
+    >
+      <button ref={boton} type="button" aria-expanded={abierto} aria-controls={id} onClick={() => setAbierto(!abierto)} className={caja}>
+        <ListFilter className="size-4 shrink-0 text-tinta-suave" aria-hidden />
+        <span className="text-tinta-suave">Incidencia:</span>
+        <span className="max-w-[12rem] truncate font-medium">
+          {elegidos.length > 1 ? `${elegidos.length} seleccionadas` : elegidos[0] ?? 'Todas'}
+        </span>
+        <ChevronDown className="size-4 shrink-0 text-tinta-suave" aria-hidden />
+      </button>
+      {abierto && (
+        <div
+          id={id}
+          role="group"
+          aria-label="Filtrar por tipo de incidencia"
+          className="absolute left-0 z-30 mt-1 max-h-72 w-72 max-w-[calc(100vw-2rem)] overflow-y-auto rounded-lg border border-borde bg-superficie py-1 shadow-lg"
+        >
+          <label className={`${claseOpcion} border-b border-borde font-semibold`}>
+            <input type="checkbox" checked={!elegidos.length} onChange={() => elegidos.length && alCambiar([])} className={claseCasilla} />
+            Todas
+          </label>
+          {opciones.map((t) => (
+            <label key={t} className={claseOpcion}>
+              <input
+                type="checkbox"
+                checked={elegidos.includes(t)}
+                onChange={(e) => alCambiar(e.target.checked ? [...elegidos, t] : elegidos.filter((x) => x !== t))}
+                className={claseCasilla}
+              />
+              <span className="min-w-0 flex-1">{t}</span>
+            </label>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

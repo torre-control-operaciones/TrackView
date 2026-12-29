@@ -63,8 +63,8 @@ export interface FiltrosOperativos {
   area: string | null;
   /** Nombre del operador ya limpio de comas. */
   operador: string | null;
-  /** Tipo de incidencia (solo INCIDENCIAS; no afecta las gráficas anuales). */
-  tipo: string | null;
+  /** Tipos de incidencia, en conjunto; vacío = todos (solo INCIDENCIAS). */
+  tipos: string[];
 }
 
 export interface PuntoMapa {
@@ -120,7 +120,7 @@ const desdePorDefecto = (pestana: PestanaAnalisis) =>
   pestana === 'incidencias' ? `${hoyMx().slice(0, 8)}01` : hoyMx(-89);
 
 export function normalizarFiltrosOperativos(
-  sp: Record<string, string | undefined>, pestana: PestanaAnalisis = 'incidencias'
+  sp: Partial<Record<'desde' | 'hasta' | 'zona' | 'area' | 'operador', string>> & { tipo?: string | string[] }, pestana: PestanaAnalisis = 'incidencias'
 ): FiltrosOperativos {
   let desde = RE_FECHA.test(sp.desde ?? '') ? sp.desde! : desdePorDefecto(pestana);
   let hasta = RE_FECHA.test(sp.hasta ?? '') ? sp.hasta! : hoyMx();
@@ -130,10 +130,10 @@ export function normalizarFiltrosOperativos(
   const zona = ZONAS.find((z) => z === sp.zona) ?? null;
   const area = (sp.area ?? '').trim().slice(0, 80);
   const operador = formatearNombreOperador((sp.operador ?? '').slice(0, 120));
-  const tipo = (sp.tipo ?? '').trim().slice(0, 80);
+  const tipos = [sp.tipo ?? []].flat().map((t) => t.trim().slice(0, 80)).filter((t) => t && t.toLowerCase() !== 'todas');
   return {
     desde, hasta, zona, area: area && area !== 'todas' ? area : null, operador,
-    tipo: tipo && tipo.toLowerCase() !== 'todas' ? tipo : null
+    tipos: [...new Set(tipos)]
   };
 }
 
@@ -236,7 +236,7 @@ async function leerSeguro(tabla: TablaAnalisis) {
 async function resultadoEnCache<T>(pestana: string, f: FiltrosOperativos, calcular: () => Promise<T>): Promise<T> {
   const { sesion } = await requerirContexto();
   const soloInc = pestana === 'incidencias';
-  const filtros = [f.desde, f.hasta, f.zona ?? '', soloInc ? f.area ?? '' : '', f.operador ?? '', soloInc ? f.tipo ?? '' : ''].join('|');
+  const filtros = [f.desde, f.hasta, f.zona ?? '', soloInc ? f.area ?? '' : '', f.operador ?? '', soloInc ? JSON.stringify([...f.tipos].sort()) : ''].join('|');
   return medir(`analisis ${pestana} [${filtros}]`, () =>
     enCache(`${CACHE.operacion}${sesion.usuarioId}:analisis:${pestana}:${filtros}`, calcular, TTL_CORTO_MS));
 }
@@ -297,7 +297,7 @@ export interface DatosIncidencias {
   };
   responsabilidad: Conteo[];
   fiscal: { meses: string[]; anterior: CicloFiscal; actual: CicloFiscal };
-  /** Enero a diciembre del año calendario en curso; null en los meses que aún no ocurren. No depende del rango de fechas. */
+  /** Enero a diciembre del año calendario en curso; null en los meses que aún no ocurren. Aplica los filtros excepto el rango de fechas. */
   tendencia: { anio: number; meses: { mes: string; valor: number | null }[]; total: number };
   porTipo: Conteo[];
   percances: { meses: string[]; conCosto: number[]; sinCosto: number[]; sinDato: number[]; total: { con: number; sin: number; sinDato: number } };
@@ -361,9 +361,10 @@ async function calcularIncidencias(f: FiltrosOperativos): Promise<DatosIncidenci
   const areaDe = (x: FilaInc) => x.area_escalamiento?.trim() || SIN_AREA;
   const areas = [...new Set([...catalogoAreas, ...filas.map(areaDe).filter((a) => a !== SIN_AREA)])].sort((a, b) => a.localeCompare(b, 'es'));
 
-  // Filtros que no dependen de la fecha (el comparativo fiscal usa todo el histórico).
+  // Todos los filtros menos el rango de fechas: el comparativo fiscal y la tendencia usan todo el histórico.
+  const clavesTipo = new Set(f.tipos.map(claveTexto));
   const base = filas
-    .filter((x) => (!f.area || claveTexto(areaDe(x)) === claveTexto(f.area)) && esOperador(x['OPERADOR'], x['NO. EMPLEADO']))
+    .filter((x) => (!clavesTipo.size || clavesTipo.has(claveTexto(tipoDe(x)))) && (!f.area || claveTexto(areaDe(x)) === claveTexto(f.area)) && esOperador(x['OPERADOR'], x['NO. EMPLEADO']))
     .map((x) => ({ x, t: momentoIncidencia(x), coord: leerCoordenadas(x['COORDENADAS']) }));
 
   // Ubicación aproximada (diccionario / Nominatim) solo para lo que no trae coordenadas.
@@ -376,9 +377,7 @@ async function calcularIncidencias(f: FiltrosOperativos): Promise<DatosIncidenci
     return { ...r, p, aproximada: !r.coord && !!aprox, zona: zonaDeEstado(estado) };
   });
   const enZona = ubicados.filter((r) => !f.zona || r.zona === f.zona);
-  // El filtro de tipo aplica al período (KPIs, siniestralidad, mapas y Top 10), no a las gráficas anuales.
-  const claveTipo = f.tipo ? claveTexto(f.tipo) : null;
-  const periodo = enZona.filter((r) => dentro(r.t) && (!claveTipo || claveTexto(tipoDe(r.x)) === claveTipo));
+  const periodo = enZona.filter((r) => dentro(r.t));
   const porClave = new Map<string, string>();
   for (const x of filas) { const t = tipoDe(x); if (t !== 'Sin tipo' && !porClave.has(claveTexto(t))) porClave.set(claveTexto(t), t); }
   const tipos = [...porClave.values()].sort((a, b) => a.localeCompare(b, 'es'));
