@@ -36,7 +36,7 @@ const claveTipo = (v: unknown) =>
 /**
  * Índices del catálogo de tipos por clave (descripción y código):
  * - soloRegistro: tipos "sin tiempo de seguimiento (solo registro)".
- * - reglaArea: área destino y meta de respuesta del área (Reglas de transferencia).
+ * - reglaArea: área destino y meta de respuesta del área (Tipos de incidencia y reglas).
  */
 async function indiceTipos() {
   const tipos = await listarTiposIncidencia().catch(() => []);

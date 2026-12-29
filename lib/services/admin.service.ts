@@ -72,6 +72,20 @@ export interface DatosTipoIncidencia {
   tiempoSeguimientoMinutos: number;
 }
 
+/** Situaciones que se vinculan o quitan de un tipo; `nuevas` = nombres por crear ya vinculados. */
+export interface CambiosSituaciones {
+  agregar: string[];
+  quitar: string[];
+  nuevas: string[];
+}
+
+/** Modal de alta / edición: el tipo con su área, su regla de transferencia y sus situaciones. */
+export interface DatosTipoCompleto extends DatosTipoIncidencia {
+  area: string | null;
+  transferencia: DatosReglaTransferencia;
+  situaciones: CambiosSituaciones;
+}
+
 export interface DatosEstadoIncidencia {
   valor: string;
   tipoCodigo: string | null;
@@ -445,50 +459,67 @@ async function leerTipos(): Promise<TipoIncidencia[]> {
   return ((data ?? []) as Record<string, unknown>[]).map(aTipoIncidencia);
 }
 
-export async function crearTipoIncidencia(d: DatosTipoIncidencia): Promise<void> {
+/** El tipo ya quedó guardado: si fallan sus situaciones se avisa sin perder lo demás. */
+async function situacionesDelFormulario(codigo: string, d: CambiosSituaciones) {
+  try {
+    await cambiarSituacionesTipo(codigo, d);
+  } catch (e) {
+    invalidarCache(CACHE.operacion);
+    if (!(e instanceof ErrorServicio)) throw e;
+    throw new ErrorServicio(e.codigo, `El tipo se guardó, pero no todas sus situaciones: ${e.message} Revísalas desde la tabla.`, e.detalle);
+  }
+}
+
+export async function crearTipoIncidencia(d: DatosTipoCompleto): Promise<void> {
   await contextoAdmin();
   const { codigo, fila } = validarTipo(d);
+  const opcionales = { area: await validarArea(d.area, 'un área'), ...(await validarRegla(d.transferencia)) };
+  validarCambiosSituaciones(d.situaciones);
   const tipos = await leerTipos();
   if (tipos.some((t) => t.codigo.toLowerCase() === codigo)) throw new ErrorServicio('DATOS_INVALIDOS', `El código ${codigo} ya existe.`);
   if (tipos.some((t) => t.descripcion.trim().toLowerCase() === fila.descripcion.toLowerCase())) {
     throw new ErrorServicio('DATOS_INVALIDOS', `Ya existe el tipo "${fila.descripcion}".`);
   }
-  const r = await admin().from(TABLAS.catTiposIncidencia).insert({ codigo, ...fila });
-  if (faltaColumna(r.error, 'tiempo_seguimiento_minutos') || reglaCeroRechazada(r.error)) throw new ErrorServicio('DATOS_INVALIDOS', MENSAJE_SQL);
+  const extra = columnasCambiadas(SIN_OPCIONALES, opcionales);
+  const r = await admin().from(TABLAS.catTiposIncidencia).insert({ codigo, ...fila, ...extra });
+  verificarSqlTipos(r.error);
   verificar(r, 'Registrar tipo de incidencia');
   await registrarCambio('tipo_creado', `Nuevo tipo de incidencia “${fila.descripcion}” · ${textoRegla(fila.tiempo_seguimiento_minutos)}${fila.critica ? ' · crítica' : ''}`, {
-    tabla: TABLAS.catTiposIncidencia, registroId: codigo, datos: { codigo, ...fila }
+    tabla: TABLAS.catTiposIncidencia, registroId: codigo, datos: { codigo, ...fila, ...extra }
   });
+  await situacionesDelFormulario(codigo, d.situaciones);
   invalidarCache(CACHE.operacion);
 }
 
-/** El código es la llave del tipo y no cambia; se editan descripción, criticidad, severidad y regla. */
-export async function editarTipoIncidencia(codigo: string, d: Omit<DatosTipoIncidencia, 'codigo'>): Promise<void> {
+/** El código es la llave del tipo y no cambia; se edita todo lo demás. */
+export async function editarTipoIncidencia(codigo: string, d: Omit<DatosTipoCompleto, 'codigo'>): Promise<void> {
   await contextoAdmin();
   const { fila } = validarTipo({ ...d, codigo });
+  const opcionales = { area: await validarArea(d.area, 'un área'), ...(await validarRegla(d.transferencia)) };
+  validarCambiosSituaciones(d.situaciones);
   const tipos = await leerTipos();
-  if (!tipos.some((t) => t.codigo === codigo)) throw new ErrorServicio('NO_ENCONTRADO', 'El tipo de incidencia no existe.');
+  const previo = tipos.find((t) => t.codigo === codigo);
+  if (!previo) throw new ErrorServicio('NO_ENCONTRADO', 'El tipo de incidencia no existe.');
   if (tipos.some((t) => t.codigo !== codigo && t.descripcion.trim().toLowerCase() === fila.descripcion.toLowerCase())) {
     throw new ErrorServicio('DATOS_INVALIDOS', `Ya existe el tipo "${fila.descripcion}".`);
   }
-  const r = await admin().from(TABLAS.catTiposIncidencia).update(fila).eq('codigo', codigo);
-  if (faltaColumna(r.error, 'tiempo_seguimiento_minutos') || reglaCeroRechazada(r.error)) throw new ErrorServicio('DATOS_INVALIDOS', MENSAJE_SQL);
+  const extra = columnasCambiadas(previo, opcionales);
+  const r = await admin().from(TABLAS.catTiposIncidencia).update({ ...fila, ...extra }).eq('codigo', codigo);
+  verificarSqlTipos(r.error);
   verificar(r, 'Actualizar tipo de incidencia');
-  {
-    const previo = tipos.find((t) => t.codigo === codigo);
-    const antes = previo
-      ? { descripcion: previo.descripcion, critica: previo.critica, severidad: previo.severidad, tiempo_seguimiento_minutos: textoRegla(previo.tiempoSeguimientoMinutos) }
-      : null;
-    const cambios = resumenCambios(antes, { ...fila, tiempo_seguimiento_minutos: textoRegla(fila.tiempo_seguimiento_minutos) });
-    await registrarCambio('tipo_editado', `Edición del tipo de incidencia “${fila.descripcion}”${cambios ? ` — ${cambios}` : ' — sin cambios de valor'}`, {
-      tabla: TABLAS.catTiposIncidencia, registroId: codigo, datos: { codigo, ...fila }
-    });
-  }
+  const cambios = resumenCambios({
+    descripcion: previo.descripcion, critica: previo.critica, severidad: previo.severidad,
+    tiempo_seguimiento_minutos: textoRegla(previo.tiempoSeguimientoMinutos), area: previo.area ?? '—', ...reglaLegible(previo)
+  }, {
+    ...fila, tiempo_seguimiento_minutos: textoRegla(fila.tiempo_seguimiento_minutos), area: opcionales.area ?? '—', ...reglaLegible(opcionales)
+  }, 9);
+  await registrarCambio('tipo_editado', `Edición del tipo de incidencia “${fila.descripcion}”${cambios ? ` — ${cambios}` : ' — sin cambios de valor'}`, {
+    tabla: TABLAS.catTiposIncidencia, registroId: codigo, datos: { codigo, ...fila, ...extra }
+  });
 
   // Pasa a "solo registro": las incidencias abiertas de este tipo dejan de tener hora límite.
   if (fila.tiempo_seguimiento_minutos === 0) {
-    const anterior = tipos.find((t) => t.codigo === codigo);
-    const nombres = [...new Set([codigo, fila.descripcion, anterior?.descripcion].filter(Boolean) as string[])];
+    const nombres = [...new Set([codigo, fila.descripcion, previo.descripcion])];
     let consulta = admin().from(TABLAS.incidencias).update({ proximo_seguimiento: null })
       .eq('estatus', 'abierta').in('INCIDENCIA', nombres);
     // Las situaciones con regla propia conservan su hora límite.
@@ -499,6 +530,7 @@ export async function editarTipoIncidencia(codigo: string, d: Omit<DatosTipoInci
     const limpieza = await consulta;
     if (limpieza.error) console.error('[admin] Quitar hora límite de incidencias solo registro:', limpieza.error.message);
   }
+  await situacionesDelFormulario(codigo, d.situaciones);
   invalidarCache(CACHE.operacion);
 }
 
@@ -536,66 +568,120 @@ export async function listarAreasTransferencia(): Promise<string[]> {
   const { data } = await admin().from(TABLAS.catOpciones).select('*').eq('catalogo', 'areas_escalamiento');
   const configuradas = ((data ?? []) as Record<string, unknown>[])
     .filter((f) => f.activo !== false).map((f) => String(f.valor ?? ''));
-  const enReglas = (await leerTipos()).map((t) => t.areaTransferenciaAuto);
+  const enReglas = (await leerTipos()).flatMap((t) => [t.areaTransferenciaAuto, t.area]);
   return unirAreas(AREAS_TRANSFERENCIA_BASE, configuradas, enReglas, AREAS_POR_DEFECTO);
 }
 
-/** Tipos de incidencia con su regla de transferencia (pestaña Reglas de transferencia). */
+/** Tipos de incidencia con su regla de transferencia (pestaña Tipos de incidencia y reglas). */
 export async function listarReglasTransferencia(): Promise<TipoIncidencia[]> {
   await contextoAdmin();
   return (await leerTipos()).sort((a, b) => a.descripcion.localeCompare(b.descripcion, 'es'));
 }
 
-export async function guardarReglaTransferencia(codigo: string, d: DatosReglaTransferencia): Promise<void> {
-  await contextoAdmin();
-  const activa = d?.transferenciaAutomatica === true;
-  const areaTexto = typeof d?.areaDestino === 'string' ? d.areaDestino.trim().replace(/\s+/g, ' ') : '';
-  let area: string | null = null;
-  if (areaTexto) {
-    area = (await listarAreasTransferencia()).find((a) => mismaArea(a, areaTexto)) ?? null;
-    if (!area) throw new ErrorServicio('DATOS_INVALIDOS', 'Selecciona un área destino de la lista.');
+function validarMeta(v: unknown, nombre: string): number | null {
+  if (v === null || v === undefined || String(v) === '') return null;
+  const m = Math.round(Number(v));
+  if (!Number.isFinite(m) || m < 1 || m > MINUTOS_SEGUIMIENTO_MAXIMO) {
+    throw new ErrorServicio('DATOS_INVALIDOS', `La meta de ${nombre} debe estar entre 1 minuto y ${MINUTOS_SEGUIMIENTO_MAXIMO / 1440} días.`);
   }
-  if (activa && !area) throw new ErrorServicio('DATOS_INVALIDOS', 'Para activar la transferencia automática elige el área destino.');
-  const validarMeta = (v: unknown, nombre: string): number | null => {
-    if (v === null || v === undefined || String(v) === '') return null;
-    const m = Math.round(Number(v));
-    if (!Number.isFinite(m) || m < 1 || m > MINUTOS_SEGUIMIENTO_MAXIMO) {
-      throw new ErrorServicio('DATOS_INVALIDOS', `La meta de ${nombre} debe estar entre 1 minuto y ${MINUTOS_SEGUIMIENTO_MAXIMO / 1440} días.`);
-    }
-    return m;
-  };
-  const meta = validarMeta(d?.metaMinutos, 'respuesta');
-  const metaResolucion = validarMeta(d?.metaResolucionMinutos, 'resolución');
+  return m;
+}
 
-  const previo = (await leerTipos()).find((t) => t.codigo === codigo);
-  if (!previo) throw new ErrorServicio('NO_ENCONTRADO', 'El tipo de incidencia no existe.');
-  const fila = {
-    transferencia_automatica: activa, area_transferencia_auto: area, meta_respuesta_area_minutos: meta,
-    // Solo si cambia: el resto de la regla se guarda aunque falte supabase/tiempos_area.sql.
-    ...(metaResolucion !== previo.metaResolucionAreaMinutos ? { meta_resolucion_area_minutos: metaResolucion } : {})
+/** Área de la lista (null = sin área). `nombre`: "un área" / "un área destino". */
+async function validarArea(v: unknown, nombre: string): Promise<string | null> {
+  const texto = typeof v === 'string' ? v.trim().replace(/\s+/g, ' ') : '';
+  if (!texto) return null;
+  const area = (await listarAreasTransferencia()).find((a) => mismaArea(a, texto));
+  if (!area) throw new ErrorServicio('DATOS_INVALIDOS', `Selecciona ${nombre} de la lista.`);
+  return area;
+}
+
+type ReglaTransferencia = Pick<TipoIncidencia,
+  'transferenciaAutomatica' | 'areaTransferenciaAuto' | 'metaRespuestaAreaMinutos' | 'metaResolucionAreaMinutos'>;
+
+async function validarRegla(d: DatosReglaTransferencia): Promise<ReglaTransferencia> {
+  const activa = d?.transferenciaAutomatica === true;
+  const area = await validarArea(d?.areaDestino, 'un área destino');
+  if (activa && !area) throw new ErrorServicio('DATOS_INVALIDOS', 'Para activar la transferencia automática elige el área destino.');
+  return {
+    transferenciaAutomatica: activa,
+    areaTransferenciaAuto: area,
+    metaRespuestaAreaMinutos: validarMeta(d?.metaMinutos, 'respuesta'),
+    metaResolucionAreaMinutos: validarMeta(d?.metaResolucionMinutos, 'resolución')
   };
-  const r = await admin().from(TABLAS.catTiposIncidencia).update(fila).eq('codigo', codigo);
-  if (['transferencia_automatica', 'area_transferencia_auto', 'meta_respuesta_area_minutos'].some((c) => faltaColumna(r.error, c))) {
-    throw new ErrorServicio('DATOS_INVALIDOS', MENSAJE_SQL_TRANSFERENCIA);
-  }
-  if (faltaColumna(r.error, 'meta_resolucion_area_minutos')) {
+}
+
+const COLUMNAS_OPCIONALES = {
+  area: 'area',
+  transferenciaAutomatica: 'transferencia_automatica',
+  areaTransferenciaAuto: 'area_transferencia_auto',
+  metaRespuestaAreaMinutos: 'meta_respuesta_area_minutos',
+  metaResolucionAreaMinutos: 'meta_resolucion_area_minutos'
+} as const;
+type CamposOpcionales = Pick<TipoIncidencia, keyof typeof COLUMNAS_OPCIONALES>;
+const SIN_OPCIONALES: CamposOpcionales = {
+  area: null, transferenciaAutomatica: false, areaTransferenciaAuto: null, metaRespuestaAreaMinutos: null, metaResolucionAreaMinutos: null
+};
+
+/** Solo las columnas que cambian: lo demás se guarda aunque falte ejecutar el SQL de alguna. */
+function columnasCambiadas(previo: CamposOpcionales, nuevo: Partial<CamposOpcionales>): Record<string, unknown> {
+  return Object.fromEntries((Object.keys(nuevo) as (keyof CamposOpcionales)[])
+    .filter((k) => nuevo[k] !== previo[k]).map((k) => [COLUMNAS_OPCIONALES[k], nuevo[k]]));
+}
+
+function verificarSqlTipos(e: PostgrestError | null) {
+  if (faltaColumna(e, 'tiempo_seguimiento_minutos') || reglaCeroRechazada(e)) throw new ErrorServicio('DATOS_INVALIDOS', MENSAJE_SQL);
+  if (faltaColumna(e, 'meta_resolucion_area_minutos')) {
     throw new ErrorServicio('DATOS_INVALIDOS', 'Falta ejecutar supabase/tiempos_area.sql en la base de Operación.');
   }
-  verificar(r, 'Guardar regla de transferencia');
+  if (['transferencia_automatica', 'area_transferencia_auto', 'meta_respuesta_area_minutos'].some((c) => faltaColumna(e, c))) {
+    throw new ErrorServicio('DATOS_INVALIDOS', MENSAJE_SQL_TRANSFERENCIA);
+  }
+  if (faltaColumna(e, "'area'")) {
+    throw new ErrorServicio('DATOS_INVALIDOS', 'Falta ejecutar supabase/area_tipo_incidencia.sql en la base de Operación.');
+  }
+}
 
-  const legible = (t: { activa: boolean; area: string | null; meta: number | null; resolucion: number | null }) => ({
-    transferencia_automatica: t.activa ? 'activa' : 'inactiva',
-    area_destino: t.area ?? '—',
-    meta_de_respuesta: t.meta ? textoRegla(t.meta) : 'sin meta',
-    meta_de_resolucion: t.resolucion ? textoRegla(t.resolucion) : 'sin meta'
-  });
-  const cambios = resumenCambios(
-    legible({ activa: previo.transferenciaAutomatica, area: previo.areaTransferenciaAuto, meta: previo.metaRespuestaAreaMinutos, resolucion: previo.metaResolucionAreaMinutos }),
-    legible({ activa, area, meta, resolucion: metaResolucion })
-  );
+const reglaLegible = (t: ReglaTransferencia) => ({
+  transferencia_automatica: t.transferenciaAutomatica ? 'activa' : 'inactiva',
+  area_destino: t.areaTransferenciaAuto ?? '—',
+  meta_de_respuesta: t.metaRespuestaAreaMinutos ? textoRegla(t.metaRespuestaAreaMinutos) : 'sin meta',
+  meta_de_resolucion: t.metaResolucionAreaMinutos ? textoRegla(t.metaResolucionAreaMinutos) : 'sin meta'
+});
+
+async function tipoPrevio(codigo: string): Promise<TipoIncidencia> {
+  const previo = (await leerTipos()).find((t) => t.codigo === codigo);
+  if (!previo) throw new ErrorServicio('NO_ENCONTRADO', 'El tipo de incidencia no existe.');
+  return previo;
+}
+
+export async function guardarReglaTransferencia(codigo: string, d: DatosReglaTransferencia): Promise<void> {
+  await contextoAdmin();
+  const regla = await validarRegla(d);
+  const previo = await tipoPrevio(codigo);
+  const fila = columnasCambiadas(previo, regla);
+  if (!Object.keys(fila).length) return;
+  const r = await admin().from(TABLAS.catTiposIncidencia).update(fila).eq('codigo', codigo);
+  verificarSqlTipos(r.error);
+  verificar(r, 'Guardar regla de transferencia');
   await registrarCambio('regla_transferencia',
-    `Regla de transferencia de “${previo.descripcion}”${cambios ? ` — ${cambios}` : ' — sin cambios de valor'}`,
+    `Regla de transferencia de “${previo.descripcion}” — ${resumenCambios(reglaLegible(previo), reglaLegible(regla))}`,
     { tabla: TABLAS.catTiposIncidencia, registroId: codigo, datos: { codigo, ...fila } });
+  invalidarCache(CACHE.operacion);
+}
+
+/** Cambia solo el área a la que pertenece el tipo (selector de la tabla). */
+export async function guardarAreaTipo(codigo: string, valor: string | null): Promise<void> {
+  await contextoAdmin();
+  const area = await validarArea(valor, 'un área');
+  const previo = await tipoPrevio(codigo);
+  if (area === previo.area) return;
+  const r = await admin().from(TABLAS.catTiposIncidencia).update({ area }).eq('codigo', codigo);
+  verificarSqlTipos(r.error);
+  verificar(r, 'Guardar área del tipo de incidencia');
+  await registrarCambio('tipo_editado',
+    `Edición del tipo de incidencia “${previo.descripcion}” — ${resumenCambios({ area: previo.area ?? '—' }, { area: area ?? '—' })}`,
+    { tabla: TABLAS.catTiposIncidencia, registroId: codigo, datos: { codigo, area } });
   invalidarCache(CACHE.operacion);
 }
 
@@ -743,6 +829,36 @@ export async function crearSituacion(d: DatosSituacion): Promise<void> {
   await registrarCambio('situacion_creada',
     `Nueva situación “${fila.valor}” para ${datos.tipos_codigos.join(', ') || 'ningún tipo'}${fila.activo ? '' : ' (inactiva)'}`,
     { tabla: TABLAS.catOpciones, datos });
+  invalidarCache(CACHE.operacion);
+}
+
+function validarCambiosSituaciones(d: CambiosSituaciones): CambiosSituaciones {
+  const ids = (v: unknown) => (Array.isArray(v) ? v.map(String) : []);
+  const nuevas = ids(d?.nuevas).map((v) => limpiar(v, 'Situación', 2, 80));
+  return { agregar: ids(d?.agregar), quitar: ids(d?.quitar), nuevas };
+}
+
+/** Agrega o quita el tipo en cada situación sin tocar sus demás tipos ni su regla; crea las nuevas ya vinculadas. */
+export async function cambiarSituacionesTipo(codigo: string, d: CambiosSituaciones): Promise<void> {
+  await contextoAdmin();
+  const { agregar, quitar, nuevas } = validarCambiosSituaciones(d);
+  if (!agregar.length && !quitar.length && !nuevas.length) return;
+  const { descripcion } = await tipoPrevio(codigo);
+  for (const s of await leerSituaciones()) {
+    const vincular = agregar.includes(s.id);
+    if ((!vincular && !quitar.includes(s.id)) || vincular === s.tiposCodigos.includes(codigo)) continue;
+    const tipos_codigos = vincular ? [...s.tiposCodigos, codigo] : s.tiposCodigos.filter((c) => c !== codigo);
+    const r = await admin().from(TABLAS.catOpciones).update({ tipos_codigos }).eq('id', s.id).eq('catalogo', CATALOGO_SITUACIONES);
+    verificarSqlSituaciones(r.error);
+    verificar(r, 'Actualizar situación');
+    await registrarCambio('situacion_editada', `Situación “${s.valor}” ${vincular ? 'agregada a' : 'quitada de'} “${descripcion}”`, {
+      tabla: TABLAS.catOpciones, registroId: s.id, antes: { tipos_codigos: s.tiposCodigos }, datos: { tipos_codigos }
+    });
+  }
+  for (const valor of nuevas) {
+    const orden = Math.min(999, Math.max(0, ...(await leerSituaciones()).map((s) => s.orden)) + 1);
+    await crearSituacion({ valor, tiposCodigos: [codigo], activo: true, orden, tiempoSeguimientoMinutos: null });
+  }
   invalidarCache(CACHE.operacion);
 }
 

@@ -3,8 +3,8 @@
 import { revalidatePath } from 'next/cache';
 import {
   ErrorServicio, activarPlantillaReporte, cambiarEstatusUsuario, crearEstadoIncidencia, crearSituacion, crearTipoIncidencia, crearUsuario,
-  editarEstadoIncidencia, editarSituacion, editarTipoIncidencia, editarUsuario, eliminarEstadoIncidencia, eliminarPlantillaReporte, eliminarSituacion, eliminarTipoIncidencia,
-  guardarAreasIncidencias, guardarPlantillaReporte, guardarReglaTransferencia, guardarSecciones, type DatosEstadoIncidencia, type DatosReglaTransferencia, type DatosSituacion, type DatosTipoIncidencia, type DatosUsuario
+  editarEstadoIncidencia, editarSituacion, editarTipoIncidencia, editarUsuario, eliminarEstadoIncidencia, eliminarPlantillaReporte, eliminarSituacion, eliminarTipoIncidencia, guardarAreaTipo, cambiarSituacionesTipo,
+  guardarAreasIncidencias, guardarPlantillaReporte, guardarReglaTransferencia, guardarSecciones, type DatosEstadoIncidencia, type DatosReglaTransferencia, type DatosSituacion, type CambiosSituaciones, type DatosTipoCompleto, type DatosUsuario
 } from '@/lib/services';
 import type { DatosPlantilla } from '@/lib/reportes/plantillas';
 
@@ -63,16 +63,24 @@ export async function accionGuardarAcceso(usuarioId: string, modulos: string[] |
   });
 }
 
-export async function accionCrearTipo(d: DatosTipoIncidencia) {
+export async function accionCrearTipo(d: DatosTipoCompleto) {
   return ejecutar(() => crearTipoIncidencia(d));
 }
 
-export async function accionEditarTipo(codigo: string, d: Omit<DatosTipoIncidencia, 'codigo'>) {
+export async function accionEditarTipo(codigo: string, d: Omit<DatosTipoCompleto, 'codigo'>) {
   return ejecutar(async () => editarTipoIncidencia(id(codigo), d));
 }
 
 export async function accionEliminarTipo(codigo: string) {
   return ejecutar(async () => eliminarTipoIncidencia(id(codigo)));
+}
+
+export async function accionGuardarAreaTipo(codigo: string, area: string | null) {
+  return ejecutar(async () => guardarAreaTipo(id(codigo), area));
+}
+
+export async function accionSituacionesTipo(codigo: string, d: CambiosSituaciones) {
+  return ejecutar(async () => cambiarSituacionesTipo(id(codigo), d));
 }
 
 export async function accionCrearEstado(d: DatosEstadoIncidencia) {
