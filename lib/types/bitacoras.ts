@@ -75,6 +75,8 @@ export interface OpcionUnidad {
 }
 
 export interface CatalogosNuevaIncidencia {
+  /** Nombre de la sesión: queda como quien reporta (lo guarda el servidor; aquí solo se muestra). */
+  quienReporta: string;
   tipos: OpcionTipoIncidencia[];
   /** Deciden si el campo "Situación" aparece para el tipo elegido. */
   situaciones: SituacionIncidencia[];
@@ -99,8 +101,6 @@ export interface EnvioNuevaIncidencia {
   ubicacion: string | null;
   contesto: OpcionContesto | null;
   reporta: string | null;
-  /** Persona que reporta; null si reporta el operador. */
-  reportaNombre: string | null;
   comentarios: string | null;
   remolque1: string | null;
   remolque2: string | null;
@@ -112,7 +112,7 @@ export interface EnvioNuevaIncidencia {
 }
 
 export type ResultadoNuevaIncidencia =
-  | { ok: true; id: string; folio: string | null; aviso?: string }
+  | { ok: true; id: string; folio: string | null; avisoViaje?: string }
   | { ok: false; error: string };
 
 /** "24" -> "OP-024"; valores no numéricos se muestran sin cambio. */

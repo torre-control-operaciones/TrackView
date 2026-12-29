@@ -74,7 +74,6 @@ export async function registrarNuevaIncidencia(entrada: EnvioNuevaIncidencia): P
     // ¿Op Contestó? solo aplica cuando reporta alguien distinto al operador.
     const reportaOperador = (reporta ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase() === 'OPERADOR';
     const contesto = reportaOperador ? null : campo(entrada.contesto, '¿Contestó?', 20);
-    const reportaNombre = reportaOperador ? null : campo(entrada.reportaNombre, 'Nombre de quien reporta', 120);
     const ubicacion = campo(entrada.ubicacion, 'Ubicación', 200);
     const unidad = campo(entrada.unidad, 'Unidad', 40);
     const comentarios = campo(entrada.comentarios, 'Comentarios', 2000);
@@ -126,8 +125,6 @@ export async function registrarNuevaIncidencia(entrada: EnvioNuevaIncidencia): P
       ubicacion,
       contesto,
       reporta,
-      // undefined: no se envía la columna (puede faltar supabase/reporta_nombre_y_cierre.sql).
-      reportaNombre: reportaNombre ?? undefined,
       comentarios,
       remolque1: campo(entrada.remolque1, 'Remolque 1', 40),
       remolque2: campo(entrada.remolque2, 'Remolque 2', 40),
@@ -138,7 +135,7 @@ export async function registrarNuevaIncidencia(entrada: EnvioNuevaIncidencia): P
 
     // Bitácoras, Incidencias, Centro de control y Ficha 360 viven bajo el layout del panel.
     revalidatePath('/', 'layout');
-    return { ok: true, id: incidencia.id, folio: incidencia.folio, aviso: incidencia.aviso };
+    return { ok: true, id: incidencia.id, folio: incidencia.folio, avisoViaje: incidencia.avisoViaje };
   } catch (error) {
     return { ok: false, error: mensajeDe(error) };
   }

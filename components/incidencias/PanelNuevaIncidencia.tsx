@@ -172,7 +172,6 @@ function Formulario({
   const [contesto, setContesto] = useState<OpcionContesto | null>(null);
   const [reporta, setReporta] = useState(() =>
     catalogos.reporta.find(esOperador) ?? (catalogos.reporta[0] ?? ''));
-  const [reportaNombre, setReportaNombre] = useState('');
   const [comentarios, setComentarios] = useState('');
   const [unidad, setUnidad] = useState(operadorInicial?.unidad ?? '');
   const [remolque1, setRemolque1] = useState(operadorInicial?.remolque1 ?? '');
@@ -182,7 +181,7 @@ function Formulario({
   const [destino, setDestino] = useState('');
 
   const [error, setError] = useState<string | null>(null);
-  /** Ya se guardó, pero con un aviso: el panel sigue abierto y no permite guardar de nuevo. */
+  /** Ya se guardó, pero con un aviso del viaje: el panel sigue abierto y no permite guardar de nuevo. */
   const [guardada, setGuardada] = useState(false);
   const [intento, setIntento] = useState(false);
   const [masDatos, setMasDatos] = useState(false);
@@ -284,7 +283,6 @@ function Formulario({
         ubicacion: ubicacion.trim() || null,
         contesto: aplicaContesto ? contesto : null,
         reporta: reporta || null,
-        reportaNombre: aplicaContesto ? reportaNombre.trim() || null : null,
         comentarios: comentarios || null,
         remolque1: remolque1 || null,
         remolque2: remolque2 || null,
@@ -295,9 +293,9 @@ function Formulario({
       if (!r.ok) return setError(r.error);
       router.refresh();
       onGuardada?.({ id: r.id, folio: r.folio });
-      if (r.aviso) {
+      if (r.avisoViaje) {
         setGuardada(true);
-        return setError(`La incidencia ${r.folio ?? ''} sí se guardó, pero ${r.aviso}`);
+        return setError(`La incidencia ${r.folio ?? ''} sí se guardó, pero ${r.avisoViaje}`);
       }
       onCerrar();
     });
@@ -629,21 +627,9 @@ function Formulario({
           </div>
         </div>
 
-        {/* Si reporta el operador, su nombre ya está en la incidencia. */}
-        {aplicaContesto && (
-          <div>
-            <Etiqueta htmlFor={`${ids}-reporta-nombre`}>Nombre de quien reporta</Etiqueta>
-            <input
-              id={`${ids}-reporta-nombre`}
-              value={reportaNombre}
-              onChange={(e) => setReportaNombre(e.target.value)}
-              maxLength={120}
-              autoComplete="off"
-              placeholder="Opcional"
-              className={claseCampo}
-            />
-          </div>
-        )}
+        <p className="text-[13px] leading-4 text-tinta-suave">
+          Quien reporta: <span className="font-semibold text-tinta">{catalogos.quienReporta}</span> (tu sesión)
+        </p>
 
         {/* Comentarios */}
         <div>

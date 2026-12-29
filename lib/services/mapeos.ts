@@ -90,7 +90,6 @@ export interface DatosIncidencia {
   coordenadas?: string | null;
   contesto?: string | null;
   reporta?: string | null;
-  reportaNombre?: string | null;
   comentarios?: string | null;
   noSiniestro?: string | null;
   ajustador?: string | null;
@@ -111,7 +110,7 @@ export function aFilaIncidencia(d: DatosIncidencia): Partial<FilaIncidencia> {
     ['operador', 'OPERADOR'], ['noEmpleado', 'NO. EMPLEADO'], ['fecha', 'FECHA'], ['hora', 'HORA'],
     ['tipo', 'INCIDENCIA'], ['situacion', 'situacion'], ['unidad', 'UNIDAD'], ['remolque1', 'REMOLQUE 1'], ['remolque2', 'REMOLQUE 2'],
     ['ubicacion', 'UBICACION'], ['coordenadas', 'COORDENADAS'], ['contesto', '¿OP CONTESTO?'],
-    ['reporta', 'REPORTA'], ['reportaNombre', 'reporta_nombre'], ['comentarios', 'COMENTARIOS'], ['noSiniestro', 'NO. DE SINIESTRO'],
+    ['reporta', 'REPORTA'], ['comentarios', 'COMENTARIOS'], ['noSiniestro', 'NO. DE SINIESTRO'],
     ['ajustador', 'AJUSTADOR'], ['responsabilidad', 'RESPONSABILIDAD'], ['generoCosto', 'GENERO COSTO'],
     ['estatus', 'estatus'], ['areaEscalamiento', 'area_escalamiento'], ['prioridad', 'prioridad'],
     ['viajeCodigo', 'viaje_codigo'], ['proximoSeguimiento', 'proximo_seguimiento'],

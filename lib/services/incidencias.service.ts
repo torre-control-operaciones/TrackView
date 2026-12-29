@@ -250,11 +250,11 @@ export type NuevaIncidencia = DatosIncidencia & { tipo: string; noEmpleado: stri
  *
  * Con `ruta` (origen y destino) abre además un viaje "En curso" y finaliza el
  * anterior del operador. Si el viaje falla, la incidencia ya quedó guardada:
- * se devuelve `aviso` en lugar de un error, para que no se registre dos veces.
+ * se devuelve `avisoViaje` en lugar de un error, para que no se registre dos veces.
  */
 export async function crearIncidencia(
   datos: NuevaIncidencia, ruta?: { origen: string; destino: string } | null
-): Promise<IncidenciaCruzada & { aviso?: string }> {
+): Promise<IncidenciaCruzada & { avisoViaje?: string }> {
   const ctx = await requerirContexto('editar');
   if (!datos.tipo?.trim()) throw new ErrorServicio('DATOS_INVALIDOS', 'El tipo de incidencia es obligatorio.');
   if (!claveEmpleado(datos.noEmpleado)) throw new ErrorServicio('DATOS_INVALIDOS', 'El número de empleado es obligatorio.');
@@ -283,21 +283,18 @@ export async function crearIncidencia(
     // Hora límite automática: no se captura a mano.
     proximoSeguimiento: estatus === 'abierta' ? await calcularProximoSeguimiento(datos.tipo, datos.situacion) : null
   });
+  // Siempre la persona de la sesión: no se captura ni se acepta desde el formulario.
+  fila.reporta_nombre = ctx.sesion.nombre;
 
   let alta = await ctx.op.from(TABLAS.incidencias).insert(fila).select('*').single();
-  let sinNombre = false;
   for (let falta = columnaFaltante(alta.error); falta && falta in fila; falta = columnaFaltante(alta.error)) {
     console.error(`[incidencias] Falta ejecutar supabase/${COLUMNAS_OPCIONALES_ALTA[falta]}: se registra sin ${falta}.`);
-    if (falta === 'reporta_nombre') sinNombre = true;
     delete fila[falta];
     alta = await ctx.op.from(TABLAS.incidencias).insert(fila).select('*').single();
   }
   const creada = verificar(alta, 'Registrar incidencia') as FilaIncidencia;
   const [incidencia] = await cruzarIncidencias([aIncidencia(creada)]);
-  const aviso = [
-    sinNombre && 'no se guardó el nombre de quien reporta: falta ejecutar supabase/reporta_nombre_y_cierre.sql.',
-    ruta && await iniciarViaje(ctx, incidencia, ruta)
-  ].filter(Boolean).join(' Además, ') || undefined;
+  const avisoViaje = ruta ? await iniciarViaje(ctx, incidencia, ruta) : undefined;
 
   await registrarEventoBitacora({
     tipo: 'incidencia',
@@ -321,7 +318,7 @@ export async function crearIncidencia(
     });
 
   invalidarCache(CACHE.operacion);
-  return { ...incidencia, aviso };
+  return { ...incidencia, avisoViaje };
 }
 
 /** Viaje nuevo de la incidencia (código V-#### = folio INC-####). Devuelve el aviso si algo falló. */

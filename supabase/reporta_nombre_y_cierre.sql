@@ -5,8 +5,8 @@
 -- Supabase -> SQL Editor -> pegar todo -> Run.
 --
 -- INCIDENCIAS
---   reporta_nombre : nombre de la persona que reporta (REPORTA solo guarda su
---                    área o función). Si reporta el operador, es "OPERADOR".
+--   reporta_nombre : nombre de la persona que registró la incidencia. Lo pone la
+--                    aplicación a partir de la sesión (REPORTA solo guarda el área).
 --   cerrada_en     : momento en que la incidencia pasó a cerrada. Lo escribe la
 --                    base con cualquier tipo de cierre (panel, botón, cierre
 --                    masivo) y se borra si se reabre.

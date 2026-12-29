@@ -12,7 +12,6 @@ import type { IncidenciaCruzada, Seguimiento, Viaje } from '@/lib/types/dominio'
 import { claveEco } from './claves';
 import { leerFecha, marcaIncidencia, partesFecha } from './fechas';
 import { leerCoordenadas } from './geo-mexico';
-import { formatearNombreOperador } from './nombres';
 
 export const SIN_REGISTRO = 'Sin registro';
 
@@ -36,7 +35,7 @@ export interface IncidenciaHistorial {
   urlMapa: string | null;
   origen: string | null;
   destino: string | null;
-  /** Área o función que reporta (catálogo) y nombre de la persona. */
+  /** Área o función que reporta (catálogo) y nombre de la sesión que la registró. */
   reporta: string | null;
   reportaNombre: string | null;
   comentarios: string | null;
@@ -87,8 +86,7 @@ export function filaHistorial(i: IncidenciaCruzada, viaje: Viaje | null): Incide
     origen: viaje?.origen ?? null,
     destino: viaje?.destino ?? null,
     reporta: i.reporta,
-    // Reporta el operador: es la misma persona ya registrada en la incidencia.
-    reportaNombre: i.reportaNombre ?? (normalizarBusqueda(i.reporta) === 'OPERADOR' ? formatearNombreOperador(i.operadorFicha?.nombre ?? i.operador) : null),
+    reportaNombre: i.reportaNombre ?? null,
     comentarios: i.comentarios,
     estado: i.estatus === 'cerrada' ? 'Cerrada' : i.estatus === 'cancelada' ? 'Cancelada'
       // En proceso / Resuelta (avance del área) también son seguimiento, aunque no haya notas.
