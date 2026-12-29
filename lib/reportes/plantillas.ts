@@ -63,8 +63,17 @@ export const BLOQUES_OPERADOR = [
 ] as const;
 export type BloqueOperador = (typeof BLOQUES_OPERADOR)[number]['clave'];
 
-/** Documento que genera la plantilla: reporte de una incidencia o expediente de un operador. */
-export type AlcancePlantilla = 'incidencia' | 'operador';
+/** Quienes firman la sanción laboral además del trabajador; sus nombres se editan en la plantilla. */
+export const FIRMANTES_SANCION = [
+  { clave: 'jefe', puesto: 'Jefe inmediato' },
+  { clave: 'seguridad', puesto: 'Seguridad Patrimonial (e higiene)' },
+  { clave: 'relaciones', puesto: 'Relaciones industriales' },
+  { clave: 'gerencia', puesto: 'Gerencia' }
+] as const;
+export type Firmantes = Record<(typeof FIRMANTES_SANCION)[number]['clave'], string>;
+
+/** Documento que genera la plantilla: reporte de una incidencia, expediente de un operador o sanción laboral. */
+export type AlcancePlantilla = 'incidencia' | 'operador' | 'sancion';
 
 /** Campos que elige el formulario de Administrar. */
 export interface DatosPlantilla {
@@ -78,6 +87,8 @@ export interface DatosPlantilla {
   campos: ClaveCampo[];
   /** Solo alcance operador. */
   bloques: BloqueOperador[];
+  /** Solo alcance sancion. */
+  firmantes: Firmantes;
   mostrarSeguimientos: boolean;
   textoPie: string;
   incluirFirma: boolean;
@@ -96,6 +107,7 @@ export const PLANTILLA_ESTANDAR: PlantillaReporte = {
   subtitulo: 'Seguridad Patrimonial · Torre de Control',
   campos: TODOS_LOS_CAMPOS,
   bloques: [],
+  firmantes: { jefe: '', seguridad: '', relaciones: '', gerencia: '' },
   mostrarSeguimientos: true,
   textoPie: 'Documento de uso interno y confidencial.',
   incluirFirma: false,
@@ -112,6 +124,20 @@ export const PLANTILLA_OPERADOR: PlantillaReporte = {
   campos: [],
   bloques: BLOQUES_OPERADOR.map((b) => b.clave),
   mostrarSeguimientos: false,
+  incluirFirma: true
+};
+
+/** Solicitud de sanción laboral. Igual a la precargada en el SQL, sin nombres de firmantes. */
+export const PLANTILLA_SANCION: PlantillaReporte = {
+  ...PLANTILLA_ESTANDAR,
+  id: 'estandar-sancion',
+  alcance: 'sancion',
+  nombre: 'Plantilla de Sanción Laboral',
+  titulo: 'Solicitud de sanción laboral',
+  subtitulo: 'Servicios de Operación y Distribución, S.A. de C.V.',
+  campos: [],
+  mostrarSeguimientos: false,
+  textoPie: 'Al vencimiento de las sanciones, los días de ausentismo serán considerados como faltas injustificadas aplicables conforme a la Ley Federal del Trabajo, Artículo 47 Fracción X.',
   incluirFirma: true
 };
 
@@ -143,6 +169,11 @@ export function plantillasAplicables(plantillas: PlantillaReporte[], tipoCodigo:
 export function plantillasOperador(plantillas: PlantillaReporte[]): PlantillaReporte[] {
   const activas = plantillas.filter((p) => p.activa && p.alcance === 'operador');
   return activas.length ? activas : [PLANTILLA_OPERADOR];
+}
+
+export function plantillasSancion(plantillas: PlantillaReporte[]): PlantillaReporte[] {
+  const activas = plantillas.filter((p) => p.activa && p.alcance === 'sancion');
+  return activas.length ? activas : [PLANTILLA_SANCION];
 }
 
 export interface FilaCronologia { fecha: string; estado: string | null; usuario: string | null; detalle: string | null }
@@ -203,11 +234,46 @@ export interface DatosExpediente {
   incidencias: FilaIncidencia[];
 }
 
+const DIAS_EN_LETRA = [
+  'Uno', 'Dos', 'Tres', 'Cuatro', 'Cinco', 'Seis', 'Siete', 'Ocho', 'Nueve', 'Diez', 'Once', 'Doce', 'Trece', 'Catorce', 'Quince',
+  'Dieciséis', 'Diecisiete', 'Dieciocho', 'Diecinueve', 'Veinte', 'Veintiuno', 'Veintidós', 'Veintitrés', 'Veinticuatro', 'Veinticinco',
+  'Veintiséis', 'Veintisiete', 'Veintiocho', 'Veintinueve', 'Treinta'
+];
+export const MAX_DIAS_SANCION = DIAS_EN_LETRA.length;
+export const diasEnLetra = (dias: number) => DIAS_EN_LETRA[dias - 1] ?? String(dias);
+
+/** Vencimiento de la sanción, como en el formato de la empresa: 2026-08-06 + 3 días = 2026-08-09. '' si falta un dato. */
+export function fechaTermino(inicio: string, dias: number): string {
+  const f = new Date(`${inicio}T12:00:00Z`);
+  if (Number.isNaN(f.getTime()) || !Number.isInteger(dias) || dias < 1 || dias > MAX_DIAS_SANCION) return '';
+  f.setUTCDate(f.getUTCDate() + dias);
+  return f.toISOString().slice(0, 10);
+}
+
+/** "2026-08-06" -> "Agosto 06 2026". */
+export function fechaSancion(dia: string): string {
+  const mes = new Intl.DateTimeFormat('es-MX', { month: 'long', timeZone: 'UTC' }).format(new Date(`${dia}T12:00:00Z`));
+  return `${mes[0].toUpperCase()}${mes.slice(1)} ${dia.slice(8)} ${dia.slice(0, 4)}`;
+}
+
+/** Lo que se captura al generar una sanción (fechas AAAA-MM-DD). */
+export interface NuevaSancion {
+  noEmpleado: string; puesto: string; unidad: string | null; motivo: string; fechaEvaluacion: string; fechaInicio: string; dias: number;
+}
+
+/** Todo lo que imprime la sanción, ya con formato; los firmantes salen de la plantilla. */
+export interface DatosSancion { folio: string; emitido: string; noEmpleado: string; trabajador: string; campos: Dato[] }
+
 const limpiarArchivo = (v: string) => v.normalize('NFD').replace(/\p{M}/gu, '').replace(/[^A-Za-z0-9-]+/g, '_').replace(/^_+|_+$/g, '');
 
 /** Reporte_Operador_74355_JORGE_PEREZ.pdf */
 export function nombreArchivoOperador(noEmpleado: string, nombre: string | null): string {
   return `Reporte_Operador_${limpiarArchivo(noEmpleado) || 'SIN_NUMERO'}_${limpiarArchivo(nombre ?? '') || 'SIN_NOMBRE'}.pdf`;
+}
+
+/** Sancion_INC-0579_JORGE_PEREZ.pdf */
+export function nombreArchivoSancion(folio: string, trabajador: string): string {
+  return `Sancion_${limpiarArchivo(folio)}_${limpiarArchivo(trabajador)}.pdf`;
 }
 
 /** Reporte_INC-0579_JORGE_PEREZ.pdf */

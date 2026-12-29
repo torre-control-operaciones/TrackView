@@ -24,6 +24,9 @@ import {
   claseBotonPrimario, claseCampo, claveMes, fechaIncidencia, formatoFecha, hoyLocal, tiempo, tonoEstadoIncidencia,
   tonoMaterial, tonoPrioridad, tonoViaje
 } from './comunes';
+import { usePermisos } from '@/components/layout/SesionCliente';
+import { formatearNombreOperador } from '@/lib/utils/nombres';
+import { BotonSancion } from '@/components/reportes/BotonSancion';
 import { BotonReportePdf } from '@/components/reportes/BotonReportePdf';
 import { GraficaTendencia } from '@/components/graficas/GraficaTendencia';
 
@@ -96,8 +99,10 @@ function TarjetaMaterial({ material, titulo }: { material: PrestamoMaterial[]; t
   );
 }
 
-function TarjetaSancion({ incidencias, onVerIncidencia }: { incidencias: IncidenciaCruzada[]; onVerIncidencia: (id: string) => void }) {
-  const sanciones = incidenciasRecientes(incidencias.filter(esSancion));
+function TarjetaSancion({ ficha, onVerIncidencia }: { ficha: Ficha360; onVerIncidencia: (id: string) => void }) {
+  const permisos = usePermisos();
+  const { operador } = ficha;
+  const sanciones = incidenciasRecientes(ficha.incidencias.filter(esSancion));
   const [todas, setTodas] = useState(false);
   const mostradas = todas ? sanciones : sanciones.slice(0, 3);
   return (
@@ -107,9 +112,17 @@ function TarjetaSancion({ incidencias, onVerIncidencia }: { incidencias: Inciden
         <div className="min-w-0 flex-1">
           <div className="flex items-start justify-between gap-3">
             <h3 className="text-xl font-bold">Sanción laboral</h3>
-            {sanciones.length > 0 && (
-              <Pildora tono="critico">{sanciones.length} {sanciones.length === 1 ? 'registrada' : 'registradas'}</Pildora>
-            )}
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              {sanciones.length > 0 && (
+                <Pildora tono="critico">{sanciones.length} {sanciones.length === 1 ? 'registrada' : 'registradas'}</Pildora>
+              )}
+              {permisos.editar && (
+                <BotonSancion
+                  noEmpleado={operador.noEmpleado} nombre={formatearNombreOperador(operador.nombre)}
+                  unidad={ficha.unidad?.eco ?? ficha.viajeActual?.unidadEco ?? null}
+                />
+              )}
+            </div>
           </div>
           {sanciones.length ? (
             <ul className="mt-1 divide-y divide-borde">
@@ -178,7 +191,7 @@ export function PestanaResumen({
 
         <TarjetaViajeActual viaje={ficha.viajeActual} />
         <TarjetaMaterial material={ficha.material} titulo="Material por devolver" />
-        <TarjetaSancion incidencias={ficha.incidencias} onVerIncidencia={onVerIncidencia} />
+        <TarjetaSancion ficha={ficha} onVerIncidencia={onVerIncidencia} />
 
         <Tarjeta className="p-5">
           <div className="flex gap-4">

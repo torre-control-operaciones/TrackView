@@ -2,8 +2,9 @@
 
 import { revalidatePath } from 'next/cache';
 import {
-  ErrorServicio, actualizarContactoOperador, registrarDevolucion, registrarPrestamo, registrarSeguimiento
+  ErrorServicio, actualizarContactoOperador, listarPlantillasSancion, registrarDevolucion, registrarPrestamo, registrarSancion, registrarSeguimiento
 } from '@/lib/services';
+import { MAX_DIAS_SANCION, type DatosSancion, type NuevaSancion, type PlantillaReporte } from '@/lib/reportes/plantillas';
 import { CONDICIONES_PRESTAMO, EQUIPOS_PRESTAMO } from '@/lib/types/operacion';
 
 /**
@@ -77,6 +78,40 @@ export async function registrarSeguimientoFicha(entrada: {
     // La hora límite la calcula el servicio con la regla de tiempo del tipo.
     await registrarSeguimiento({ idIncidencia: id, siguientePaso: paso });
   });
+}
+
+/* ───────── Sanción laboral ───────── */
+
+export async function plantillasSancionFicha(): Promise<{ ok: true; datos: PlantillaReporte[] } | { ok: false; error: string }> {
+  try {
+    return { ok: true, datos: await listarPlantillasSancion() };
+  } catch (error) {
+    return { ok: false, error: mensajeDe(error) };
+  }
+}
+
+/** Registra la sanción y devuelve lo que imprime el documento. */
+export async function registrarSancionFicha(entrada: NuevaSancion): Promise<{ ok: true; datos: DatosSancion } | { ok: false; error: string }> {
+  let datos: DatosSancion | undefined;
+  const r = await ejecutar(async () => {
+    const noEmpleado = campo(entrada?.noEmpleado, 'NO. EMPLEADO', 30);
+    const puesto = campo(entrada?.puesto, 'Puesto', 80);
+    const motivo = campo(entrada?.motivo, 'Motivo', 500);
+    const fechaEvaluacion = fecha(entrada?.fechaEvaluacion, 'Fecha de evaluación');
+    const fechaInicio = fecha(entrada?.fechaInicio, 'Fecha de inicio');
+    const dias = entrada?.dias;
+    if (!noEmpleado) throw new ErrorServicio('DATOS_INVALIDOS', 'Operador no válido.');
+    if (!puesto || !motivo || !fechaEvaluacion || !fechaInicio) {
+      throw new ErrorServicio('DATOS_INVALIDOS', 'Completa motivo, puesto, fecha de evaluación y fecha de inicio.');
+    }
+    if (!Number.isInteger(dias) || dias < 1 || dias > MAX_DIAS_SANCION) {
+      throw new ErrorServicio('DATOS_INVALIDOS', `Los días de sanción deben ser de 1 a ${MAX_DIAS_SANCION}.`);
+    }
+    datos = await registrarSancion({
+      noEmpleado, puesto, motivo, fechaEvaluacion, fechaInicio, dias, unidad: campo(entrada.unidad, 'Unidad asignada', 40)
+    });
+  });
+  return r.ok ? { ok: true, datos: datos! } : r;
 }
 
 /* ───────── Material ───────── */
