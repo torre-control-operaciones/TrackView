@@ -44,6 +44,14 @@ export function esDesarrollador(rol: string | null | undefined): boolean {
   return !!rol && llave(rol) === 'desarrollador';
 }
 
+/** Roles operativos que reciben turno. La misma lista está en supabase/recepcion_turno_roles.sql. */
+const ROLES_RECEPCION = new Set(['coordinador', 'supervisor', 'jefe']);
+
+/** Confirmar la recepción de un turno: permiso de edición o rol operativo. */
+export function puedeRecibirTurno(rol: string | null | undefined, editar: boolean): boolean {
+  return editar || (!!rol && ROLES_RECEPCION.has(llave(rol)));
+}
+
 /** Única cuenta que elige sus propios paneles aunque tenga rol de acceso total. */
 const CUENTA_PANELES_PROPIOS = { usuario: 'MELORTEGA', email: 'desarrollador@melanyortega.com' } as const;
 

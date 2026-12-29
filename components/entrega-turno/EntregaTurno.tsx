@@ -55,10 +55,12 @@ export interface PropsEntregaTurno {
   entregas: FilaEntrega[];
   usuario: { id: string; nombre: string };
   puedeEditar: boolean;
+  /** Puede confirmar recepciones (rol operativo o permiso de edición). */
+  puedeRecibir: boolean;
   generadoEn: string;
 }
 
-export function EntregaTurno({ borrador, incidencias, entregas, usuario, puedeEditar, generadoEn }: PropsEntregaTurno) {
+export function EntregaTurno({ borrador, incidencias, entregas, usuario, puedeEditar, puedeRecibir, generadoEn }: PropsEntregaTurno) {
   const [versionDatos, setVersionDatos] = useState(0);
   const conexion = useTiempoReal('entrega-turno', TABLAS_TIEMPO_REAL, () => setVersionDatos((v) => v + 1));
 
@@ -100,7 +102,7 @@ export function EntregaTurno({ borrador, incidencias, entregas, usuario, puedeEd
 
   const soyQuienEntrego = !!pendiente?.entrega_usuario_id && pendiente.entrega_usuario_id === usuario.id;
   const puedeRegistrar = puedeEditar && !pendiente && !registrando;
-  const puedeRecibir = puedeEditar && !!pendiente && !soyQuienEntrego && !recibiendo;
+  const puedeConfirmar = puedeRecibir && !!pendiente && !soyQuienEntrego && !recibiendo;
 
   function registrar() {
     setMensaje(null);
@@ -285,7 +287,7 @@ export function EntregaTurno({ borrador, incidencias, entregas, usuario, puedeEd
         <button
           type="button"
           onClick={recibir}
-          disabled={!puedeRecibir}
+          disabled={!puedeConfirmar}
           className="flex h-[46px] items-center gap-2.5 rounded-lg border border-borde bg-superficie px-6 text-[17px] font-medium text-tinta transition-colors hover:bg-superficie-suave disabled:cursor-not-allowed disabled:opacity-50"
         >
           {recibiendo ? <LoaderCircle className="size-5 animate-spin" aria-hidden /> : <Check className="size-5 text-marca-500" strokeWidth={2.5} aria-hidden />}
@@ -293,9 +295,11 @@ export function EntregaTurno({ borrador, incidencias, entregas, usuario, puedeEd
         </button>
         <p className="text-[14px] leading-snug text-tinta-suave sm:ml-2 sm:max-w-[240px] sm:border-l sm:border-borde sm:pl-4">
           {soyQuienEntrego
-            ? 'La recepción debe confirmarla un usuario distinto a quien entregó.'
+            ? 'Esperando recepción de otro usuario.'
             : !puedeEditar
-              ? 'Tu perfil es de solo lectura.'
+              ? puedeRecibir
+                ? 'Tu perfil puede confirmar recepciones, pero no registrar entregas.'
+                : 'Tu perfil es de solo lectura.'
               : 'Se conserva el resumen al entregar.'}
         </p>
         {mensaje && (

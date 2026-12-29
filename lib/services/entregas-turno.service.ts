@@ -94,7 +94,7 @@ export async function registrarEntregaTurno(
  * observaciones) no se modifica; un trigger en la base lo impide.
  */
 export async function confirmarRecepcionTurno(id: number): Promise<EntregaTurno> {
-  const ctx = await requerirContexto('editar');
+  const ctx = await requerirContexto('recibir');
   const actual = verificar(
     await ctx.op.from(TABLAS.entregasTurno).select('id, estatus, entrega_usuario_id').eq('id', id).maybeSingle(),
     'Leer entrega de turno'

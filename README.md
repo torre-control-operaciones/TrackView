@@ -38,7 +38,7 @@ Las llaves se normalizan (`lib/utils/claves.ts`): `"024"`, `"24"`, `"24.0"` → 
 - El inicio de sesión y los permisos (`PERFILES`) viven en **supabaseOperacion**; ahí las consultas usan la sesión del usuario (RLS) para que `auth.uid()` llegue a los triggers de folio y auditoría.
 - **supabaseFlotaStorage** no tiene usuarios: se consulta solo desde el servidor con `SUPABASE_FLOTA_SERVICE_ROLE_KEY` después de validar la sesión. RLS activo sin políticas: la llave anon no lee datos.
 - Las llaves `service_role` nunca llevan prefijo `NEXT_PUBLIC_` y los módulos que las usan importan `server-only`.
-- Toda alta/edición pasa por `requerirContexto('editar')`; la auditoría se registra con triggers en `auditoria_eventos` (solo lectura para administradores).
+- Toda alta/edición pasa por `requerirContexto('editar')` (confirmar la recepción de un turno, por `'recibir'`: también coordinador, supervisor y jefe); la auditoría se registra con triggers en `auditoria_eventos` (solo lectura para administradores).
 
 ## Instalación
 
@@ -54,7 +54,8 @@ Las llaves se normalizan (`lib/utils/claves.ts`): `"024"`, `"24"`, `"24.0"` → 
 7. Supabase → proyecto **Operación** → SQL Editor → ejecuta, en este orden: `realtime_bitacoras_p1.sql`,
    `entregas_turno_dos_turnos.sql`, `cerrar_seguimiento_incidencias.sql`, `reglas_transferencia.sql`,
    `ia_analisis_diario.sql`, `perfiles_areas_incidencias.sql` y `plantillas_reporte.sql` (carpeta `supabase/`).
-8. **Al final, siempre:** `supabase/seguridad_p1.sql` y `supabase/correcciones_auditoria.sql` en **Operación**, y
+8. **Al final, siempre:** `supabase/seguridad_p1.sql` y `supabase/correcciones_auditoria.sql` y
+   `supabase/recepcion_turno_roles.sql` (en ese orden) en **Operación**, y
    `supabase/seguridad_p2.sql` en **Flota** (permisos definitivos; repítelos si vuelves a ejecutar otro script).
 9. `npm install && npm run dev`
 

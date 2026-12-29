@@ -26,6 +26,7 @@ export default async function EntregaDeTurno() {
         entregas={entregas}
         usuario={{ id: sesion?.usuarioId ?? '', nombre: sesion?.nombre ?? '' }}
         puedeEditar={sesion?.permisos.editar ?? false}
+        puedeRecibir={sesion?.permisos.recibir ?? false}
         generadoEn={ahora.toISOString()}
       />
     );

@@ -8,11 +8,11 @@ import { crearClienteFlota } from '@/lib/supabase/flota';
 import type { FilaPerfil } from '@/lib/types/operacion';
 import { buscarPerfil } from '@/lib/auth/perfil';
 import { enModoSistema } from '@/lib/supabase/modo-sistema';
-import { esRolTotal, modulosPermitidos, puedeAdministrar, puedeVerRuta, rutaInicial, type AccesoSecciones } from '@/lib/auth/modulos';
+import { esRolTotal, modulosPermitidos, puedeAdministrar, puedeRecibirTurno, puedeVerRuta, rutaInicial, type AccesoSecciones } from '@/lib/auth/modulos';
 import { areasIncidenciasPermitidas } from '@/lib/auth/areas';
 import { ErrorServicio } from './base';
 
-export type Permiso = 'editar' | 'respaldar' | 'administrar';
+export type Permiso = 'editar' | 'recibir' | 'respaldar' | 'administrar';
 
 export interface Sesion {
   usuarioId: string;
@@ -56,11 +56,13 @@ function accesoDe(perfil: FilaPerfil): AccesoSecciones {
  * obtiene con puede_administrar o con "Administrar" en secciones.
  */
 function permisosDe(perfil: FilaPerfil): Record<Permiso, boolean> {
-  if (esRolTotal(perfil.rol)) return { administrar: true, editar: true, respaldar: true };
+  if (esRolTotal(perfil.rol)) return { administrar: true, editar: true, recibir: true, respaldar: true };
   const admin = puedeAdministrar(accesoDe(perfil));
+  const editar = admin || perfil.puede_editar === true;
   return {
     administrar: admin,
-    editar: admin || perfil.puede_editar === true,
+    editar,
+    recibir: puedeRecibirTurno(perfil.rol, editar),
     respaldar: admin || perfil.puede_respaldar === true
   };
 }
@@ -73,7 +75,7 @@ const SESION_SISTEMA: Sesion = {
   usuario: null,
   rol: 'sistema',
   secciones: null,
-  permisos: { editar: false, respaldar: false, administrar: false },
+  permisos: { editar: false, recibir: false, respaldar: false, administrar: false },
   acceso: { secciones: ['Análisis'], administrar: false, rol: 'sistema' },
   areasIncidencias: null
 };
