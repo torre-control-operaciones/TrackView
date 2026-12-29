@@ -124,65 +124,6 @@ export function textoMeta(t: TiempoMeta): string {
   return t.terminado ? 'Dentro de meta' : `Quedan ${textoDuracion(t.meta - enteros)}`;
 }
 
-/* ───────── Indicadores por área ───────── */
-
-export type Cumplimiento = 'dentro' | 'excedida' | 'sin_meta';
-
-/** Resultado conjunto: excedida si falló cualquiera de las dos metas. */
-export function cumplimientoArea(t: TiemposArea): Cumplimiento {
-  const niveles = [t.respuesta, t.resolucion].flatMap((x) => (x && x.meta !== null ? [x.nivel] : []));
-  return !niveles.length ? 'sin_meta' : niveles.includes('excedida') ? 'excedida' : 'dentro';
-}
-
-export interface IndicadoresArea {
-  area: string;
-  total: number;
-  porAtender: number;
-  enProceso: number;
-  resueltas: number;
-  cerradas: number;
-  /** Promedios y porcentajes: solo tiempos terminados (los que siguen corriendo no cuentan). */
-  promedioRespuesta: number | null;
-  promedioResolucion: number | null;
-  cumplimientoRespuesta: number | null;
-  cumplimientoResolucion: number | null;
-  /** Excedieron alguna meta, terminadas o no. */
-  excedidas: number;
-}
-
-export type FilaTiempos = { estado: EstadoVisualIncidencia; tiempos: TiemposArea };
-
-export function indicadoresDe(area: string, filas: FilaTiempos[]): IndicadoresArea {
-  const cuantas = (e: EstadoVisualIncidencia) => filas.filter((f) => f.estado === e).length;
-  const terminados = (k: 'respuesta' | 'resolucion') =>
-    filas.flatMap((f) => { const t = f.tiempos[k]; return t?.terminado ? [t] : []; });
-  const promedio = (l: TiempoMeta[]) => (l.length ? l.reduce((a, t) => a + t.minutos, 0) / l.length : null);
-  const cumplimiento = (l: TiempoMeta[]) => {
-    const conMeta = l.filter((t) => t.meta !== null);
-    return conMeta.length ? (conMeta.filter((t) => t.nivel === 'dentro').length / conMeta.length) * 100 : null;
-  };
-  const respuesta = terminados('respuesta');
-  const resolucion = terminados('resolucion');
-  return {
-    area, total: filas.length,
-    porAtender: cuantas('Por atender'), enProceso: cuantas('En proceso'), resueltas: cuantas('Resuelta'), cerradas: cuantas('Cerrada'),
-    promedioRespuesta: promedio(respuesta), promedioResolucion: promedio(resolucion),
-    cumplimientoRespuesta: cumplimiento(respuesta), cumplimientoResolucion: cumplimiento(resolucion),
-    excedidas: filas.filter((f) => cumplimientoArea(f.tiempos) === 'excedida').length
-  };
-}
-
-/** Un renglón por área (sin importar acentos ni mayúsculas), de más a menos incidencias. */
-export function indicadoresPorArea(filas: FilaTiempos[]): IndicadoresArea[] {
-  const grupos = new Map<string, FilaTiempos[]>();
-  for (const f of filas) {
-    const k = clave(f.tiempos.area);
-    grupos.set(k, [...(grupos.get(k) ?? []), f]);
-  }
-  return [...grupos.values()].map((g) => indicadoresDe(g[0].tiempos.area, g))
-    .sort((a, b) => b.total - a.total || a.area.localeCompare(b.area, 'es'));
-}
-
 /* ───────── Metas por hito (Análisis › Seguimiento y filtro "Fuera de meta") ───────── */
 
 export type Hito = 'respuesta' | 'resolucion';
@@ -195,12 +136,14 @@ export function metasVencidas(t: TiemposArea | null): { hito: Hito; minutos: num
   });
 }
 
-/** Incidencia asignada a un área, sin folio ni personas: es lo que recibe el navegador en Seguimiento. */
+/** Incidencia asignada a un área, sin datos de personas: es lo que recibe el navegador en Seguimiento. */
 export interface MedicionArea extends DatosTransferencia {
   areaEscalamiento: string;
   transferidaEn: string;
   tipo: string;
   estado: EstadoVisualIncidencia;
+  /** Solo si el usuario puede ver esa área; si no, la incidencia cuenta en los promedios pero no se lista. */
+  visible?: { id: string; folio: string | null };
 }
 
 export interface ResumenHito {

@@ -17,7 +17,8 @@ import {
 import { TABLAS, col, leerTodo } from './base';
 import { requerirContexto } from './contexto';
 import { CACHE, TTL_CORTO_MS, enCache, medir } from './cache';
-import { listarOpciones, listarTiposIncidencia } from './catalogos.service';
+import { listarOpciones, listarSituaciones, listarTiposIncidencia } from './catalogos.service';
+import { esSinSeguimiento, minutosDeSituacion } from './catalogos-reglas';
 import { leerTablaAnalisis, type TablaAnalisis } from './flota.service';
 import { ubicarVarios } from './geocodificacion.service';
 import { cargarIndiceOperadores, type IndiceOperadores } from './operadores.service';
@@ -47,8 +48,7 @@ export const PESTANAS_ANALISIS = [
   { clave: 'camaras', nombre: 'Cámaras' },
   { clave: 'velocidad', nombre: 'Velocidad' },
   { clave: 'estadias', nombre: 'Estadías' },
-  { clave: 'seguimiento', nombre: 'Seguimiento' },
-  { clave: 'areas', nombre: 'Tiempos por área' }
+  { clave: 'seguimiento', nombre: 'Seguimiento' }
 ] as const;
 export type PestanaAnalisis = (typeof PESTANAS_ANALISIS)[number]['clave'];
 
@@ -1061,16 +1061,14 @@ async function calcularEstadias(f: FiltrosOperativos): Promise<DatosEstadias> {
 /* ═════════════════════════ 5. SEGUIMIENTO (en vivo) ═════════════════════════ */
 
 const COLUMNAS_SEG_INC = [
-  'id', 'FECHA', 'HORA', '¿OP CONTESTO?', 'REPORTA', 'estatus', 'prioridad', 'area_escalamiento', 'creado_en', 'INCIDENCIA'
+  'id', 'FECHA', 'HORA', '¿OP CONTESTO?', 'REPORTA', 'estatus', 'prioridad', 'area_escalamiento', 'creado_en', 'INCIDENCIA', 'folio'
 ] as const;
 /** Cronómetro del área (supabase/reglas_transferencia.sql). */
 const COLUMNAS_SEG_AREA = ['transferida_en', 'atendida_area_en'] as const;
 /** Resolución y metas aplicadas (supabase/tiempos_area.sql). */
 const COLUMNAS_SEG_TIEMPOS = ['resuelta_area_en', 'meta_respuesta_aplicada_min', 'meta_resolucion_aplicada_min'] as const;
-/** Periodo más amplio que ofrecen los filtros de tiempos por área (días). */
-const PERIODO_MAXIMO_MEDICION = 90;
 type FilaIncSeg = Pick<FilaIncidencia, (typeof COLUMNAS_SEG_INC)[number]>
-  & Partial<Pick<FilaIncidencia, (typeof COLUMNAS_SEG_AREA)[number] | (typeof COLUMNAS_SEG_TIEMPOS)[number]>>;
+  & Partial<Pick<FilaIncidencia, (typeof COLUMNAS_SEG_AREA)[number] | (typeof COLUMNAS_SEG_TIEMPOS)[number] | 'situacion'>>;
 
 export interface DatosSeguimiento {
   actualizado: string;
@@ -1101,30 +1099,37 @@ function contesto(v: unknown): string {
 
 export async function analisisSeguimiento(): Promise<DatosSeguimiento> {
   const ctx = await requerirContexto();
-  const leerIncs = (columnas: readonly string[]) => leerTodo<FilaIncSeg>(
-    (a, b) => ctx.op.from(TABLAS.incidencias).select(columnas.map(col).join(',')).gte('creado_en', FECHA_CORTE_OPERACION).order('id').range(a, b).returns<FilaIncSeg[]>(),
-    'Leer INCIDENCIAS'
-  );
   let cronometroDisponible = true;
   let resolucionDisponible = true;
+  const leerIncs = async (): Promise<FilaIncSeg[]> => {
+    // De más a menos columnas: las que falten son de un SQL aún no ejecutado (situaciones, tiempos_area, reglas_transferencia).
+    const extras: (readonly string[])[] = [
+      [...COLUMNAS_SEG_AREA, ...COLUMNAS_SEG_TIEMPOS, 'situacion'], [...COLUMNAS_SEG_AREA, ...COLUMNAS_SEG_TIEMPOS], COLUMNAS_SEG_AREA, []
+    ];
+    for (const extra of extras) {
+      cronometroDisponible = extra.includes('transferida_en');
+      resolucionDisponible = extra.includes('resuelta_area_en');
+      try {
+        return await leerTodo<FilaIncSeg>(
+          (a, b) => ctx.op.from(TABLAS.incidencias).select([...COLUMNAS_SEG_INC, ...extra].map(col).join(','))
+            .gte('creado_en', FECHA_CORTE_OPERACION).order('id').range(a, b).returns<FilaIncSeg[]>(),
+          'Leer INCIDENCIAS'
+        );
+      } catch (e) {
+        if (!extra.length || (e as { detalle?: { code?: string } })?.detalle?.code !== '42703') throw e;
+      }
+    }
+    return [];
+  };
   // Corte operativo fijo: esta pestaña arranca en cero; las demás de Análisis leen el histórico.
-  const [incs, segsTodos, tipos] = await Promise.all([
-    leerIncs([...COLUMNAS_SEG_INC, ...COLUMNAS_SEG_AREA, ...COLUMNAS_SEG_TIEMPOS]).catch((e: unknown) => {
-      // Sin supabase/tiempos_area.sql: no hay resolución y la respuesta se compara con la meta actual de la regla.
-      if ((e as { detalle?: { code?: string } })?.detalle?.code !== '42703') throw e;
-      resolucionDisponible = false;
-      return leerIncs([...COLUMNAS_SEG_INC, ...COLUMNAS_SEG_AREA]);
-    }).catch((e: unknown) => {
-      // Sin supabase/reglas_transferencia.sql todavía: se omite la comparativa por área.
-      if ((e as { detalle?: { code?: string } })?.detalle?.code !== '42703') throw e;
-      cronometroDisponible = false;
-      return leerIncs(COLUMNAS_SEG_INC);
-    }),
+  const [incs, segsTodos, tipos, situaciones] = await Promise.all([
+    leerIncs(),
     leerTodo<Pick<FilaSeguimiento, 'id_incidencia' | 'fecha_hora' | 'coordinador' | 'fecha_limite'>>(
       (a, b) => ctx.op.from(TABLAS.seguimientos).select('id_incidencia,fecha_hora,coordinador,fecha_limite').gte('fecha_hora', FECHA_CORTE_OPERACION).order('fecha_hora').range(a, b),
       'Leer SEGUIMIENTOS'
     ),
-    listarTiposIncidencia().catch(() => [])
+    listarTiposIncidencia().catch(() => []),
+    listarSituaciones().catch(() => [])
   ]);
   const ahora = Date.now();
   const estadoDe = (x: FilaIncSeg): EstatusIncidencia =>
@@ -1196,19 +1201,20 @@ export async function analisisSeguimiento(): Promise<DatosSeguimiento> {
   const tipoPorClave = new Map(tipos.flatMap((t) => [claveTexto(t.descripcion), claveTexto(t.codigo)].map((k) => [k, t] as const)));
   const nombreArea = new Map<string, string>();
   const mediciones: MedicionArea[] = [];
+  const areasUsuario = ctx.sesion.areasIncidencias ?? null;
   for (const x of incs) {
     const estatus = estadoDe(x);
     const areaFila = x.area_escalamiento?.trim();
     const asignada = x.transferida_en ? Date.parse(x.transferida_en) : NaN;
     if (estatus === 'cancelada' || !areaFila || !x.transferida_en || Number.isNaN(asignada)) continue;
-    // Las abiertas siempre cuentan; las cerradas, solo dentro del periodo más amplio de los filtros.
-    if (estatus === 'cerrada' && ahora - asignada > (PERIODO_MAXIMO_MEDICION + 1) * DIA) continue;
     const area = nombreArea.get(claveTexto(areaFila)) ?? areaFila;
     nombreArea.set(claveTexto(areaFila), area);
     const regla = tipoPorClave.get(claveTexto(x['INCIDENCIA']));
+    // Solo registro: informativa, no la atiende un área (mismo criterio que cruzarIncidencias).
+    if (esSinSeguimiento(regla?.tiempoSeguimientoMinutos) && minutosDeSituacion(situaciones, x.situacion) === null) continue;
     const m = { estatus, transferidaEn: x.transferida_en, atendidaAreaEn: x.atendida_area_en ?? null, resueltaAreaEn: x.resuelta_area_en ?? null };
     mediciones.push({
-      ...m, areaEscalamiento: area, tipo: regla?.descripcion ?? textoCampo(x['INCIDENCIA']) ?? 'Sin tipo',
+      ...m, visible: areaPermitida(area, areasUsuario) ? { id: String(x.id), folio: x.folio } : undefined, areaEscalamiento: area, tipo: regla?.descripcion ?? textoCampo(x['INCIDENCIA']) ?? 'Sin tipo',
       estado: estadoVisual({ ...m, ultimoSeguimientoFecha: null }),
       // Metas vigentes al asignarla; sin supabase/tiempos_area.sql, la de respuesta actual de la regla.
       metaRespuestaAreaMin: x.meta_respuesta_aplicada_min !== undefined ? x.meta_respuesta_aplicada_min
@@ -1217,8 +1223,7 @@ export async function analisisSeguimiento(): Promise<DatosSeguimiento> {
     });
   }
   // La tarjeta abre Incidencias, que solo muestra las áreas permitidas del usuario.
-  const fuera = mediciones.filter((m) => areaPermitida(m.areaEscalamiento, ctx.sesion.areasIncidencias ?? null)
-    && metasVencidas(tiemposArea(m, new Date(ahora))).length);
+  const fuera = mediciones.filter((m) => m.visible && metasVencidas(tiemposArea(m, new Date(ahora))).length);
   const sinAtender = fuera.filter((m) => !m.atendidaAreaEn).length;
 
   // Carga por coordinador y tendencia diaria (14 días).

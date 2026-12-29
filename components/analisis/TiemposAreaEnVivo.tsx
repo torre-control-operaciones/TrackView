@@ -4,10 +4,11 @@ import { useMemo, useState } from 'react';
 import { ChevronRight } from 'lucide-react';
 import type { DatosSeguimiento } from '@/lib/services/analisis-operativo.service';
 import {
-  resumirHito, textoDuracion, tiemposArea,
-  type Hito, type MedicionArea, type NivelMeta, type ResumenHito, type TiemposArea
+  resumirHito, textoDuracion, textoMeta, textoReloj, tiemposArea,
+  type Hito, type MedicionArea, type NivelMeta, type ResumenHito, type TiempoMeta, type TiemposArea
 } from '@/lib/services/transferencia-reglas';
-import { TONO_META } from '@/components/centro-control/Pildoras';
+import { Pildora, TONO_META, tonoEstado } from '@/components/centro-control/Pildoras';
+import { fechaHoraCompletaOperacion } from '@/lib/utils/formato';
 import { Panel } from './Desglose';
 import { BarrasHorizontales, LineaTendencia } from './Graficas';
 import { formatear } from './formato';
@@ -22,6 +23,8 @@ const etiquetaDia = (d: number) => {
 
 const NOMBRE_HITO: Record<Hito, string> = { respuesta: 'respuesta', resolucion: 'resolución' };
 const PERIODOS = [7, 30, 90];
+const RANGO = 'rango';
+const MAX_FILAS = 300;
 const ESTADOS = ['Por atender', 'En proceso', 'Resuelta', 'Cerrada'];
 const NIVEL: Record<NivelMeta, string> = { dentro: 'Dentro de la meta', por_vencer: '80 % o más consumido', excedida: 'Meta excedida', sin_meta: 'Sin meta' };
 const NIVELES = Object.keys(NIVEL) as NivelMeta[];
@@ -67,18 +70,24 @@ export function TiemposAreaEnVivo({ datos, actualizado }: { datos: DatosSeguimie
   const [area, setArea] = useState('');
   const [tipo, setTipo] = useState('');
   const [periodo, setPeriodo] = useState('30');
+  const [desde, setDesde] = useState('');
+  const [hasta, setHasta] = useState('');
   const [estado, setEstado] = useState('');
   const [meta, setMeta] = useState('');
   const [detalle, setDetalle] = useState(false);
   // Avanza con cada actualización: las pendientes siguen acumulando tiempo.
   const ahora = Date.parse(actualizado);
+  const hoy = diaMx(ahora);
+  // Días calendario del periodo; una fecha vacía (NaN) no limita.
+  const [ini, fin] = periodo === RANGO ? [Date.parse(desde) / DIA, Date.parse(hasta) / DIA] : [hoy - Number(periodo) + 1, hoy];
 
   const lista = useMemo(() => datos.mediciones.flatMap<Fila>((m) => {
     if ((area && m.areaEscalamiento !== area) || (tipo && m.tipo !== tipo) || (estado && m.estado !== estado)) return [];
-    if (diaMx(ahora) - diaMx(Date.parse(m.transferidaEn)) >= Number(periodo)) return [];
+    const dia = diaMx(Date.parse(m.transferidaEn));
+    if (dia < ini || dia > fin) return [];
     const t = tiemposArea(m, new Date(ahora));
     return t && (!meta || t[hito]?.nivel === meta) ? [{ m, t }] : [];
-  }), [datos.mediciones, area, tipo, estado, periodo, meta, hito, ahora]);
+  }), [datos.mediciones, area, tipo, estado, ini, fin, meta, hito, ahora]);
 
   const total = { respuesta: resumir(lista, 'respuesta'), resolucion: resumir(lista, 'resolucion') };
   const porArea = agrupar(lista, (f) => f.t.area)
@@ -100,7 +109,14 @@ export function TiemposAreaEnVivo({ datos, actualizado }: { datos: DatosSeguimie
           </div>
           <Filtro etiqueta="Área" valor={area} alCambiar={setArea} todos="Todas" opciones={opcionesDe(datos.mediciones.map((m) => m.areaEscalamiento))} />
           <Filtro etiqueta="Tipo" valor={tipo} alCambiar={setTipo} todos="Todos" opciones={opcionesDe(datos.mediciones.map((m) => m.tipo))} />
-          <Filtro etiqueta="Periodo" valor={periodo} alCambiar={setPeriodo} opciones={PERIODOS.map((d) => [String(d), `${d} días`])} />
+          <Filtro etiqueta="Periodo" valor={periodo} alCambiar={setPeriodo} opciones={[...PERIODOS.map((d) => [String(d), `${d} días`] as const), [RANGO, 'Elegir fechas']]} />
+          {periodo === RANGO && ([['Desde', desde, setDesde, undefined, hasta], ['Hasta', hasta, setHasta, desde, undefined]] as const).map(([t, v, cambiar, min, max]) => (
+            <label key={t} className="flex items-center gap-1 text-[13px] text-tinta-suave">
+              {t}:
+              <input type="date" value={v} min={min} max={max} onChange={(e) => cambiar(e.target.value)}
+                className="h-9 rounded-lg border border-borde bg-superficie px-2 text-[13px] text-tinta outline-none focus:border-marca-500" />
+            </label>
+          ))}
           <Filtro etiqueta="Estado" valor={estado} alCambiar={setEstado} todos="Todos" opciones={ESTADOS.map((e) => [e, e])} />
           <Filtro etiqueta="Meta" valor={meta} alCambiar={setMeta} todos="Todas" opciones={NIVELES.map((n) => [n, NIVEL[n]])} />
         </div>
@@ -162,7 +178,8 @@ export function TiemposAreaEnVivo({ datos, actualizado }: { datos: DatosSeguimie
         <Panel titulo="Detalle por área" className="order-last min-w-0 lg:col-span-full"
           detalle="Cada tipo de incidencia tiene su propia meta. El porcentaje considera solo incidencias con el hito completado y meta configurada.">
           <TablaDetalle grupos={porArea} hito={hito} />
-          <Evolucion lista={lista} hito={hito} periodo={Number(periodo)} ahora={ahora} />
+          <Evolucion lista={lista} hito={hito} fin={fin || hoy} />
+          <ListaIncidencias lista={lista} />
         </Panel>
       )}
     </>
@@ -251,12 +268,12 @@ function FilaDetalle({ nombre, filas, esTipo = false }: { nombre: string; filas:
   );
 }
 
-/** Promedio por día (o por semana en 90 días) de asignación; solo fechas con casos completados. */
-function Evolucion({ lista, hito, periodo, ahora }: { lista: Fila[]; hito: Hito; periodo: number; ahora: number }) {
-  const paso = periodo > 30 ? 7 : 1;
-  const hoy = diaMx(ahora);
-  // Inicio del bloque de `paso` días que termina hoy.
-  const inicio = (f: Fila) => hoy - Math.floor((hoy - diaMx(Date.parse(f.m.transferidaEn))) / paso) * paso - (paso - 1);
+/** Promedio por día (o por semana si abarca más de 31 días) de asignación; solo fechas con casos completados. */
+function Evolucion({ lista, hito, fin }: { lista: Fila[]; hito: Hito; fin: number }) {
+  const dia = (f: Fila) => diaMx(Date.parse(f.m.transferidaEn));
+  const paso = lista.some((f) => fin - dia(f) > 30) ? 7 : 1;
+  // Inicio del bloque de `paso` días que termina en `fin`.
+  const inicio = (f: Fila) => fin - Math.floor((fin - dia(f)) / paso) * paso - (paso - 1);
   const puntos = agrupar(lista, inicio).sort(([a], [b]) => a - b)
     .map(([dia, filas]) => ({ dia, promedio: resumir(filas, hito).promedioMin }))
     .filter((p) => p.promedio !== null);
@@ -266,6 +283,53 @@ function Evolucion({ lista, hito, periodo, ahora }: { lista: Fila[]; hito: Hito;
       <p className="text-[13px] text-tinta-suave">Promedio por {paso === 1 ? 'día' : 'semana'} de asignación · solo fechas con casos completados</p>
       <LineaTendencia etiquetas={puntos.map((p) => etiquetaDia(p.dia))} valores={puntos.map((p) => p.promedio)} formato="min"
         nombre={`Promedio de ${NOMBRE_HITO[hito]}`} alto={220} min={0} vacio="Sin casos completados para estos filtros." />
+    </div>
+  );
+}
+
+function Tiempo({ t }: { t: TiempoMeta | null }) {
+  if (!t) return <span className="text-tinta-suave">Sin registro</span>;
+  return (
+    <>
+      {textoReloj(t.minutos)}{!t.terminado && <span className="text-tinta-suave"> · corriendo</span>}
+      <span className={`flex items-center gap-1.5 text-[12px] font-medium ${TONO_META[t.nivel].texto}`}><Punto n={t.nivel} />{textoMeta(t)}</span>
+    </>
+  );
+}
+
+/** Incidencias del periodo con sus dos tiempos, incluidas las ya resueltas; solo las de las áreas del usuario. */
+function ListaIncidencias({ lista }: { lista: Fila[] }) {
+  const filas = lista.filter((f) => f.m.visible).sort((a, b) => Date.parse(b.m.transferidaEn) - Date.parse(a.m.transferidaEn));
+  const izq = `${td} !text-left`;
+  return (
+    <div className="mt-4">
+      <h4 className="text-[15px] font-bold">Incidencias</h4>
+      <p className="text-[13px] text-tinta-suave">
+        {filas.length > MAX_FILAS ? `Se muestran las ${MAX_FILAS} más recientes de ${formatear(filas.length)}` : `${formatear(filas.length)} con estos filtros`}
+        {filas.length < lista.length && ' · solo las de tus áreas'}
+      </p>
+      {filas.length > 0 && (
+        <div className="relative mt-2 max-h-[480px] overflow-auto" tabIndex={0} role="region" aria-label="Incidencias con sus tiempos">
+          <table className="w-full min-w-[900px]">
+            <thead className="sticky top-0 border-b border-borde bg-superficie-suave">
+              <tr>{['Folio', 'Incidencia', 'Área', 'Estado', 'Asignada', 'Respuesta', 'Resolución'].map((t) => <th key={t} scope="col" className={`${th} !text-left`}>{t}</th>)}</tr>
+            </thead>
+            <tbody className="divide-y divide-borde">
+              {filas.slice(0, MAX_FILAS).map(({ m, t }) => (
+                <tr key={m.visible!.id}>
+                  <td className={`${izq} font-semibold`}>{m.visible!.folio ?? 'Sin folio'}</td>
+                  <td className={izq}>{m.tipo}</td>
+                  <td className={izq}>{t.area}</td>
+                  <td className={izq}><Pildora tono={tonoEstado[m.estado]}>{m.estado}</Pildora></td>
+                  <td className={izq}>{fechaHoraCompletaOperacion(m.transferidaEn)}</td>
+                  <td className={izq}><Tiempo t={t.respuesta} /></td>
+                  <td className={izq}><Tiempo t={t.resolucion} /></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
     </div>
   );
 }

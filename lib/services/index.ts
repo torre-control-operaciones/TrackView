@@ -96,8 +96,4 @@ export {
   type Analisis, type FiltrosAnalisis, type ClavePeriodo, type Rebanada, type TiempoAtencion
 } from './analisis.service';
 
-export {
-  analisisTiemposArea, CUMPLIMIENTOS, ESTADOS_TIEMPOS, type DatosTiemposArea, type FiltrosTiempos
-} from './tiempos-area.service';
-
 export { invalidarCache, medir, CACHE } from './cache';

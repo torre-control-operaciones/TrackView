@@ -131,7 +131,7 @@ export function ReglasTransferenciaAdmin({ tipos, areas }: { tipos: TipoIncidenc
       )}
       <p className="border-t border-borde px-5 py-3 text-[12.5px] text-tinta-suave">
         Las dos metas cuentan desde la asignación, las 24 horas: respuesta hasta «En proceso» y resolución hasta «Resuelta».
-        Un cambio de meta aplica a las incidencias nuevas; las ya asignadas conservan la suya. Resultados en Análisis › Tiempos por área.
+        Un cambio de meta aplica a las incidencias nuevas; las ya asignadas conservan la suya. Resultados en Análisis › Seguimiento.
       </p>
     </Tarjeta>
   );
