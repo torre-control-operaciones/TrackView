@@ -292,8 +292,8 @@ export function PanelSeguimiento({ incidencia, puedeEditar, versionDatos, alCerr
                 {opciones && esSinSeguimiento(opciones.reglaMinutos)
                   ? `${TEXTO_SOLO_REGISTRO}: este tipo de incidencia no programa próximo seguimiento ni hora límite.`
                   : opciones
-                  ? `Próximo seguimiento automático: ${textoRegla(opciones.reglaMinutos)} después de registrar (regla del tipo de incidencia).`
-                  : 'El próximo seguimiento se programa automáticamente según el tipo de incidencia.'}
+                  ? `Próximo seguimiento automático: ${textoRegla(opciones.reglaMinutos)} después de registrar (regla de tiempo configurada).`
+                  : 'El próximo seguimiento se programa automáticamente según la regla de tiempo configurada.'}
               </p>
               {errorAlta && <p role="alert" className="text-sm text-critico-texto">{errorAlta}</p>}
               <button type="submit" disabled={guardando || !opciones || faltantesCierre.length > 0}

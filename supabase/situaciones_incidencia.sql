@@ -7,12 +7,16 @@
 -- cat_opciones (catalogo = 'situaciones_incidencia')
 --   valor         : nombre de la situación (Toma de alimentos, Descanso, WC…).
 --   tipos_codigos : cat_tipos_incidencia.codigo de los tipos donde aparece.
+--   tiempo_seguimiento_minutos : regla de tiempo propia (hora límite y
+--     alertas). null = usa la regla del tipo de incidencia.
 -- INCIDENCIAS.situacion : situación elegida al registrar (texto; conserva su
 --   valor aunque después se edite o elimine del catálogo).
 -- =====================================================================
 begin;
 
 alter table public.cat_opciones add column if not exists tipos_codigos text[] not null default '{}';
+alter table public.cat_opciones add column if not exists tiempo_seguimiento_minutos integer
+  constraint cat_opciones_tiempo_check check (tiempo_seguimiento_minutos between 1 and 43200);
 alter table public."INCIDENCIAS" add column if not exists situacion text;
 
 -- Permite el catálogo nuevo conservando los que ya se aceptaban.

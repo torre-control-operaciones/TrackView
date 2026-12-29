@@ -1,9 +1,9 @@
 'use client';
 
 import { useId, useMemo, useState } from 'react';
-import { LoaderCircle, Pencil, Plus, Trash2 } from 'lucide-react';
+import { Clock, LoaderCircle, Pencil, Plus, Trash2 } from 'lucide-react';
 import { accionCrearSituacion, accionEditarSituacion, accionEliminarSituacion } from '@/app/(app)/administrar/acciones';
-import type { SituacionIncidencia, TipoIncidencia } from '@/lib/services/catalogos-reglas';
+import { textoRegla, type SituacionIncidencia, type TipoIncidencia } from '@/lib/services/catalogos-reglas';
 import {
   EncabezadoTarjeta, Etiqueta, Interruptor, MensajeError, Modal, Pildora, Tarjeta, Vacio, claseBotonFila,
   claseBotonPrimario, claseBotonSecundario, claseCampo, claseTd, claseTh, useAccionAdmin
@@ -32,7 +32,7 @@ export function SituacionesAdmin({ tipos, situaciones }: { tipos: TipoIncidencia
     <Tarjeta>
       <EncabezadoTarjeta
         titulo="Situaciones de incidencia"
-        descripcion="Opciones del campo Situación en Nueva incidencia. El campo solo aparece, y es obligatorio, en los tipos vinculados a una situación activa."
+        descripcion="Opciones del campo Situación en Nueva incidencia. El campo solo aparece, y es obligatorio, en los tipos vinculados a una situación activa. La regla de tiempo define la hora límite y cada cuánto dar seguimiento."
       >
         <button type="button" onClick={() => setEditando('nueva')} className={claseBotonPrimario}>
           <Plus className="size-4" aria-hidden /> Nueva situación
@@ -41,12 +41,13 @@ export function SituacionesAdmin({ tipos, situaciones }: { tipos: TipoIncidencia
       <div className="px-5 pt-3"><MensajeError error={error} /></div>
       {!situaciones.length ? <Vacio>No hay situaciones registradas: el campo Situación no se muestra en ningún tipo.</Vacio> : (
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[640px]">
+          <table className="w-full min-w-[760px]">
             <thead className="border-b border-borde bg-superficie-suave">
               <tr>
                 <th className={claseTh}>Orden</th>
                 <th className={claseTh}>Situación</th>
                 <th className={claseTh}>Tipos de incidencia</th>
+                <th className={claseTh}>Regla de tiempo</th>
                 <th className={claseTh}>Activa</th>
                 <th className={`${claseTh} text-right`}>Acciones</th>
               </tr>
@@ -64,6 +65,13 @@ export function SituacionesAdmin({ tipos, situaciones }: { tipos: TipoIncidencia
                           ? vinculados.map((t) => <Pildora key={t.codigo} tono="marca">{t.descripcion}</Pildora>)
                           : <span className="text-tinta-suave">Sin tipos vinculados</span>}
                       </div>
+                    </td>
+                    <td className={claseTd}>
+                      {s.tiempoSeguimientoMinutos === null ? <span className="text-tinta-suave">La del tipo</span> : (
+                        <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-marca-100 bg-marca-50 px-2.5 py-1 text-[13.5px] font-semibold text-marca-600">
+                          <Clock className="size-3.5" aria-hidden /> {textoRegla(s.tiempoSeguimientoMinutos)}
+                        </span>
+                      )}
                     </td>
                     <td className={claseTd}>
                       <Interruptor activo={s.activo} deshabilitado={pendiente} alCambiar={(v) => activar(s, v)} etiqueta={`Activar ${s.valor}`} />
@@ -102,6 +110,8 @@ function FormularioSituacion({ situacion, tipos, ordenSugerido, onCerrar }: {
   const ids = useId();
   const actual = situacion && situacion !== 'nueva' ? situacion : null;
   const { error, setError, pendiente, ejecutar } = useAccionAdmin();
+  const minutos = actual?.tiempoSeguimientoMinutos ?? null;
+  const enHoras = minutos !== null && minutos % 60 === 0;
 
   const [previo, setPrevio] = useState(situacion);
   if (situacion !== previo) { setPrevio(situacion); setError(null); }
@@ -109,10 +119,12 @@ function FormularioSituacion({ situacion, tipos, ordenSugerido, onCerrar }: {
   function guardar(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
+    const tiempo = String(f.get('tiempo') ?? '').trim();
     const datos = {
       valor: String(f.get('valor') ?? ''),
       tiposCodigos: f.getAll('tipos').map(String),
       orden: Number(f.get('orden') ?? 0),
+      tiempoSeguimientoMinutos: tiempo ? Math.round(Number(tiempo) * (f.get('unidad') === 'h' ? 60 : 1)) : null,
       activo: f.get('activo') === 'on'
     };
     ejecutar(() => (actual ? accionEditarSituacion(actual.id, datos) : accionCrearSituacion(datos)), onCerrar);
@@ -143,6 +155,22 @@ function FormularioSituacion({ situacion, tipos, ordenSugerido, onCerrar }: {
                 {!tipos.length && <p className="px-2 py-1.5 text-sm text-tinta-suave">No hay tipos de incidencia registrados.</p>}
               </div>
             </fieldset>
+            <div>
+              <Etiqueta htmlFor={`${ids}-tiempo`}>Regla de tiempo</Etiqueta>
+              <div className="flex gap-2">
+                <input id={`${ids}-tiempo`} name="tiempo" type="number" min={0} step="any" placeholder="La del tipo"
+                  defaultValue={minutos === null ? '' : enHoras ? minutos / 60 : minutos}
+                  aria-describedby={`${ids}-tiempo-nota`} className={claseCampo} />
+                <select name="unidad" aria-label="Unidad de la regla de tiempo" defaultValue={enHoras ? 'h' : 'min'} className={`${claseCampo} w-36`}>
+                  <option value="min">minutos</option>
+                  <option value="h">horas</option>
+                </select>
+              </div>
+              <p id={`${ids}-tiempo-nota`} className="mt-1 text-[12.5px] text-tinta-suave">
+                Tiempo que tiene el operador antes del siguiente seguimiento; al cumplirse, la incidencia aparece como Vencida.
+                Vacío: usa la regla del tipo de incidencia.
+              </p>
+            </div>
             <div>
               <Etiqueta htmlFor={`${ids}-orden`}>Orden</Etiqueta>
               <input id={`${ids}-orden`} name="orden" type="number" min={0} max={999}

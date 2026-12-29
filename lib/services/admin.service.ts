@@ -489,8 +489,14 @@ export async function editarTipoIncidencia(codigo: string, d: Omit<DatosTipoInci
   if (fila.tiempo_seguimiento_minutos === 0) {
     const anterior = tipos.find((t) => t.codigo === codigo);
     const nombres = [...new Set([codigo, fila.descripcion, anterior?.descripcion].filter(Boolean) as string[])];
-    const limpieza = await admin().from(TABLAS.incidencias).update({ proximo_seguimiento: null })
+    let consulta = admin().from(TABLAS.incidencias).update({ proximo_seguimiento: null })
       .eq('estatus', 'abierta').in('INCIDENCIA', nombres);
+    // Las situaciones con regla propia conservan su hora límite.
+    const conRegla = (await leerSituaciones()).filter((s) => s.tiempoSeguimientoMinutos !== null);
+    if (conRegla.length) {
+      consulta = consulta.or(`situacion.is.null,situacion.not.in.(${conRegla.map((s) => `"${s.valor.replace(/[\\"]/g, '\\$&')}"`).join(',')})`);
+    }
+    const limpieza = await consulta;
     if (limpieza.error) console.error('[admin] Quitar hora límite de incidencias solo registro:', limpieza.error.message);
   }
   invalidarCache(CACHE.operacion);
@@ -665,11 +671,11 @@ export async function eliminarEstadoIncidencia(id: string): Promise<void> {
 
 /* ───────────────────── Situaciones de incidencia ───────────────────── */
 
-const MENSAJE_SQL_SITUACIONES = 'Falta ejecutar supabase/situaciones_incidencia.sql en la base de Operación.';
+const MENSAJE_SQL_SITUACIONES = 'Falta ejecutar (o volver a ejecutar) supabase/situaciones_incidencia.sql en la base de Operación.';
 
 /** Columna nueva ausente o catálogo aún no permitido por cat_opciones_catalogo_check. */
 function verificarSqlSituaciones(e: PostgrestError | null) {
-  if (faltaColumna(e, 'tipos_codigos') || (e?.code === '23514' && e.message.includes('cat_opciones_catalogo_check'))) {
+  if (faltaColumna(e, 'tipos_codigos') || faltaColumna(e, 'tiempo_seguimiento_minutos') || (e?.code === '23514' && e.message.includes('cat_opciones_catalogo_check'))) {
     throw new ErrorServicio('DATOS_INVALIDOS', MENSAJE_SQL_SITUACIONES);
   }
 }
@@ -685,6 +691,10 @@ async function prepararSituacion(d: DatosSituacion, excepto?: string) {
   const valor = limpiar(d?.valor, 'Situación', 2, 80);
   const orden = Math.round(Number(d?.orden ?? 0));
   if (!Number.isFinite(orden) || orden < 0 || orden > 999) throw new ErrorServicio('DATOS_INVALIDOS', 'El orden debe estar entre 0 y 999.');
+  const minutos = d?.tiempoSeguimientoMinutos == null ? null : Math.round(Number(d.tiempoSeguimientoMinutos));
+  if (minutos !== null && !(minutos >= 1 && minutos <= MINUTOS_SEGUIMIENTO_MAXIMO)) {
+    throw new ErrorServicio('DATOS_INVALIDOS', `La regla de tiempo debe estar entre 1 minuto y ${MINUTOS_SEGUIMIENTO_MAXIMO / 1440} días, o quedar vacía para usar la del tipo.`);
+  }
   const [tipos, situaciones] = await Promise.all([leerTipos(), leerSituaciones()]);
   if (situaciones.some((s) => s.id !== excepto && s.valor.toLowerCase() === valor.toLowerCase())) {
     throw new ErrorServicio('DATOS_INVALIDOS', `La situación "${valor}" ya existe. Edítala para agregarle más tipos.`);
@@ -696,12 +706,17 @@ async function prepararSituacion(d: DatosSituacion, excepto?: string) {
   const previa = situaciones.find((s) => s.id === excepto) ?? null;
   const legible = (s: Omit<SituacionIncidencia, 'id'>) => ({
     situacion: s.valor, activo: s.activo, orden: s.orden,
+    tiempo_seguimiento_minutos: s.tiempoSeguimientoMinutos === null ? 'la del tipo' : textoRegla(s.tiempoSeguimientoMinutos),
     tipos_codigos: tipos.filter((t) => s.tiposCodigos.includes(t.codigo)).map((t) => t.descripcion)
   });
   const tiposCodigos = elegidos.map((t) => t.codigo);
   return {
-    fila: { valor, tipos_codigos: tiposCodigos, activo, orden },
-    datos: legible({ valor, tiposCodigos, activo, orden }),
+    fila: {
+      valor, tipos_codigos: tiposCodigos, activo, orden,
+      // Sin regla antes ni ahora no se envía: la columna puede faltar hasta reejecutar el SQL.
+      ...(minutos !== null || previa?.tiempoSeguimientoMinutos != null ? { tiempo_seguimiento_minutos: minutos } : {})
+    },
+    datos: legible({ valor, tiposCodigos, activo, orden, tiempoSeguimientoMinutos: minutos }),
     antes: previa && legible(previa)
   };
 }

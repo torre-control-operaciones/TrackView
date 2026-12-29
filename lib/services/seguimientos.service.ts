@@ -88,8 +88,7 @@ const vacio = (v: unknown) => v === null || v === undefined || String(v).trim() 
 
 /**
  * Registra un seguimiento. La fecha límite NO se captura: se calcula con la
- * regla de tiempo del tipo de incidencia (cat_tipos_incidencia.
- * tiempo_seguimiento_minutos). El trigger de la base actualiza en la
+ * regla de tiempo de la situación o, si no tiene, la del tipo. El trigger de la base actualiza en la
  * incidencia ultimo_seguimiento_fecha/texto y proximo_seguimiento (= fecha_limite).
  *
  * Estado "Cerrada": detiene el seguimiento (estatus = 'cerrada', sin fecha
@@ -107,7 +106,7 @@ export async function registrarSeguimiento(datos: NuevoSeguimiento): Promise<Seg
   const incidencia = verificar(
     await ctx.op.from(TABLAS.incidencias).select('*').eq('id', datos.idIncidencia).maybeSingle(),
     'Leer incidencia'
-  ) as Pick<FilaIncidencia, 'id' | 'folio' | 'INCIDENCIA' | 'NO. EMPLEADO' | 'UNIDAD' | 'viaje_codigo' | 'estatus' | 'proximo_seguimiento' | 'NO. DE SINIESTRO' | 'AJUSTADOR' | 'RESPONSABILIDAD' | 'GENERO COSTO' | 'estado_operativo' | 'area_escalamiento' | 'transferida_en' | 'atendida_area_en'> | null;
+  ) as Pick<FilaIncidencia, 'id' | 'folio' | 'INCIDENCIA' | 'NO. EMPLEADO' | 'UNIDAD' | 'viaje_codigo' | 'estatus' | 'proximo_seguimiento' | 'NO. DE SINIESTRO' | 'AJUSTADOR' | 'RESPONSABILIDAD' | 'GENERO COSTO' | 'estado_operativo' | 'area_escalamiento' | 'transferida_en' | 'atendida_area_en' | 'situacion'> | null;
   if (!incidencia) throw new ErrorServicio('NO_ENCONTRADO', 'La incidencia no existe.');
 
   // Estado operativo: debe existir (activo) en el catálogo del tipo.
@@ -196,9 +195,9 @@ export async function registrarSeguimiento(datos: NuevoSeguimiento): Promise<Seg
     coordinador: datos.coordinador?.trim() || ctx.sesion.nombre,
     // El estado elegido (y la atención del área) quedan también en el historial.
     siguiente_paso: `${estado ? `[${estado}] ` : ''}${paso}${respuestaArea ? `\n— Atención del área ${respuestaArea.area} registrada (${textoDuracion(respuestaArea.minutos)} desde la transferencia)` : ''}`,
-    // Hora límite automática: fecha del seguimiento + regla del tipo de incidencia.
+    // Hora límite automática: fecha del seguimiento + regla de la situación o del tipo.
     // Cerrada: sin fecha límite (el trigger deja proximo_seguimiento en null).
-    fecha_limite: detener ? null : await calcularProximoSeguimiento(incidencia['INCIDENCIA'], fechaHora)
+    fecha_limite: detener ? null : await calcularProximoSeguimiento(incidencia['INCIDENCIA'], incidencia.situacion, fechaHora)
   };
 
   // El estado se guarda al final, junto a la nota: un fallo anterior no deja la incidencia cerrada.
@@ -254,7 +253,7 @@ export interface OpcionesSeguimiento {
   estados: string[];
   /** INCIDENCIAS.estado_operativo (null si no hay o falta la columna). */
   estadoActual: string | null;
-  /** Regla de tiempo del tipo (minutos). */
+  /** Regla de tiempo de la situación o del tipo (minutos). */
   reglaMinutos: number;
   /** Estatus o estado "Cerrada" (o cancelada): el seguimiento ya no tiene reloj. */
   finalizada: boolean;
@@ -269,10 +268,10 @@ export async function opcionesSeguimiento(idIncidencia: string): Promise<Opcione
   const fila = verificar(
     await ctx.op.from(TABLAS.incidencias).select('*').eq('id', idIncidencia).maybeSingle(),
     'Leer incidencia'
-  ) as (Record<string, unknown> & { INCIDENCIA?: string | null }) | null;
+  ) as (Record<string, unknown> & { INCIDENCIA?: string | null; situacion?: string | null }) | null;
   if (!fila) throw new ErrorServicio('NO_ENCONTRADO', 'La incidencia no existe.');
   const tipo = fila['INCIDENCIA'] ?? null;
-  const [estados, minutos] = await Promise.all([estadosParaTipo(tipo), minutosSeguimientoDe(tipo)]);
+  const [estados, minutos] = await Promise.all([estadosParaTipo(tipo), minutosSeguimientoDe(tipo, fila.situacion)]);
   const actual = typeof fila.estado_operativo === 'string' && fila.estado_operativo.trim() ? fila.estado_operativo.trim() : null;
   const area = typeof fila.area_escalamiento === 'string' ? fila.area_escalamiento.trim() : '';
   const transferencia = area && typeof fila.transferida_en === 'string' && fila.transferida_en

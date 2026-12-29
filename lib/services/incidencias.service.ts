@@ -15,8 +15,8 @@ import { registrarEventoBitacora } from './bitacora.service';
 import { registrarCambio } from './auditoria.service';
 import { resumenCambios } from './auditoria-formato';
 import { CACHE, invalidarCache, medir } from './cache';
-import { buscarTipoIncidencia, calcularProximoSeguimiento, listarTiposIncidencia } from './catalogos.service';
-import { esSinSeguimiento, tipoConSituacion } from './catalogos-reglas';
+import { buscarTipoIncidencia, calcularProximoSeguimiento, listarSituaciones, listarTiposIncidencia, minutosSeguimientoDe } from './catalogos.service';
+import { esSinSeguimiento, minutosDeSituacion, tipoConSituacion } from './catalogos-reglas';
 import { mismaArea } from './transferencia-reglas';
 
 /** Columna aún no creada (falta ejecutar supabase/reglas_transferencia.sql). */
@@ -53,12 +53,15 @@ async function indiceTipos() {
  *   INCIDENCIAS."REMOLQUE 1/2" -> REMOLQUES."ECO"             (Flota)
  */
 export async function cruzarIncidencias(lista: Incidencia[], ahora = new Date()): Promise<IncidenciaCruzada[]> {
-  const [ops, flota, tipos] = await Promise.all([cargarIndiceOperadores(), cargarIndiceFlota(), indiceTipos()]);
+  const [ops, flota, tipos, situaciones] = await Promise.all([
+    cargarIndiceOperadores(), cargarIndiceFlota(), indiceTipos(), listarSituaciones().catch(() => [])
+  ]);
   return lista.map((base) => {
     const regla = tipos.reglaArea.get(claveTipo(base.tipo));
     // La meta aplica al área destino de la regla (o a cualquier área si la regla no fija una).
     const meta = regla && (!regla.area || mismaArea(regla.area, base.areaEscalamiento)) ? regla.meta : null;
-    const soloRegistro = tipos.soloRegistro.has(claveTipo(base.tipo));
+    // La regla propia de la situación prevalece sobre un tipo "solo registro".
+    const soloRegistro = tipos.soloRegistro.has(claveTipo(base.tipo)) && minutosDeSituacion(situaciones, base.situacion) === null;
     // Solo registro: evento informativo ya finalizado aunque la fila siga "abierta" (registros previos al cambio).
     const finalizar = soloRegistro && base.estatus === 'abierta' ? { estatus: 'cerrada' as const, proximoSeguimiento: null } : {};
     const i = { ...base, ...finalizar, soloRegistro, metaRespuestaAreaMin: meta };
@@ -227,7 +230,7 @@ export type NuevaIncidencia = DatosIncidencia & { tipo: string; noEmpleado: stri
 /**
  * Alta de incidencia. El folio lo asigna el trigger de la base.
  * Completa OPERADOR desde OPERADORES, calcula el próximo seguimiento con la
- * regla de tiempo del tipo (cat_tipos_incidencia.tiempo_seguimiento_minutos)
+ * regla de tiempo de la situación o, si no tiene, la del tipo
  * y registra el evento en la bitácora.
  *
  * Con `ruta` (origen y destino) abre además un viaje "En curso" y finaliza el
@@ -243,8 +246,8 @@ export async function crearIncidencia(
 
   const operador = (await cargarIndiceOperadores()).porClave.get(claveEmpleado(datos.noEmpleado));
   const tipoCatalogo = await buscarTipoIncidencia(datos.tipo);
-  // Tipo "Sin seguimiento (solo registro)": se registra ya finalizada (nunca Por atender / En seguimiento).
-  const estatus = tipoCatalogo && esSinSeguimiento(tipoCatalogo.tiempoSeguimientoMinutos)
+  // Regla efectiva "Sin seguimiento (solo registro)": se registra ya finalizada (nunca Por atender / En seguimiento).
+  const estatus = esSinSeguimiento(await minutosSeguimientoDe(datos.tipo, datos.situacion))
     ? 'cerrada' : datos.estatus ?? 'abierta';
   // Reglas de transferencia: el tipo se asigna solo a su área destino y arranca el cronómetro del área.
   const transferir = estatus === 'abierta' && !datos.areaEscalamiento?.trim()
@@ -263,7 +266,7 @@ export async function crearIncidencia(
     estatus,
     prioridad: datos.prioridad ?? 'Media',
     // Hora límite automática: no se captura a mano.
-    proximoSeguimiento: estatus === 'abierta' ? await calcularProximoSeguimiento(datos.tipo) : null
+    proximoSeguimiento: estatus === 'abierta' ? await calcularProximoSeguimiento(datos.tipo, datos.situacion) : null
   });
 
   let alta = await ctx.op.from(TABLAS.incidencias).insert(fila).select('*').single();

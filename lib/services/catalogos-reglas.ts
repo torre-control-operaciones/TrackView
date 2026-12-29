@@ -39,6 +39,8 @@ export interface SituacionIncidencia {
   tiposCodigos: string[];
   activo: boolean;
   orden: number;
+  /** Regla de tiempo propia (cat_opciones.tiempo_seguimiento_minutos); null = usa la del tipo. */
+  tiempoSeguimientoMinutos: number | null;
 }
 
 export const CATALOGO_ESTADOS = 'estados_incidencia';
@@ -56,6 +58,11 @@ export const ESTADOS_POR_DEFECTO = [
 export function situacionesDeTipo(situaciones: readonly SituacionIncidencia[], codigo: string | null | undefined): string[] {
   if (!codigo) return [];
   return situaciones.filter((s) => s.activo && s.tiposCodigos.includes(codigo)).map((s) => s.valor);
+}
+
+/** Regla de tiempo propia de la situación; null = aplica la del tipo. Cuenta aunque la situación ya esté inactiva. */
+export function minutosDeSituacion(situaciones: readonly SituacionIncidencia[], situacion: string | null | undefined): number | null {
+  return situaciones.find((s) => s.valor === situacion)?.tiempoSeguimientoMinutos ?? null;
 }
 
 /** "Parada no autorizada · WC"; solo el tipo si no tiene situación. */
