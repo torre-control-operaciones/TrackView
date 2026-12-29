@@ -7,6 +7,7 @@ import { tipoConSituacion } from '@/lib/services/catalogos-reglas';
 import { esCerrada } from '@/lib/services/reglas';
 import { separarEstado } from '@/lib/reportes/plantillas';
 import { normalizarBusqueda } from '@/lib/types/bitacoras';
+import type { AvanceArea } from '@/lib/services/seguimientos.service';
 import type { IncidenciaCruzada, Seguimiento, Viaje } from '@/lib/types/dominio';
 import { claveEco } from './claves';
 import { leerFecha, marcaIncidencia, partesFecha } from './fechas';
@@ -14,7 +15,7 @@ import { leerCoordenadas } from './geo-mexico';
 
 export const SIN_REGISTRO = 'Sin registro';
 
-/** Excluyentes entre sí: su suma es el total. "Abierta" = todavía sin seguimiento. */
+/** Excluyentes entre sí: su suma es el total. "Abierta" = todavía sin seguimiento ni avance del área. */
 export const ESTADOS_HISTORIAL = ['Abierta', 'En seguimiento', 'Cerrada', 'Cancelada'] as const;
 export type EstadoHistorial = (typeof ESTADOS_HISTORIAL)[number];
 
@@ -84,7 +85,8 @@ export function filaHistorial(i: IncidenciaCruzada, viaje: Viaje | null): Incide
     reporta: i.reporta,
     comentarios: i.comentarios,
     estado: i.estatus === 'cerrada' ? 'Cerrada' : i.estatus === 'cancelada' ? 'Cancelada'
-      : i.estadoVisual === 'En seguimiento' ? 'En seguimiento' : 'Abierta',
+      // En proceso / Resuelta (avance del área) también son seguimiento, aunque no haya notas.
+      : i.ultimoSeguimientoFecha || i.estadoVisual !== 'Por atender' ? 'En seguimiento' : 'Abierta',
     soloRegistro: i.soloRegistro ?? false,
     operador: i.operadorFicha?.nombre ?? i.operador,
     creadoEn: i.creadoEn,
@@ -166,9 +168,24 @@ export function contarHistorial(lista: IncidenciaHistorial[]): Record<EstadoHist
   return r;
 }
 
-/** INCIDENCIAS no guarda la fecha de cierre: es la del último seguimiento con estado "Cerrada". null = no consta. */
-export function fechaCierre(estado: EstadoHistorial, seguimientos: Pick<Seguimiento, 'fechaHora' | 'siguientePaso'>[]): string | null {
-  if (estado !== 'Cerrada') return null;
-  return seguimientos.filter((s) => esCerrada(separarEstado(s.siguientePaso).estado))
-    .map((s) => s.fechaHora).sort((a, b) => Date.parse(b) - Date.parse(a))[0] ?? null;
+/** Un renglón de la cronología: nota de SEGUIMIENTOS o cambio de estado del área (incidencia_avances). */
+export interface EventoHistorial { id: string; origen: 'Seguimiento' | 'Cambio de estado'; fecha: string; persona: string | null; estado: string | null; detalle: string | null }
+
+/** Seguimientos y avances juntos, del primero al último. */
+export function cronologiaHistorial(
+  seguimientos: Pick<Seguimiento, 'id' | 'fechaHora' | 'coordinador' | 'siguientePaso'>[],
+  avances: Pick<AvanceArea, 'id' | 'area' | 'usuario_nombre' | 'estado_anterior' | 'estado_nuevo' | 'cambiado_en'>[]
+): EventoHistorial[] {
+  return [
+    ...seguimientos.map((s) => ({ id: `s${s.id}`, origen: 'Seguimiento' as const, fecha: s.fechaHora, persona: s.coordinador, ...separarEstado(s.siguientePaso) })),
+    ...avances.map((a) => ({
+      id: `a${a.id}`, origen: 'Cambio de estado' as const, fecha: a.cambiado_en, persona: a.usuario_nombre, estado: a.estado_nuevo,
+      detalle: [a.estado_anterior ? `${a.estado_anterior} → ${a.estado_nuevo}` : a.estado_nuevo, a.area && `área ${a.area}`].filter(Boolean).join(' · ')
+    }))
+  ].sort((a, b) => Date.parse(a.fecha) - Date.parse(b.fecha));
+}
+
+/** INCIDENCIAS no guarda la fecha de cierre: es la del último evento "Cerrada". null = no consta. */
+export function fechaCierre(estado: EstadoHistorial, eventos: Pick<EventoHistorial, 'fecha' | 'estado'>[]): string | null {
+  return estado === 'Cerrada' ? eventos.findLast((e) => esCerrada(e.estado))?.fecha ?? null : null;
 }

@@ -144,12 +144,12 @@ export function HistorialIncidencias({ incidencias, pestanas }: { incidencias: I
 
       <section aria-label="Indicadores del historial" className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4 xl:max-w-[860px]">
         <Kpi titulo="Total registradas" valor={filtradas.length} tono="neutro" ayuda="Incidencias que cumplen los filtros" />
-        <Kpi titulo="Abiertas" valor={conteo.Abierta} tono="critico" ayuda="Abiertas que todavía no tienen seguimiento" />
-        <Kpi titulo="En seguimiento" valor={conteo['En seguimiento']} tono="alerta" ayuda="Abiertas con al menos un seguimiento" />
+        <Kpi titulo="Abiertas" valor={conteo.Abierta} tono="critico" ayuda="Abiertas que todavía no se atienden" />
+        <Kpi titulo="En seguimiento" valor={conteo['En seguimiento']} tono="alerta" ayuda="Abiertas con algún seguimiento, En proceso o Resueltas sin cerrar" />
         <Kpi titulo="Cerradas" valor={conteo.Cerrada} tono="neutro" ayuda="Cerradas, incluidas las de solo registro" />
       </section>
       <p className="mt-2 text-[13px] text-tinta-suave">
-        “Abiertas” cuenta las que aún no tienen seguimiento.
+        “Abiertas” cuenta las que aún no se atienden; “En seguimiento”, las que ya tienen seguimiento o avance del área.
         {conteo.Cancelada > 0 && ` El total incluye ${conteo.Cancelada.toLocaleString('es-MX')} ${conteo.Cancelada === 1 ? 'cancelada' : 'canceladas'}.`}
       </p>
 

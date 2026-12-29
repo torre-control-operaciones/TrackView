@@ -1,14 +1,14 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { historialSeguimientos } from '@/app/(app)/acciones';
+import { historialSeguimientos, opcionesPanelSeguimiento } from '@/app/(app)/acciones';
 import { Pildora } from '@/components/centro-control/Pildoras';
 import { Modal } from '@/components/ficha-360/Modales';
-import { separarEstado } from '@/lib/reportes/plantillas';
-import type { Seguimiento } from '@/lib/types/dominio';
 import { fechaHoraCompletaOperacion } from '@/lib/utils/formato';
 import { formatearNombreOperador } from '@/lib/utils/nombres';
-import { SIN_REGISTRO, fechaCierre, fechaHoraHistorial, type IncidenciaHistorial } from '@/lib/utils/historial-incidencias';
+import {
+  SIN_REGISTRO, cronologiaHistorial, fechaCierre, fechaHoraHistorial, type EventoHistorial, type IncidenciaHistorial
+} from '@/lib/utils/historial-incidencias';
 import { EnlaceMapa, tonoHistorial } from './HistorialIncidencias';
 
 function Seccion({ titulo, children }: { titulo: string; children: React.ReactNode }) {
@@ -49,23 +49,23 @@ function Nota({ cabeza, estado, children }: { cabeza: string; estado?: string | 
 export function FichaHistorial({ incidencia: i, versionDatos, alCerrar }: {
   incidencia: IncidenciaHistorial; versionDatos: number; alCerrar: () => void;
 }) {
-  const [seguimientos, setSeguimientos] = useState<Seguimiento[] | null>(null);
+  const [eventos, setEventos] = useState<EventoHistorial[] | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     let vigente = true;
-    historialSeguimientos(i.id)
-      .then((r) => {
+    Promise.all([historialSeguimientos(i.id), opcionesPanelSeguimiento(i.id)])
+      .then(([notas, panel]) => {
         if (!vigente) return;
-        if (r.ok) setSeguimientos(r.datos.toReversed()); // del primero al último
-        setError(r.ok ? null : r.error);
+        if (notas.ok && panel.ok) setEventos(cronologiaHistorial(notas.datos, panel.datos.avances));
+        setError(!notas.ok ? notas.error : !panel.ok ? panel.error : null);
       })
       .catch(() => vigente && setError('No se pudo cargar el seguimiento. Revisa tu conexión.'));
     return () => { vigente = false; };
   }, [i.id, versionDatos]);
 
   const cierre = i.soloRegistro ? 'No aplica (solo registro)'
-    : seguimientos ? fechaHoraCompletaOperacion(fechaCierre(i.estado, seguimientos)) : error ? 'No disponible' : 'Cargando…';
+    : eventos ? fechaHoraCompletaOperacion(fechaCierre(i.estado, eventos)) : error ? 'No disponible' : 'Cargando…';
 
   return (
     <Modal abierto titulo={i.folio ?? 'Sin folio'} onCerrar={alCerrar} ancho="max-w-3xl">
@@ -95,18 +95,15 @@ export function FichaHistorial({ incidencia: i, versionDatos, alCerrar }: {
             <Nota cabeza={`Comentario original · ${fechaHoraHistorial(i)} · Reportado por: ${i.reporta ?? SIN_REGISTRO}`}>
               {i.comentarios ?? SIN_REGISTRO}
             </Nota>
-            {seguimientos?.map((s) => {
-              const { estado, detalle } = separarEstado(s.siguientePaso);
-              return (
-                <Nota key={s.id} estado={estado} cabeza={`Seguimiento · ${fechaHoraCompletaOperacion(s.fechaHora) ?? SIN_REGISTRO} · ${s.coordinador ?? SIN_REGISTRO}`}>
-                  {detalle ?? SIN_REGISTRO}
-                </Nota>
-              );
-            })}
+            {eventos?.map((e) => (
+              <Nota key={e.id} estado={e.estado} cabeza={`${e.origen} · ${fechaHoraCompletaOperacion(e.fecha) ?? SIN_REGISTRO} · ${e.persona ?? SIN_REGISTRO}`}>
+                {e.detalle ?? SIN_REGISTRO}
+              </Nota>
+            ))}
           </ol>
           {error ? <p role="alert" className="mt-2 text-[14px] text-critico-texto">{error}</p>
-            : !seguimientos ? <p className="mt-2 text-[14px] text-tinta-suave">Cargando seguimiento…</p>
-              : !seguimientos.length && <p className="mt-2 text-[14px] text-tinta-suave">Sin seguimientos registrados.</p>}
+            : !eventos ? <p className="mt-2 text-[14px] text-tinta-suave">Cargando seguimiento…</p>
+              : !eventos.length && <p className="mt-2 text-[14px] text-tinta-suave">Sin seguimientos registrados.</p>}
         </Seccion>
         <Seccion titulo="Observaciones adicionales">
           <Datos filas={[
