@@ -159,6 +159,7 @@ export const CAMPOS_CALIDAD_OPERADOR: { campo: keyof Operador; columna: string; 
   { campo: 'licenciaFederal', columna: 'LICENCIA FEDERAL', etiqueta: 'Licencia federal' },
   { campo: 'vigenciaLicencia', columna: 'VIGENCIA DE LA LICENCIA', etiqueta: 'Vigencia de la licencia' },
   { campo: 'nss', columna: 'NSS', etiqueta: 'NSS' },
+  { campo: 'expedienteMedico', columna: 'EXP. MED', etiqueta: 'Exp. Med.' },
   { campo: 'contactoEmergencia', columna: 'CONTACTO DE EMERGENCIA', etiqueta: 'Contacto de emergencia' },
   { campo: 'parentesco', columna: 'PARENTESCO', etiqueta: 'Parentesco' },
   { campo: 'telefonoEmergencia', columna: 'TELEFONO', etiqueta: 'Teléfono de emergencia' }
